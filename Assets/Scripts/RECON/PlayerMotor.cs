@@ -6,110 +6,90 @@ namespace RECON
     [RequireComponent(typeof(CharacterController))]
     public class PlayerMotor : MonoBehaviour
     {
-        [Header("Movement Settings")]
-        [SerializeField] private float walkSpeed = 4.2f;
-        [SerializeField] private float sprintSpeed = 6.2f;
-        [SerializeField] private float rotationSpeed = 14f;
-
-        [Header("Jump Settings")]
-        [SerializeField] private float jumpHeight = 1.15f;
-        [SerializeField] private float gravity = -22f;
+        [Header("Movement")]
+        public float walkSpeed = 4f;
+        public float runSpeed = 7f;
+        public float jumpHeight = 1.5f;
+        public float gravity = -20f;
 
         [Header("References")]
-        [SerializeField] private Transform cameraTransform;
-        [SerializeField] private Animator animator;
+        public Transform cameraTransform;
+        public CharacterAnimationController animationController;
 
         private CharacterController controller;
         private Vector3 verticalVelocity;
+        private float currentSpeed;
 
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+
+            if (animationController == null)
+                animationController =
+                    GetComponent<CharacterAnimationController>();
         }
 
         private void Update()
         {
-            HandleMovement();
-            HandleJump();
+            MovePlayer();
             UpdateAnimation();
         }
 
-        private void HandleMovement()
+        private void MovePlayer()
         {
-            Vector2 input = new Vector2(
-                Input.GetAxisRaw("Horizontal"),
-                Input.GetAxisRaw("Vertical")
-            );
+            Vector2 input = MobileInput.Move;
 
-            if (MobileInput.Move.sqrMagnitude > 0.001f)
-                input = MobileInput.Move;
+            float horizontal = Input.GetAxisRaw("Horizontal");
+            float vertical = Input.GetAxisRaw("Vertical");
+
+            if (input.sqrMagnitude < 0.01f)
+                input = new Vector2(horizontal, vertical);
 
             input = Vector2.ClampMagnitude(input, 1f);
 
-            if (cameraTransform == null && Camera.main != null)
-                cameraTransform = Camera.main.transform;
-
-            Vector3 forward = cameraTransform
-                ? Vector3.ProjectOnPlane(
-                    cameraTransform.forward, Vector3.up).normalized
+            Vector3 forward = cameraTransform != null
+                ? cameraTransform.forward
                 : transform.forward;
 
-            Vector3 right = cameraTransform
-                ? Vector3.ProjectOnPlane(
-                    cameraTransform.right, Vector3.up).normalized
+            Vector3 right = cameraTransform != null
+                ? cameraTransform.right
                 : transform.right;
 
-            Vector3 direction =
-                (forward * input.y + right * input.x).normalized;
+            forward.y = 0f;
+            right.y = 0f;
 
-            bool sprint = Input.GetKey(KeyCode.LeftShift);
+            forward.Normalize();
+            right.Normalize();
 
-            float speed = sprint ? sprintSpeed : walkSpeed;
+            Vector3 movement =
+                forward * input.y + right * input.x;
 
-            controller.Move(direction * speed * Time.deltaTime);
+            bool running = Input.GetKey(KeyCode.LeftShift);
 
-            if (direction.sqrMagnitude > 0.01f &&
-                !MobileInput.AimHeld)
+            currentSpeed = running ? runSpeed : walkSpeed;
+
+            controller.Move(
+                movement * currentSpeed * Time.deltaTime
+            );
+
+            if (movement.sqrMagnitude > 0.01f)
             {
-                Quaternion targetRotation =
-                    Quaternion.LookRotation(direction);
-
                 transform.rotation = Quaternion.Slerp(
                     transform.rotation,
-                    targetRotation,
-                    rotationSpeed * Time.deltaTime
+                    Quaternion.LookRotation(movement),
+                    12f * Time.deltaTime
                 );
             }
 
-            if (MobileInput.AimHeld && cameraTransform != null)
-            {
-                Vector3 aimDirection = Vector3.ProjectOnPlane(
-                    cameraTransform.forward, Vector3.up
-                ).normalized;
-
-                if (aimDirection.sqrMagnitude > 0.01f)
-                {
-                    transform.rotation = Quaternion.Slerp(
-                        transform.rotation,
-                        Quaternion.LookRotation(aimDirection),
-                        rotationSpeed * Time.deltaTime
-                    );
-                }
-            }
-        }
-
-        private void HandleJump()
-        {
-            if (controller.isGrounded && verticalVelocity.y < 0)
+            if (controller.isGrounded && verticalVelocity.y < 0f)
                 verticalVelocity.y = -2f;
 
-            if ((Input.GetButtonDown("Jump") ||
-                MobileInput.JumpPressed) &&
-                controller.isGrounded)
+            if (controller.isGrounded &&
+                (MobileInput.JumpPressed ||
+                 Input.GetKeyDown(KeyCode.Space)))
             {
-                verticalVelocity.y = Mathf.Sqrt(
-                    jumpHeight * -2f * gravity
-                );
+                verticalVelocity.y =
+                    Mathf.Sqrt(jumpHeight * -2f * gravity);
             }
 
             verticalVelocity.y += gravity * Time.deltaTime;
@@ -121,24 +101,13 @@ namespace RECON
 
         private void UpdateAnimation()
         {
-            if (animator == null) return;
+            if (animationController == null)
+                return;
 
-            float horizontal = Input.GetAxisRaw("Horizontal");
-            float vertical = Input.GetAxisRaw("Vertical");
+            float speed = controller.velocity.magnitude;
 
-            Vector2 movement = new Vector2(horizontal, vertical);
-
-            if (MobileInput.Move.sqrMagnitude > 0.001f)
-                movement = MobileInput.Move;
-
-            animator.SetFloat(
-                "MoveSpeed",
-                movement.magnitude *
-                (Input.GetKey(KeyCode.LeftShift) ? 1.5f : 1f)
-            );
-
-            animator.SetBool(
-                "Grounded",
+            animationController.UpdateMovement(
+                speed,
                 controller.isGrounded
             );
         }
