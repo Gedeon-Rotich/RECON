@@ -24,6 +24,7 @@ namespace RECON
             new Dictionary<GameObject, Action>();
 
         private bool matchHasWinner;
+        private bool hasInitializedCurrentMatch;
         private int participantsInCurrentMatch;
 
         public int RegisteredPlayerCount => registeredPlayers.Count;
@@ -58,6 +59,8 @@ namespace RECON
             {
                 matchManager.OnMatchStarted -= StartBattleRoyale;
                 matchManager.OnMatchStarted += StartBattleRoyale;
+                matchManager.OnMatchCompleted -= HandleMatchCompleted;
+                matchManager.OnMatchCompleted += HandleMatchCompleted;
             }
 
             // Rebind player events if this component was disabled and re-enabled.
@@ -66,14 +69,17 @@ namespace RECON
 
             // Awake/OnEnable order can mean the match began before this
             // component subscribed to OnMatchStarted.
-            if (IsBattleRoyaleInProgress())
+            if (IsBattleRoyaleInProgress() && !hasInitializedCurrentMatch)
                 StartBattleRoyale();
         }
 
         private void OnDisable()
         {
             if (matchManager != null)
+            {
                 matchManager.OnMatchStarted -= StartBattleRoyale;
+                matchManager.OnMatchCompleted -= HandleMatchCompleted;
+            }
 
             foreach (var entry in eliminationHandlers)
             {
@@ -156,9 +162,10 @@ namespace RECON
 
         private void StartBattleRoyale()
         {
-            if (!IsBattleRoyaleInProgress())
+            if (!IsBattleRoyaleInProgress() || hasInitializedCurrentMatch)
                 return;
 
+            hasInitializedCurrentMatch = true;
             matchHasWinner = false;
             WinningPlayer = null;
             alivePlayers.Clear();
@@ -279,8 +286,14 @@ namespace RECON
                 eliminationHandlers.Remove(player);
         }
 
+        private void HandleMatchCompleted()
+        {
+            hasInitializedCurrentMatch = false;
+        }
+
         public void ResetBattleRoyale()
         {
+            hasInitializedCurrentMatch = false;
             matchHasWinner = false;
             WinningPlayer = null;
             alivePlayers.Clear();
