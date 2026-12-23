@@ -53,7 +53,10 @@ namespace RECON
             }
 
             if (headingSource == null)
-                headingSource = player;
+            {
+                Camera mainCamera = Camera.main;
+                headingSource = mainCamera != null ? mainCamera.transform : player;
+            }
         }
 
         private void BuildNavigationUI()
@@ -113,6 +116,23 @@ namespace RECON
             Image markerImage = marker.GetComponent<Image>();
             markerImage.color = new Color(1f, 0.82f, 0.2f, 1f);
             markerImage.raycastTarget = false;
+
+            GameObject arrowObject = new GameObject("DirectionArrow",
+                typeof(RectTransform), typeof(Text));
+            arrowObject.transform.SetParent(marker.transform, false);
+            RectTransform arrowRect = arrowObject.GetComponent<RectTransform>();
+            arrowRect.anchorMin = Vector2.zero;
+            arrowRect.anchorMax = Vector2.one;
+            arrowRect.offsetMin = Vector2.zero;
+            arrowRect.offsetMax = Vector2.zero;
+            Text arrowText = arrowObject.GetComponent<Text>();
+            arrowText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            arrowText.text = "▲";
+            arrowText.fontSize = 19;
+            arrowText.fontStyle = FontStyle.Bold;
+            arrowText.alignment = TextAnchor.MiddleCenter;
+            arrowText.color = new Color(0.05f, 0.08f, 0.1f, 1f);
+            arrowText.raycastTarget = false;
 
             mapLabel = CreateText("MapLabel", panel.transform,
                 new Vector2(0f, 1f), new Vector2(8f, -5f),
