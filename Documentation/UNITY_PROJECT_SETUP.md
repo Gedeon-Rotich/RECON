@@ -38,6 +38,18 @@ This baseline establishes the Editor version file, package manifest and initial 
 - Android Player Settings
 - ECS gameplay systems or Ghost prefabs
 
+## Generate the prototype bootstrap scene
+
+After opening the repository in the pinned Unity Editor and allowing scripts to compile:
+
+1. Select **RECON → Setup → Create Bootstrap Scene and Player Prefab** from the Unity menu.
+2. The Editor utility creates `Assets/Prefabs/RECON_Player_Prototype.prefab` and `Assets/Scenes/RECON_Bootstrap.unity`.
+3. The scene contains a ground plane, directional light, MatchManager, spawn point and one prototype player instance.
+4. The player prefab contains a CharacterController, local movement, health, camera perspective, a starter weapon and a three-slot inventory with that weapon assigned.
+5. Save the generated assets and commit them from Git after checking the scene in the Editor.
+
+This generator is a starter sandbox only. It does not provide final character art, animations, mobile HUD, network spawning, ECS Ghost setup or server-authoritative gameplay.
+
 ## First Editor validation checklist
 
 1. Open this repository folder in Unity Hub using the pinned Editor generation.
