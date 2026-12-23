@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 namespace RECON
@@ -16,11 +15,22 @@ namespace RECON
         [SerializeField] private Color epicColor = new Color(0.6f, 0.1f, 0.9f);
         [SerializeField] private Color legendaryColor = new Color(1f, 0.75f, 0f);
 
+        private static readonly int BaseColorId =
+            Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId =
+            Shader.PropertyToID("_Color");
+
         private LootItem lootItem;
+        private MaterialPropertyBlock propertyBlock;
 
         private void Awake()
         {
             lootItem = GetComponent<LootItem>();
+            propertyBlock = new MaterialPropertyBlock();
+
+            if (targetRenderers == null || targetRenderers.Length == 0)
+                targetRenderers = GetComponentsInChildren<Renderer>(true);
+
             ApplyRarityColor();
         }
 
@@ -32,6 +42,9 @@ namespace RECON
             if (lootItem == null || targetRenderers == null)
                 return;
 
+            if (propertyBlock == null)
+                propertyBlock = new MaterialPropertyBlock();
+
             Color rarityColor = GetRarityColor(lootItem.Rarity);
 
             foreach (Renderer targetRenderer in targetRenderers)
@@ -39,13 +52,11 @@ namespace RECON
                 if (targetRenderer == null)
                     continue;
 
-                foreach (Material material in targetRenderer.materials)
-                {
-                    if (material.HasProperty("_BaseColor"))
-                        material.SetColor("_BaseColor", rarityColor);
-                    else if (material.HasProperty("_Color"))
-                        material.SetColor("_Color", rarityColor);
-                }
+                // Property blocks avoid creating per-renderer material copies.
+                targetRenderer.GetPropertyBlock(propertyBlock);
+                propertyBlock.SetColor(BaseColorId, rarityColor);
+                propertyBlock.SetColor(ColorId, rarityColor);
+                targetRenderer.SetPropertyBlock(propertyBlock);
             }
         }
 
@@ -55,19 +66,14 @@ namespace RECON
             {
                 case LootRarity.Common:
                     return commonColor;
-
                 case LootRarity.Uncommon:
                     return uncommonColor;
-
                 case LootRarity.Rare:
                     return rareColor;
-
                 case LootRarity.Epic:
                     return epicColor;
-
                 case LootRarity.Legendary:
                     return legendaryColor;
-
                 default:
                     return Color.white;
             }
