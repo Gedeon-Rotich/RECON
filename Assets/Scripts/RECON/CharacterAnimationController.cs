@@ -11,7 +11,7 @@ namespace RECON
         public string jumpParameter = "Jump";
 
         [Header("Animation Smoothing")]
-        public float animationSmoothTime = 0.1f;
+        [Min(0f)] public float animationSmoothTime = 0.1f;
 
         private Animator animator;
 
@@ -19,30 +19,76 @@ namespace RECON
         private int groundedHash;
         private int jumpHash;
 
+        private bool hasMoveSpeedParameter;
+        private bool hasGroundedParameter;
+        private bool hasJumpParameter;
+
         private void Awake()
         {
-            animator = GetComponent<Animator>();
+            CacheAnimator();
+            CacheParameterHashes();
+        }
 
-            moveSpeedHash = Animator.StringToHash(moveSpeedParameter);
-            groundedHash = Animator.StringToHash(groundedParameter);
-            jumpHash = Animator.StringToHash(jumpParameter);
+        private void OnValidate()
+        {
+            animationSmoothTime = Mathf.Max(0f, animationSmoothTime);
+        }
+
+        private void CacheAnimator()
+        {
+            if (animator == null)
+                animator = GetComponent<Animator>();
+        }
+
+        private void CacheParameterHashes()
+        {
+            hasMoveSpeedParameter = !string.IsNullOrWhiteSpace(moveSpeedParameter);
+            hasGroundedParameter = !string.IsNullOrWhiteSpace(groundedParameter);
+            hasJumpParameter = !string.IsNullOrWhiteSpace(jumpParameter);
+
+            moveSpeedHash = hasMoveSpeedParameter
+                ? Animator.StringToHash(moveSpeedParameter) : 0;
+            groundedHash = hasGroundedParameter
+                ? Animator.StringToHash(groundedParameter) : 0;
+            jumpHash = hasJumpParameter
+                ? Animator.StringToHash(jumpParameter) : 0;
         }
 
         public void UpdateMovement(float speed, bool grounded)
         {
-            animator.SetFloat(
-                moveSpeedHash,
-                speed,
-                animationSmoothTime,
-                Time.deltaTime
-            );
+            if (animator == null || !animator.isActiveAndEnabled)
+                return;
 
-            animator.SetBool(groundedHash, grounded);
+            if (hasMoveSpeedParameter)
+            {
+                animator.SetFloat(
+                    moveSpeedHash,
+                    Mathf.Max(0f, speed),
+                    animationSmoothTime,
+                    Time.deltaTime
+                );
+            }
+
+            if (hasGroundedParameter)
+                animator.SetBool(groundedHash, grounded);
         }
 
         public void TriggerJump()
         {
+            if (animator == null || !animator.isActiveAndEnabled ||
+                !hasJumpParameter)
+                return;
+
             animator.SetTrigger(jumpHash);
+        }
+
+        private void OnDisable()
+        {
+            if (animator == null)
+                return;
+
+            if (hasJumpParameter)
+                animator.ResetTrigger(jumpHash);
         }
     }
 }
