@@ -3,63 +3,46 @@ using UnityEngine;
 
 namespace RECON
 {
-    public enum LootType
-    {
-        Weapon,
-        Ammunition,
-        Health,
-        Armor
-    }
-
     public class LootItem : MonoBehaviour
     {
-        [Header("Loot Information")]
+        [Header("Item Information")]
         [SerializeField] private LootType lootType;
+        [SerializeField] private LootRarity rarity = LootRarity.Common;
         [SerializeField] private string itemName;
-
-        [Header("Item Value")]
         [SerializeField] private int amount = 1;
 
         [Header("Pickup Settings")]
         [SerializeField] private float pickupDistance = 3f;
 
-        private bool collected;
-
         public LootType Type => lootType;
+        public LootRarity Rarity => rarity;
         public string ItemName => itemName;
         public int Amount => amount;
-        public bool IsCollected => collected;
+        public bool IsCollected { get; private set; }
 
         public bool CanBeCollected(Transform player)
         {
-            if (collected || player == null)
+            if (player == null || IsCollected)
                 return false;
 
-            float distance = Vector3.Distance(
-                transform.position,
-                player.position
-            );
-
-            return distance <= pickupDistance;
+            return Vector3.Distance(
+                player.position,
+                transform.position
+            ) <= pickupDistance;
         }
 
-        public bool Collect()
+        public void Collect()
         {
-            if (collected)
-                return false;
+            if (IsCollected)
+                return;
 
-            collected = true;
-
-            Debug.Log("Loot collected: " + itemName);
-
+            IsCollected = true;
             gameObject.SetActive(false);
-
-            return true;
         }
 
         public void ResetLoot()
         {
-            collected = false;
+            IsCollected = false;
             gameObject.SetActive(true);
         }
     }
