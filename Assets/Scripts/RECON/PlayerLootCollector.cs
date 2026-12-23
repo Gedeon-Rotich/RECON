@@ -154,8 +154,10 @@ namespace RECON
             if (!collected)
                 return;
 
+            if (!loot.TryCollect())
+                return;
+
             Debug.Log("Collected: " + loot.ItemName);
-            loot.Collect();
         }
 
         private WeaponController GetActiveWeapon()
