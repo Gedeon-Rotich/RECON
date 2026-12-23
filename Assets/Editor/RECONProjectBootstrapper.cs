@@ -116,6 +116,8 @@ namespace RECON.EditorTools
 
             GameObject matchObject = new GameObject("MatchManager");
             matchObject.AddComponent<MatchManager>();
+            // Clears one-frame touch requests after gameplay Update methods run.
+            matchObject.AddComponent<MobileInputUpdater>();
 
             GameObject spawnObject = new GameObject("PlayerSpawnPoint");
             spawnObject.transform.position = new Vector3(0f, 0.1f, 0f);
