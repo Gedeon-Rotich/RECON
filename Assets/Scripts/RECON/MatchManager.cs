@@ -74,6 +74,12 @@ namespace RECON
 
             matchState = MatchState.Starting;
             remainingTime = matchDuration;
+            PlayerHealth[] matchPlayers = FindObjectsByType<PlayerHealth>(FindObjectsSortMode.None);
+            for (int i = 0; i < matchPlayers.Length; i++)
+            {
+                if (matchPlayers[i] != null)
+                    matchPlayers[i].StartMatchStats(Time.time);
+            }
             matchState = MatchState.InProgress;
 
             OnMatchTimerUpdated?.Invoke(remainingTime);
