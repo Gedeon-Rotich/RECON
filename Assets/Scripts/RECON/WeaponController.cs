@@ -120,7 +120,7 @@ namespace RECON
                     hit.collider.GetComponentInParent<PlayerHealth>();
 
                 if (target != null && target.transform.root != transform.root)
-                    target.TakeDamage(damage);
+                    target.TakeDamage(damage, transform.root.gameObject);
             }
 
             OnAmmoChanged?.Invoke(currentAmmo, reserveAmmo);
