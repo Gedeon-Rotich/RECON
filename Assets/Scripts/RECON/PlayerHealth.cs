@@ -26,6 +26,7 @@ namespace RECON
         private float totalDamageDealt;
         private int killCount;
         private float matchStartTime;
+        private bool matchStatsStarted;
         private PlayerMotor playerMotor;
 
         public float CurrentHealth => currentHealth;
@@ -37,7 +38,7 @@ namespace RECON
         public GameObject LastDamageSource => lastDamageSource;
         public float TotalDamageDealt => totalDamageDealt;
         public int KillCount => killCount;
-        public float SurvivalTime => matchStartTime > 0f ? Mathf.Max(0f, Time.time - matchStartTime) : 0f;
+        public float SurvivalTime => matchStatsStarted ? Mathf.Max(0f, Time.time - matchStartTime) : 0f;
 
         public event Action<float, float> OnHealthChanged;
         public event Action<float, GameObject> OnDamageReceived;
@@ -58,6 +59,7 @@ namespace RECON
             totalDamageDealt = 0f;
             killCount = 0;
             matchStartTime = 0f;
+            matchStatsStarted = false;
             isEliminated = false;
         }
 
@@ -168,6 +170,7 @@ namespace RECON
             killCount = 0;
             lastDamageSource = null;
             matchStartTime = Mathf.Max(0f, startTime);
+            matchStatsStarted = true;
         }
 
         private void RecordDamageDealt(float amount)
