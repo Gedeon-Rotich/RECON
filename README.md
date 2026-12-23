@@ -1,56 +1,56 @@
 
 # RECON
-### Online Multiplayer Battle Royale
+### Next Generation Multiplayer Tactical Shooter
 
-RECON is a realistic 3D mobile multiplayer shooting game inspired by modern battle royale games.
+RECON is an ambitious 3D mobile multiplayer shooting game featuring realistic environments, customizable characters, competitive combat and online gameplay.
 
-## Game Features
-
-- Online multiplayer battles
-- Realistic 3D characters and environments
-- Custom character selection
-- Realistic weapons and shooting mechanics
-- Large open-world battle royale maps
-- Solo, Duo and Squad game modes
-- Player accounts and authentication
-- Player profiles and statistics
-- Weapon inventory and customization
-- Ranking and leaderboard system
-- In-game currency and purchases
-- Voice chat and team communication
-
-## Platform
-- Android
+## Platforms
+- Android (primary)
 - iOS (planned)
 
-## Screen Orientation
-- Landscape mode
-- 16:9 target aspect ratio
-- Responsive mobile UI
-
-## Development Technology
-
+## Game Engine
 - Unity 3D
 - C#
-- Photon Fusion for multiplayer networking
-- Firebase Authentication
-- Cloud Firestore for player data
-- Unity Asset System for 3D characters and maps
 
-## Realistic Game Design
+## Game Modes
+- Battle Royale
+- Team Deathmatch
+- Solo
+- Duo
+- Squad
 
-- Character height: approximately 1.75 metres
-- Standard movement measured in metres
-- Realistic weapon handling and recoil
-- Third-person camera system
-- Dynamic lighting and shadows
-- Realistic environmental physics
+## Core Features
+- First-person and third-person perspectives
+- Realistic 3D characters
+- Character customization
+- Weapon inventory
+- Shooting and combat mechanics
+- Large-scale maps
+- Player accounts and authentication
+- Online multiplayer
+- Matchmaking
+- Player statistics and leaderboards
+- In-game currency and purchases
 
-## Game Development Status
+## Technical Targets
+- Landscape orientation
+- 16:9 reference aspect ratio
+- 1 Unity unit = 1 metre
+- Target 30–60 FPS
+- Mobile graphics optimization
+- Scalable environments and character models
 
-Currently in development.
+## Development Structure
+- Assets: Game assets
+- Scripts: C# game systems
+- Scenes: Game environments
+- UI: User interface
+- Documentation: Development guides
+
+## Development Status
+Pre-production and prototype development.
 
 ## Developer
 Gedeon-Rotich
 
-**Project Name: RECON**
+**PROJECT: RECON**
