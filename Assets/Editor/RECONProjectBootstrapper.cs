@@ -67,7 +67,9 @@ namespace RECON.EditorTools
             PlayerMotor motor = root.AddComponent<PlayerMotor>();
             root.AddComponent<PlayerHealth>();
             root.AddComponent<WeaponInventory>();
-            WeaponController weapon = root.AddComponent<WeaponController>();
+            GameObject weaponObject = new GameObject("Prototype_AR01");
+            weaponObject.transform.SetParent(root.transform, false);
+            WeaponController weapon = weaponObject.AddComponent<WeaponController>();
             root.AddComponent<PlayerRespawnController>();
 
             GameObject cameraObject = new GameObject("PlayerCamera");
@@ -87,6 +89,7 @@ namespace RECON.EditorTools
             SetObjectReference(perspective, "playerVisualRoot", visual.transform);
             SetObjectReference(perspective, "firstPersonAnchor", eyeAnchor.transform);
             SetObjectReference(weapon, "playerCamera", camera);
+            SetArrayElementReference(root.GetComponent<WeaponInventory>(), "weapons", 0, weapon);
             motor.cameraTransform = cameraObject.transform;
 
             PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
@@ -142,6 +145,24 @@ namespace RECON.EditorTools
             }
 
             property.objectReferenceValue = value;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetArrayElementReference(
+            Object target,
+            string propertyName,
+            int index,
+            Object value)
+        {
+            SerializedObject serialized = new SerializedObject(target);
+            SerializedProperty array = serialized.FindProperty(propertyName);
+            if (array == null || !array.isArray || index < 0 || index >= array.arraySize)
+            {
+                Debug.LogWarning("Could not assign array field: " + propertyName);
+                return;
+            }
+
+            array.GetArrayElementAtIndex(index).objectReferenceValue = value;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
