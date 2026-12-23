@@ -159,6 +159,32 @@ namespace RECON
                 : 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime);
         }
 
+        /// <summary>
+        /// Makes this prototype camera follow another player while spectating.
+        /// The server must provide a validated target list in multiplayer.
+        /// </summary>
+        public void SetSpectatorTarget(Transform target)
+        {
+            if (target == null)
+                return;
+
+            playerRoot = target;
+            firstPersonAnchor = null;
+            yaw = target.eulerAngles.y;
+            pitch = 10f;
+        }
+
+        public void RestoreLocalTarget()
+        {
+            if (originalPlayerRoot == null)
+                return;
+
+            playerRoot = originalPlayerRoot;
+            firstPersonAnchor = originalFirstPersonAnchor;
+            yaw = originalPlayerRoot.eulerAngles.y;
+            pitch = 10f;
+        }
+
         public void TogglePerspective()
         {
             currentView = currentView == ViewMode.ThirdPerson
