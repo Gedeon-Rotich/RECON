@@ -5,9 +5,13 @@ namespace RECON
     public class PlayerLootCollector : MonoBehaviour
     {
         [Header("Pickup Settings")]
-        [SerializeField] private float pickupRadius = 3f;
+        [Min(0.1f)] [SerializeField] private float pickupRadius = 3f;
         [SerializeField] private KeyCode pickupKey = KeyCode.E;
         [SerializeField] private LayerMask lootLayer = ~0;
+
+        private const int InitialColliderBufferSize = 32;
+        private Collider[] nearbyColliderBuffer =
+            new Collider[InitialColliderBufferSize];
 
         private PlayerHealth playerHealth;
         private WeaponInventory weaponInventory;
@@ -19,7 +23,10 @@ namespace RECON
 
             if (playerHealth == null)
                 Debug.LogError("PlayerLootCollector requires PlayerHealth!", this);
+        }
 
+        private void OnValidate()
+        {
             pickupRadius = Mathf.Max(0.1f, pickupRadius);
         }
 
@@ -31,25 +38,45 @@ namespace RECON
 
         /// <summary>
         /// Attempts to collect the closest eligible loot item.
-        /// Can be called by desktop input, mobile UI, or other local systems.
-        /// Multiplayer collection must later be validated by the server.
+        /// Multiplayer collection must be validated by the server.
         /// </summary>
         public void TryPickupNearest()
         {
             if (playerHealth == null || playerHealth.IsEliminated)
                 return;
 
-            Collider[] nearbyObjects = Physics.OverlapSphere(
+            int hitCount = Physics.OverlapSphereNonAlloc(
                 transform.position,
                 pickupRadius,
-                lootLayer
+                nearbyColliderBuffer,
+                lootLayer,
+                QueryTriggerInteraction.Collide
             );
+
+            // Grow and retry only in unusually crowded pickup areas.
+            if (hitCount == nearbyColliderBuffer.Length)
+            {
+                System.Array.Resize(
+                    ref nearbyColliderBuffer,
+                    nearbyColliderBuffer.Length * 2
+                );
+
+                hitCount = Physics.OverlapSphereNonAlloc(
+                    transform.position,
+                    pickupRadius,
+                    nearbyColliderBuffer,
+                    lootLayer,
+                    QueryTriggerInteraction.Collide
+                );
+            }
 
             LootItem nearestLoot = null;
             float nearestDistance = float.MaxValue;
 
-            foreach (Collider nearbyObject in nearbyObjects)
+            for (int i = 0; i < hitCount; i++)
             {
+                Collider nearbyObject = nearbyColliderBuffer[i];
+
                 if (nearbyObject == null)
                     continue;
 
@@ -59,7 +86,8 @@ namespace RECON
                     !loot.CanBeCollected(transform))
                     continue;
 
-                float distance = (transform.position - loot.transform.position).sqrMagnitude;
+                float distance =
+                    (transform.position - loot.transform.position).sqrMagnitude;
 
                 if (distance < nearestDistance)
                 {
@@ -68,13 +96,18 @@ namespace RECON
                 }
             }
 
+            // Clear references so the reusable buffer does not retain objects.
+            for (int i = 0; i < hitCount; i++)
+                nearbyColliderBuffer[i] = null;
+
             if (nearestLoot != null)
                 CollectLoot(nearestLoot);
         }
 
         private void CollectLoot(LootItem loot)
         {
-            if (loot == null || loot.IsCollected)
+            if (loot == null || loot.IsCollected ||
+                playerHealth == null || playerHealth.IsEliminated)
                 return;
 
             bool collected = false;
@@ -108,9 +141,7 @@ namespace RECON
                     break;
 
                 case LootType.Weapon:
-                    // LootItem currently has no weapon prefab or weapon-data
-                    // reference, so replacing/adding a weapon is not safe to
-                    // implement until that data model is added.
+                    // Weapon pickup data is not yet represented by LootItem.
                     Debug.Log("Weapon pickup data is not configured yet.", this);
                     return;
 
@@ -119,8 +150,7 @@ namespace RECON
                     return;
             }
 
-            // Do not destroy useful loot when the player is already full,
-            // the amount is invalid, or the pickup had no effect.
+            // Keep the item in the world if the pickup had no effect.
             if (!collected)
                 return;
 
@@ -130,10 +160,10 @@ namespace RECON
 
         private WeaponController GetActiveWeapon()
         {
-            if (weaponInventory != null && weaponInventory.CurrentWeapon != null)
+            if (weaponInventory != null &&
+                weaponInventory.CurrentWeapon != null)
                 return weaponInventory.CurrentWeapon;
 
-            // Fallback for player setups that do not use WeaponInventory.
             return GetComponentInChildren<WeaponController>();
         }
 
@@ -142,5 +172,8 @@ namespace RECON
             Gizmos.color = Color.yellow;
             Gizmos.DrawWireSphere(transform.position, pickupRadius);
         }
+
+        // This component is local prototype logic. The authoritative server
+        // must verify distance, player state, item availability and rewards.
     }
 }
