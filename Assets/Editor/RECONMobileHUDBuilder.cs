@@ -38,7 +38,6 @@ namespace RECON.EditorTools
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
 
-            // Create the look surface first so all visible controls render above it.
             RectTransform lookRect = CreateRect("CameraLookArea", canvasObject.transform);
             Stretch(lookRect, new Vector2(0.38f, 0f), Vector2.one);
             Image lookImage = lookRect.gameObject.AddComponent<Image>();
@@ -56,10 +55,12 @@ namespace RECON.EditorTools
                 new Vector2(1f, 0f), new Vector2(-105f, 115f), new Vector2(105f, 105f));
             CreateControl(canvasObject.transform, "SPRINT", MobileControlAction.Sprint,
                 new Vector2(0.5f, 0f), new Vector2(185f, 115f), new Vector2(110f, 90f));
+            CreateControl(canvasObject.transform, "CROUCH", MobileControlAction.Crouch,
+                new Vector2(1f, 0f), new Vector2(-500f, 115f), new Vector2(105f, 95f));
             CreateControl(canvasObject.transform, "RELOAD", MobileControlAction.Reload,
                 new Vector2(1f, 0f), new Vector2(-345f, 205f), new Vector2(95f, 85f));
             CreateControl(canvasObject.transform, "PICKUP", MobileControlAction.Pickup,
-                new Vector2(1f, 0f), new Vector2(-480f, 115f), new Vector2(100f, 85f));
+                new Vector2(1f, 0f), new Vector2(-480f, 250f), new Vector2(100f, 85f));
 
             CreateControl(canvasObject.transform, "1", MobileControlAction.WeaponSlot,
                 new Vector2(1f, 1f), new Vector2(-115f, -100f), new Vector2(75f, 70f), 0);
@@ -123,13 +124,8 @@ namespace RECON.EditorTools
         }
 
         private static void CreateControl(
-            Transform parent,
-            string label,
-            MobileControlAction action,
-            Vector2 anchor,
-            Vector2 position,
-            Vector2 size,
-            int slotIndex = 0)
+            Transform parent, string label, MobileControlAction action,
+            Vector2 anchor, Vector2 position, Vector2 size, int slotIndex = 0)
         {
             RectTransform rect = CreateRect(label, parent);
             rect.anchorMin = anchor;
@@ -150,10 +146,7 @@ namespace RECON.EditorTools
             serialized.FindProperty("weaponSlotIndex").intValue = slotIndex;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            GameObject textObject = new GameObject(
-                "Label",
-                typeof(RectTransform),
-                typeof(Text));
+            GameObject textObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
             textObject.transform.SetParent(rect, false);
 
             RectTransform textRect = textObject.GetComponent<RectTransform>();
@@ -190,9 +183,7 @@ namespace RECON.EditorTools
                 return;
 
             GameObject eventSystem = new GameObject(
-                "EventSystem",
-                typeof(EventSystem),
-                typeof(StandaloneInputModule));
+                "EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             Undo.RegisterCreatedObjectUndo(eventSystem, "Create RECON EventSystem");
         }
 
