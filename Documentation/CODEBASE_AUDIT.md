@@ -1,18 +1,16 @@
 # RECON Codebase Audit
 
-Audit date: 2026-12-23  
-Audited branch: `main`  
-Working branch: `recon-code-completion`
+Audit date: 2026-12-24  
+Working branch: `recon-code-completion`  
+Baseline branch: `main` (left untouched)
 
 ## Repository scope
 
-The current repository contains C# source files under `Assets/Scripts/RECON`, a README, a `.gitignore`, and development documentation. It does **not** currently contain a complete Unity project: no `Packages/manifest.json`, `ProjectSettings/ProjectVersion.txt`, scenes, prefabs, or Unity build configuration were found at the repository root.
+The source review currently covers 22 C# files under `Assets/Scripts/RECON`. The repository is not yet a complete Unity project: `Packages/manifest.json`, `ProjectSettings/ProjectVersion.txt`, scenes, prefabs and Android build configuration still need to be added.
 
-This means the source can be reviewed, but it cannot yet be compiled or functionally tested from this repository alone.
+The scripts can be reviewed for consistency, but **Unity compilation and functional testing have not yet been performed**.
 
-## Existing gameplay scripts
-
-The current RECON folder contains **21 scripts**:
+## Current script inventory
 
 - BattleRoyaleController
 - CameraPerspectiveController
@@ -23,6 +21,7 @@ The current RECON folder contains **21 scripts**:
 - LootRarity
 - LootRarityVisual
 - LootSpawner
+- LootType
 - MatchManager
 - MobileInput
 - MobileInputUpdater
@@ -36,41 +35,45 @@ The current RECON folder contains **21 scripts**:
 - WeaponController
 - WeaponInventory
 
-## Existing behavior confirmed by source review
+## Gameplay configuration and behavior reviewed
 
-- Player health defaults to 200 HP and armour defaults to 0, with a maximum armour value of 100.
-- Player movement uses Unity CharacterController and reads the static MobileInput values.
-- Camera perspective supports first-person and third-person views.
-- WeaponController supports raycast shooting, ammunition, reloading, aiming, muzzle flash and audio.
-- WeaponInventory supports three weapon slots and keyboard switching.
+- Player health defaults to 200 HP; armour starts at 0 and has a 100-point maximum.
+- Weapon inventory has three slots and supports direct slot selection and cycling through available weapons.
+- MobileInput now exposes movement, look, held fire/aim/sprint, and one-frame jump/reload/pickup/weapon-switch requests. MobileInputUpdater clears one-frame requests late in the frame and resets held inputs when disabled, paused or unfocused.
+- PlayerLootCollector handles health, armour and ammunition. It searches nearby loot, supports trigger colliders and chooses the nearest eligible item. Weapon pickup-to-inventory is still unfinished.
 - LootSpawner uses weighted rarity selection and configured spawn points.
-- PlayerLootCollector currently handles health, armour and ammunition pickups. Weapon pickups are not implemented.
-- SafeZoneController currently has a 1,500 m starting radius, 50 m final radius, 90-second initial wait, 60-second later waits, a 10-second countdown, and five shrink phases. The first target is 1,100 m; the remaining four targets divide the 1,100 m to 50 m range evenly.
-- PlayerHealth currently has no damage-instigator parameter or kill attribution.
-- PlayerRespawnController currently respawns after every elimination without checking the active game mode.
-- MatchManager, BattleRoyaleController, TeamDeathmatchController and TeamManager are currently local MonoBehaviour systems, not network-authoritative systems.
+- LootRarity and LootType now have explicit numeric enum values to keep serialized/networked values stable.
+- PlayerRespawnController keeps eliminated Battle Royale players eliminated and only performs delayed respawns for active Team Deathmatch matches.
+- BattleRoyaleController supports a configurable player cap (default 100), player registration, alive-player tracking and winner/draw detection. It remains local prototype logic.
+- SafeZoneController retains the requested schedule: 1,500 m starting radius; 90-second initial wait; first target 1,100 m; 60-second later waits; 10-second countdown; five shrink phases ending at 50 m. The remaining four phases divide 1,100 m to 50 m evenly.
+- TeamManager and TeamDeathmatchController provide local team registration/scoring and enemy-elimination validation.
+- MatchManager provides a local match lifecycle and timer.
+- WeaponController uses local raycast hit detection and applies damage locally. This is prototype behavior only, not safe for competitive multiplayer.
 
-## Important gaps to address before public multiplayer
+## Dependency checks completed
 
-1. Weapon damage is applied directly from a local Physics.Raycast. This is suitable only for an early local prototype; it must not be trusted in competitive online play.
-2. Health, ammunition, match state, loot collection, player elimination and safe-zone state are not yet server-authoritative.
-3. The battle royale respawn flow needs a mode policy: eliminated battle royale players should remain eliminated, while respawn can remain available in modes such as Team Deathmatch.
-4. Weapon pickups are not implemented.
-5. MobileInput currently exposes movement, look, fire, aim and jump, but no dedicated reload, pickup or weapon-switch input methods.
-6. The code has not been compiled or tested in a Unity Editor project.
-7. Inspector references, prefab setup, animation parameter names, input configuration and scene wiring remain unverified.
+- Added the missing `LootType.cs` enum. Before it was added, both LootItem and PlayerLootCollector referenced a type that was absent from the working branch.
+- Checked PlayerLootCollector calls against PlayerHealth and WeaponController: the referenced health/armour properties and pickup/ammo methods exist.
+- Checked WeaponInventory against MobileInput: the direct-slot and next/previous switch request members exist.
+- Checked LootSpawner, LootItem, LootRarityVisual and their rarity/type enum dependencies.
+- Checked TeamDeathmatchController against TeamManager and MatchManager: the referenced team, score, match-state and match-ending members exist.
+- Checked SafeZoneController event subscriptions and match-state references against MatchManager.
+- No further missing class or method mismatch was identified in these reviewed dependency paths.
 
-## Recent code changes on recon-code-completion
+These are source-level checks, not proof that the project compiles. The Unity Editor version is not yet pinned; APIs such as `FindFirstObjectByType` must be checked against the selected Editor version when the Unity project is created.
 
-- Expanded `MobileInput.cs` with safe movement/look setters, held sprint/fire/aim controls, one-frame jump/reload/pickup requests, three direct weapon-slot requests, next/previous weapon requests, and frame/all-input reset methods.
-- Preserved the original public setters on `Move`, `Look`, `FireHeld`, `AimHeld` and `JumpPressed` so existing UI scripts are less likely to break.
-- The new input methods are collection APIs only; gameplay consumers and touch UI wiring are not yet complete.
-- Unity compilation and in-editor testing remain outstanding.
+## Remaining implementation gaps before multiplayer release
 
-## Preservation policy
+1. Move match state, player health, damage, ammunition, loot ownership/collection, elimination, team scoring and safe-zone decisions to server-authoritative Netcode for Entities systems.
+2. Replace local client raycast damage with server-validated weapon firing and hit resolution.
+3. Implement weapon loot data and the flow from pickup into WeaponInventory.
+4. Wire the mobile UI controls to MobileInput and then to the eventual network input command.
+5. Create the actual Unity project, pin the Editor and package versions, and add scenes, prefabs, input/UI setup and Android build settings.
+6. Compile in Unity, resolve errors/warnings, and run local multiplayer and Android device tests.
 
-- `main` remains the original baseline.
-- All completion work is performed on `recon-code-completion`.
-- Existing scripts are not deleted during the preparation stage.
-- New networking code is added separately from the legacy MonoBehaviour prototype.
-- A feature is marked complete only after compilation and an appropriate functional test in Unity.
+## Preservation and completion policy
+
+- All work stays on `recon-code-completion`; do not modify `main`.
+- Preserve the existing MonoBehaviour prototype while adding the Entities implementation alongside it.
+- Do not claim a feature is complete until it compiles and passes an appropriate Unity test.
+- Keep the current source behavior documented until the equivalent replacement is implemented and verified.
