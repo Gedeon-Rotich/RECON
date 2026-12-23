@@ -60,6 +60,13 @@ The current RECON folder contains **21 scripts**:
 6. The code has not been compiled or tested in a Unity Editor project.
 7. Inspector references, prefab setup, animation parameter names, input configuration and scene wiring remain unverified.
 
+## Recent code changes on recon-code-completion
+
+- Expanded `MobileInput.cs` with safe movement/look setters, held sprint/fire/aim controls, one-frame jump/reload/pickup requests, three direct weapon-slot requests, next/previous weapon requests, and frame/all-input reset methods.
+- Preserved the original public setters on `Move`, `Look`, `FireHeld`, `AimHeld` and `JumpPressed` so existing UI scripts are less likely to break.
+- The new input methods are collection APIs only; gameplay consumers and touch UI wiring are not yet complete.
+- Unity compilation and in-editor testing remain outstanding.
+
 ## Preservation policy
 
 - `main` remains the original baseline.
