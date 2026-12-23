@@ -39,6 +39,7 @@ namespace RECON
         private Renderer[] bodyRenderers;
         private Camera cam;
         private Transform originalPlayerRoot;
+        private Transform originalFirstPersonAnchor;
 
         public ViewMode CurrentView => currentView;
 
@@ -46,6 +47,7 @@ namespace RECON
         {
             cam = GetComponent<Camera>();
             originalPlayerRoot = playerRoot;
+            originalFirstPersonAnchor = firstPersonAnchor;
 
             if (playerRoot != null)
                 yaw = playerRoot.eulerAngles.y;
