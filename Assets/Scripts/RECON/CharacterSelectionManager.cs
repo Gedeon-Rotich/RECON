@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using System;
 
@@ -19,7 +18,7 @@ namespace RECON
 
         [Header("Preview Settings")]
         [SerializeField] private Transform previewPosition;
-        [SerializeField] private float previewRotationSpeed = 25f;
+        [Min(0f)] [SerializeField] private float previewRotationSpeed = 25f;
 
         private GameObject currentPreview;
         private int selectedIndex = -1;
@@ -27,35 +26,35 @@ namespace RECON
         public int SelectedIndex => selectedIndex;
 
         public string SelectedOperatorName =>
-            selectedIndex >= 0 &&
-            selectedIndex < operators.Length
+            operators != null && selectedIndex >= 0 &&
+            selectedIndex < operators.Length &&
+            operators[selectedIndex] != null
                 ? operators[selectedIndex].operatorName
                 : string.Empty;
 
         public event Action<int> OnOperatorSelected;
 
+        private void OnValidate()
+        {
+            previewRotationSpeed = Mathf.Max(0f, previewRotationSpeed);
+        }
+
         public void SelectOperator(int index)
         {
-            if (index < 0 || index >= operators.Length)
-                return;
-
-            Operator selected = operators[index];
-
-            if (!selected.unlocked ||
-                selected.characterPrefab == null)
+            if (!TryGetOperator(index, out Operator selected) ||
+                !selected.unlocked || selected.characterPrefab == null)
                 return;
 
             selectedIndex = index;
-
-            if (currentPreview != null)
-                Destroy(currentPreview);
+            ClearPreview();
 
             if (previewPosition != null)
             {
                 currentPreview = Instantiate(
                     selected.characterPrefab,
                     previewPosition.position,
-                    previewPosition.rotation
+                    previewPosition.rotation,
+                    previewPosition
                 );
             }
 
@@ -64,21 +63,31 @@ namespace RECON
 
         public void UnlockOperator(int index)
         {
-            if (index < 0 || index >= operators.Length)
-                return;
+            if (TryGetOperator(index, out Operator selected))
+                selected.unlocked = true;
+        }
 
-            operators[index].unlocked = true;
+        private bool TryGetOperator(int index, out Operator selected)
+        {
+            selected = null;
+
+            if (operators == null || index < 0 || index >= operators.Length)
+                return false;
+
+            selected = operators[index];
+            return selected != null;
         }
 
         private void Update()
         {
-            if (currentPreview != null)
-            {
-                currentPreview.transform.Rotate(
-                    Vector3.up,
-                    previewRotationSpeed * Time.deltaTime
-                );
-            }
+            if (currentPreview == null)
+                return;
+
+            currentPreview.transform.Rotate(
+                Vector3.up,
+                previewRotationSpeed * Time.deltaTime,
+                Space.World
+            );
         }
 
         public void ClearPreview()
@@ -87,6 +96,11 @@ namespace RECON
                 Destroy(currentPreview);
 
             currentPreview = null;
+        }
+
+        private void OnDisable()
+        {
+            ClearPreview();
         }
     }
 }
