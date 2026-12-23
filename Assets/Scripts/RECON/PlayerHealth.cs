@@ -21,6 +21,8 @@ namespace RECON
         private float currentHealth;
         private float currentArmor;
         private bool isEliminated;
+        private float totalDamageReceived;
+        private GameObject lastDamageSource;
         private PlayerMotor playerMotor;
 
         public float CurrentHealth => currentHealth;
@@ -28,8 +30,11 @@ namespace RECON
         public float MaxHealth => maxHealth;
         public float MaxArmor => maxArmor;
         public bool IsEliminated => isEliminated;
+        public float TotalDamageReceived => totalDamageReceived;
+        public GameObject LastDamageSource => lastDamageSource;
 
         public event Action<float, float> OnHealthChanged;
+        public event Action<float, GameObject> OnDamageReceived;
         public event Action OnPlayerEliminated;
         public event Action<GameObject, GameObject> OnPlayerEliminatedWithKiller;
         public static event Action<GameObject, GameObject> OnAnyPlayerEliminated;
@@ -42,6 +47,8 @@ namespace RECON
             playerMotor = GetComponent<PlayerMotor>();
             currentHealth = maxHealth;
             currentArmor = 0f;
+            totalDamageReceived = 0f;
+            lastDamageSource = null;
             isEliminated = false;
         }
 
@@ -66,6 +73,8 @@ namespace RECON
                 return;
 
             float remainingDamage = damage;
+            float previousHealth = currentHealth;
+            float previousArmor = currentArmor;
 
             if (currentArmor > 0f)
             {
@@ -75,6 +84,16 @@ namespace RECON
             }
 
             currentHealth = Mathf.Max(0f, currentHealth - remainingDamage);
+
+            float actualDamage = (previousArmor - currentArmor) +
+                (previousHealth - currentHealth);
+            if (actualDamage > 0f)
+            {
+                totalDamageReceived += actualDamage;
+                lastDamageSource = attacker;
+                OnDamageReceived?.Invoke(actualDamage, attacker);
+            }
+
             NotifyHealthChanged();
 
             if (currentHealth <= 0f)
@@ -149,6 +168,7 @@ namespace RECON
         private void OnDestroy()
         {
             OnHealthChanged = null;
+            OnDamageReceived = null;
             OnPlayerEliminated = null;
             OnPlayerEliminatedWithKiller = null;
         }
