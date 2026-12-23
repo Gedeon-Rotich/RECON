@@ -10,12 +10,19 @@ namespace RECON
         [SerializeField] private float maxHealth = 200f;
         [SerializeField] private float maxArmor = 100f;
 
+        [Header("Elimination Settings")]
+        [SerializeField] private bool disableMovementOnElimination = true;
+
         private float currentHealth;
         private float currentArmor;
         private bool isEliminated;
 
+        private Behaviour[] movementComponents;
+
         public float CurrentHealth => currentHealth;
         public float CurrentArmor => currentArmor;
+        public float MaxHealth => maxHealth;
+        public float MaxArmor => maxArmor;
         public bool IsEliminated => isEliminated;
 
         public event Action<float, float> OnHealthChanged;
@@ -23,8 +30,21 @@ namespace RECON
 
         private void Awake()
         {
+            maxHealth = Mathf.Max(1f, maxHealth);
+            maxArmor = Mathf.Max(0f, maxArmor);
+
             currentHealth = maxHealth;
             currentArmor = 0f;
+
+            CacheMovementComponents();
+        }
+
+        private void CacheMovementComponents()
+        {
+            movementComponents = new Behaviour[]
+            {
+                GetComponent<PlayerMotor>()
+            };
         }
 
         public void TakeDamage(float damage)
@@ -34,21 +54,22 @@ namespace RECON
 
             float remainingDamage = damage;
 
-            // Armor absorbs damage first.
             float armorDamage = Mathf.Min(
-                currentArmor, remainingDamage
+                currentArmor,
+                remainingDamage
             );
 
             currentArmor -= armorDamage;
             remainingDamage -= armorDamage;
 
-            // Remaining damage affects health.
             currentHealth = Mathf.Max(
-                0f, currentHealth - remainingDamage
+                0f,
+                currentHealth - remainingDamage
             );
 
             OnHealthChanged?.Invoke(
-                currentHealth, currentArmor
+                currentHealth,
+                currentArmor
             );
 
             if (currentHealth <= 0f)
@@ -61,11 +82,13 @@ namespace RECON
                 return;
 
             currentHealth = Mathf.Min(
-                maxHealth, currentHealth + amount
+                maxHealth,
+                currentHealth + amount
             );
 
             OnHealthChanged?.Invoke(
-                currentHealth, currentArmor
+                currentHealth,
+                currentArmor
             );
         }
 
@@ -75,19 +98,31 @@ namespace RECON
                 return;
 
             currentArmor = Mathf.Min(
-                maxArmor, currentArmor + amount
+                maxArmor,
+                currentArmor + amount
             );
 
             OnHealthChanged?.Invoke(
-                currentHealth, currentArmor
+                currentHealth,
+                currentArmor
             );
         }
 
         private void EliminatePlayer()
         {
-            if (isEliminated) return;
+            if (isEliminated)
+                return;
 
             isEliminated = true;
+
+            if (disableMovementOnElimination)
+            {
+                foreach (Behaviour component in movementComponents)
+                {
+                    if (component != null)
+                        component.enabled = false;
+                }
+            }
 
             OnPlayerEliminated?.Invoke();
 
@@ -102,8 +137,18 @@ namespace RECON
             currentArmor = 0f;
             isEliminated = false;
 
+            if (movementComponents != null)
+            {
+                foreach (Behaviour component in movementComponents)
+                {
+                    if (component != null)
+                        component.enabled = true;
+                }
+            }
+
             OnHealthChanged?.Invoke(
-                currentHealth, currentArmor
+                currentHealth,
+                currentArmor
             );
         }
     }
