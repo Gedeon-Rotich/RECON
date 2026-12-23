@@ -1,9 +1,12 @@
-
 using System;
 using UnityEngine;
 
 namespace RECON
 {
+    /// <summary>
+    /// Handles local prototype Team Deathmatch scoring.
+    /// Elimination reports and score changes must be validated by the server in multiplayer.
+    /// </summary>
     public class TeamDeathmatchController : MonoBehaviour
     {
         [Header("Required Managers")]
@@ -11,12 +14,14 @@ namespace RECON
         [SerializeField] private MatchManager matchManager;
 
         [Header("Match Settings")]
+        [Min(1)]
         [SerializeField] private int scoreLimit = 50;
 
         private bool matchHasWinner;
 
-        public RECONTeam WinningTeam { get; private set; }
+        public RECONTeam WinningTeam { get; private set; } = RECONTeam.None;
         public int ScoreLimit => scoreLimit;
+        public bool MatchHasWinner => matchHasWinner;
 
         public event Action<RECONTeam> OnTeamDeathmatchWon;
 
@@ -25,60 +30,60 @@ namespace RECON
             scoreLimit = Mathf.Max(1, scoreLimit);
 
             if (teamManager == null)
-            {
                 teamManager = FindFirstObjectByType<TeamManager>();
-            }
 
             if (matchManager == null)
-            {
                 matchManager = FindFirstObjectByType<MatchManager>();
-            }
 
             if (teamManager == null || matchManager == null)
             {
                 Debug.LogError(
-                    "TeamDeathmatchController requires TeamManager and MatchManager."
+                    "TeamDeathmatchController requires TeamManager and MatchManager.",
+                    this
                 );
             }
         }
 
         public void RegisterElimination(GameObject killer, GameObject victim)
         {
-            if (matchHasWinner)
-                return;
-
-            if (teamManager == null || matchManager == null)
-                return;
-
-            if (matchManager.CurrentMatchState != MatchState.InProgress)
-                return;
-
-            if (matchManager.CurrentGameMode != GameMode.TeamDeathmatch)
-                return;
-
-            if (killer == null || victim == null || killer == victim)
-                return;
-
-            if (!teamManager.AreEnemies(killer, victim))
+            if (matchHasWinner || !CanScoreElimination(killer, victim))
                 return;
 
             RECONTeam killerTeam = teamManager.GetPlayerTeam(killer);
-
             teamManager.AddScore(killerTeam, 1);
 
             CheckForWinner(killerTeam);
         }
 
+        private bool CanScoreElimination(GameObject killer, GameObject victim)
+        {
+            if (teamManager == null || matchManager == null)
+                return false;
+
+            if (matchManager.CurrentMatchState != MatchState.InProgress ||
+                matchManager.CurrentGameMode != GameMode.TeamDeathmatch)
+            {
+                return false;
+            }
+
+            if (killer == null || victim == null || killer == victim)
+                return false;
+
+            return teamManager.AreEnemies(killer, victim);
+        }
+
         private void CheckForWinner(RECONTeam scoringTeam)
         {
-            if (teamManager.GetScore(scoringTeam) < scoreLimit)
+            if (teamManager == null || matchManager == null ||
+                teamManager.GetScore(scoringTeam) < scoreLimit)
+            {
                 return;
+            }
 
             matchHasWinner = true;
             WinningTeam = scoringTeam;
 
-            Debug.Log(scoringTeam + " team wins Team Deathmatch!");
-
+            Debug.Log(scoringTeam + " team wins Team Deathmatch!", this);
             OnTeamDeathmatchWon?.Invoke(scoringTeam);
 
             matchManager.EndMatch();
@@ -90,9 +95,12 @@ namespace RECON
             WinningTeam = RECONTeam.None;
 
             if (teamManager != null)
-            {
                 teamManager.ResetScores();
-            }
+        }
+
+        private void OnDestroy()
+        {
+            OnTeamDeathmatchWon = null;
         }
     }
 }
