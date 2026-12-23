@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace RECON
 {
+    [RequireComponent(typeof(Camera))]
     public class CameraPerspectiveController : MonoBehaviour
     {
         public enum ViewMode
@@ -13,6 +14,7 @@ namespace RECON
 
         [Header("Player References")]
         [SerializeField] private Transform playerRoot;
+        [SerializeField] private Transform playerVisualRoot;
         [SerializeField] private Transform firstPersonAnchor;
 
         [Header("Camera Settings")]
@@ -37,7 +39,7 @@ namespace RECON
         private float yaw;
         private float pitch = 10f;
 
-        private Renderer[] playerRenderers;
+        private Renderer[] bodyRenderers;
         private Camera cam;
 
         public ViewMode CurrentView => currentView;
@@ -47,10 +49,12 @@ namespace RECON
             cam = GetComponent<Camera>();
 
             if (playerRoot != null)
-            {
-                playerRenderers =
-                    playerRoot.GetComponentsInChildren<Renderer>();
                 yaw = playerRoot.eulerAngles.y;
+
+            if (playerVisualRoot != null)
+            {
+                bodyRenderers =
+                    playerVisualRoot.GetComponentsInChildren<Renderer>(true);
             }
 
             currentView = startingView;
@@ -71,14 +75,13 @@ namespace RECON
             yaw += mouseX + MobileInput.Look.x;
             pitch -= mouseY + MobileInput.Look.y;
 
-            pitch = Mathf.Clamp(
-                pitch, minPitch, maxPitch
-            );
+            pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
         }
 
         private void LateUpdate()
         {
-            if (playerRoot == null) return;
+            if (playerRoot == null)
+                return;
 
             Quaternion rotation =
                 Quaternion.Euler(pitch, yaw, 0f);
@@ -87,7 +90,7 @@ namespace RECON
 
             if (currentView == ViewMode.FirstPerson)
             {
-                Vector3 eyePosition = firstPersonAnchor
+                Vector3 eyePosition = firstPersonAnchor != null
                     ? firstPersonAnchor.position
                     : playerRoot.position +
                       Vector3.up * firstPersonHeight;
@@ -115,10 +118,17 @@ namespace RECON
                     out RaycastHit hit,
                     distance))
                 {
-                    if (!hit.transform.IsChildOf(playerRoot))
+                    bool hitPlayer =
+                        hit.transform == playerRoot ||
+                        hit.transform.IsChildOf(playerRoot);
+
+                    if (!hitPlayer)
+                    {
                         distance = Mathf.Max(
-                            0.2f, hit.distance - 0.1f
+                            0.2f,
+                            hit.distance - 0.1f
                         );
+                    }
                 }
 
                 Vector3 targetPosition =
@@ -156,13 +166,15 @@ namespace RECON
 
         private void UpdateView()
         {
-            if (playerRenderers != null)
+            if (bodyRenderers != null)
             {
-                foreach (Renderer item in playerRenderers)
+                foreach (Renderer item in bodyRenderers)
                 {
                     if (item != null)
+                    {
                         item.enabled =
                             currentView == ViewMode.ThirdPerson;
+                    }
                 }
             }
 
