@@ -10,16 +10,16 @@ namespace RECON
         [SerializeField] private string weaponName = "RECON AR-01";
 
         [Header("Damage")]
-        [SerializeField] private float damage = 25f;
-        [SerializeField] private float weaponRange = 200f;
+        [Min(0f)] [SerializeField] private float damage = 25f;
+        [Min(0f)] [SerializeField] private float weaponRange = 200f;
 
         [Header("Fire Settings")]
-        [SerializeField] private float fireRate = 8f;
-        [SerializeField] private int magazineSize = 30;
-        [SerializeField] private int reserveAmmo = 120;
+        [Min(0.01f)] [SerializeField] private float fireRate = 8f;
+        [Min(1)] [SerializeField] private int magazineSize = 30;
+        [Min(0)] [SerializeField] private int reserveAmmo = 120;
 
         [Header("Reload")]
-        [SerializeField] private float reloadTime = 2f;
+        [Min(0f)] [SerializeField] private float reloadTime = 2f;
 
         [Header("References")]
         [SerializeField] private Camera playerCamera;
@@ -28,31 +28,26 @@ namespace RECON
         [SerializeField] private AudioSource reloadSound;
 
         [Header("Aiming")]
-        [SerializeField] private float normalFOV = 65f;
-        [SerializeField] private float aimFOV = 45f;
-        [SerializeField] private float aimSpeed = 12f;
+        [Range(1f, 179f)] [SerializeField] private float normalFOV = 65f;
+        [Range(1f, 179f)] [SerializeField] private float aimFOV = 45f;
+        [Min(0f)] [SerializeField] private float aimSpeed = 12f;
 
         private int currentAmmo;
         private float nextFireTime;
         private bool isReloading;
         private bool isAiming;
+        private Coroutine reloadCoroutine;
 
         public int CurrentAmmo => currentAmmo;
         public int ReserveAmmo => reserveAmmo;
         public bool IsReloading => isReloading;
+        public string WeaponName => weaponName;
 
         public event Action<int, int> OnAmmoChanged;
 
         private void Awake()
         {
-            // Keep Inspector values safe for runtime calculations.
-            fireRate = Mathf.Max(0.01f, fireRate);
-            magazineSize = Mathf.Max(1, magazineSize);
-            reserveAmmo = Mathf.Max(0, reserveAmmo);
-            reloadTime = Mathf.Max(0f, reloadTime);
-            weaponRange = Mathf.Max(0f, weaponRange);
-            damage = Mathf.Max(0f, damage);
-
+            ValidateSettings();
             currentAmmo = magazineSize;
 
             if (playerCamera == null)
@@ -61,22 +56,32 @@ namespace RECON
             OnAmmoChanged?.Invoke(currentAmmo, reserveAmmo);
         }
 
+        private void OnValidate()
+        {
+            ValidateSettings();
+        }
+
+        private void ValidateSettings()
+        {
+            fireRate = Mathf.Max(0.01f, fireRate);
+            magazineSize = Mathf.Max(1, magazineSize);
+            reserveAmmo = Mathf.Max(0, reserveAmmo);
+            reloadTime = Mathf.Max(0f, reloadTime);
+            weaponRange = Mathf.Max(0f, weaponRange);
+            damage = Mathf.Max(0f, damage);
+            aimSpeed = Mathf.Max(0f, aimSpeed);
+            normalFOV = Mathf.Clamp(normalFOV, 1f, 179f);
+            aimFOV = Mathf.Clamp(aimFOV, 1f, 179f);
+        }
+
         private void Update()
         {
-            // Desktop keyboard/mouse and mobile touch controls share the
-            // same public gameplay methods.
             if (Input.GetKeyDown(KeyCode.R) || MobileInput.ReloadPressed)
                 Reload();
 
-            bool aiming =
-                Input.GetMouseButton(1) || MobileInput.AimHeld;
+            SetAiming(Input.GetMouseButton(1) || MobileInput.AimHeld);
 
-            SetAiming(aiming);
-
-            bool firing =
-                Input.GetButton("Fire1") || MobileInput.FireHeld;
-
-            if (firing)
+            if (Input.GetButton("Fire1") || MobileInput.FireHeld)
                 Fire();
 
             UpdateAiming();
@@ -84,13 +89,8 @@ namespace RECON
 
         private void Fire()
         {
-            if (isReloading || currentAmmo <= 0)
-                return;
-
-            if (Time.time < nextFireTime)
-                return;
-
-            if (playerCamera == null)
+            if (isReloading || currentAmmo <= 0 ||
+                Time.time < nextFireTime || playerCamera == null)
                 return;
 
             nextFireTime = Time.time + 1f / fireRate;
@@ -107,19 +107,20 @@ namespace RECON
                 playerCamera.transform.forward
             );
 
-            // Prototype-only local hit detection. In multiplayer this result
-            // must be replaced by a server-validated weapon/fire request;
-            // clients must never authoritatively apply player damage.
-            if (Physics.Raycast(ray, out RaycastHit hit, weaponRange))
+            // Prototype-only local hit detection. Multiplayer damage must be
+            // validated and applied by the authoritative server.
+            if (Physics.Raycast(
+                ray,
+                out RaycastHit hit,
+                weaponRange,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore))
             {
                 PlayerHealth target =
                     hit.collider.GetComponentInParent<PlayerHealth>();
 
-                if (target != null &&
-                    target.transform.root != transform.root)
-                {
+                if (target != null && target.transform.root != transform.root)
                     target.TakeDamage(damage);
-                }
             }
 
             OnAmmoChanged?.Invoke(currentAmmo, reserveAmmo);
@@ -130,12 +131,11 @@ namespace RECON
 
         public void Reload()
         {
-            if (isReloading ||
-                currentAmmo >= magazineSize ||
-                reserveAmmo <= 0)
+            if (!isActiveAndEnabled || isReloading ||
+                currentAmmo >= magazineSize || reserveAmmo <= 0)
                 return;
 
-            StartCoroutine(ReloadRoutine());
+            reloadCoroutine = StartCoroutine(ReloadRoutine());
         }
 
         private IEnumerator ReloadRoutine()
@@ -154,15 +154,22 @@ namespace RECON
             currentAmmo += available;
             reserveAmmo -= available;
             isReloading = false;
+            reloadCoroutine = null;
 
             OnAmmoChanged?.Invoke(currentAmmo, reserveAmmo);
         }
 
         private void OnDisable()
         {
-            // A weapon can be disabled when the player switches slots.
-            // Do not leave it permanently marked as reloading.
-            StopAllCoroutines();
+            if (reloadCoroutine != null)
+            {
+                StopCoroutine(reloadCoroutine);
+                reloadCoroutine = null;
+            }
+
+            if (reloadSound != null)
+                reloadSound.Stop();
+
             isReloading = false;
             isAiming = false;
         }
@@ -178,11 +185,12 @@ namespace RECON
                 return;
 
             float targetFOV = isAiming ? aimFOV : normalFOV;
+            float blend = 1f - Mathf.Exp(-aimSpeed * Time.deltaTime);
 
             playerCamera.fieldOfView = Mathf.Lerp(
                 playerCamera.fieldOfView,
                 targetFOV,
-                Mathf.Max(0f, aimSpeed) * Time.deltaTime
+                blend
             );
         }
 
@@ -191,7 +199,12 @@ namespace RECON
             if (amount <= 0)
                 return;
 
-            reserveAmmo += amount;
+            // Prevent integer overflow from malformed or excessive pickups.
+            reserveAmmo = (int)Math.Min(
+                int.MaxValue,
+                (long)reserveAmmo + amount
+            );
+
             OnAmmoChanged?.Invoke(currentAmmo, reserveAmmo);
         }
     }
