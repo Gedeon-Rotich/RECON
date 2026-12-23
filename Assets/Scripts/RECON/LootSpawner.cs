@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using System.Collections.Generic;
 
@@ -13,18 +12,22 @@ namespace RECON
         [SerializeField] private Transform[] spawnPoints;
 
         [Header("Spawn Settings")]
-        [SerializeField] private int maximumLootCount = 30;
+        [Min(0)] [SerializeField] private int maximumLootCount = 30;
         [SerializeField] private bool spawnOnStart = true;
 
         [Header("Rarity Weights")]
-        [SerializeField] private int commonWeight = 50;
-        [SerializeField] private int uncommonWeight = 25;
-        [SerializeField] private int rareWeight = 15;
-        [SerializeField] private int epicWeight = 8;
-        [SerializeField] private int legendaryWeight = 2;
+        [Min(0)] [SerializeField] private int commonWeight = 50;
+        [Min(0)] [SerializeField] private int uncommonWeight = 25;
+        [Min(0)] [SerializeField] private int rareWeight = 15;
+        [Min(0)] [SerializeField] private int epicWeight = 8;
+        [Min(0)] [SerializeField] private int legendaryWeight = 2;
 
-        private readonly List<GameObject> spawnedLoot =
-            new List<GameObject>();
+        private readonly List<GameObject> spawnedLoot = new List<GameObject>();
+        private readonly Dictionary<LootRarity, List<GameObject>> prefabsByRarity =
+            new Dictionary<LootRarity, List<GameObject>>();
+
+        private readonly List<LootRarity> availableRarities =
+            new List<LootRarity>();
 
         private void Start()
         {
@@ -32,19 +35,31 @@ namespace RECON
                 SpawnLoot();
         }
 
+        private void OnValidate()
+        {
+            maximumLootCount = Mathf.Max(0, maximumLootCount);
+            commonWeight = Mathf.Max(0, commonWeight);
+            uncommonWeight = Mathf.Max(0, uncommonWeight);
+            rareWeight = Mathf.Max(0, rareWeight);
+            epicWeight = Mathf.Max(0, epicWeight);
+            legendaryWeight = Mathf.Max(0, legendaryWeight);
+        }
+
         public void SpawnLoot()
         {
             ClearLoot();
 
-            if (lootPrefabs == null || lootPrefabs.Length == 0)
+            if (!BuildPrefabCache())
             {
-                Debug.LogWarning("LootSpawner: No loot prefabs assigned.");
+                Debug.LogWarning(
+                    "LootSpawner: No valid LootItem prefabs with positive rarity weights.",
+                    this);
                 return;
             }
 
             if (spawnPoints == null || spawnPoints.Length == 0)
             {
-                Debug.LogWarning("LootSpawner: No spawn points assigned.");
+                Debug.LogWarning("LootSpawner: No spawn points assigned.", this);
                 return;
             }
 
@@ -63,63 +78,61 @@ namespace RECON
                     continue;
 
                 GameObject item = Instantiate(
-                    prefab,
-                    point.position,
-                    point.rotation
-                );
+                    prefab, point.position, point.rotation, transform);
 
                 spawnedLoot.Add(item);
             }
 
-            Debug.Log("Spawned " + spawnedLoot.Count + " loot items.");
+            Debug.Log("Spawned " + spawnedLoot.Count + " loot items.", this);
         }
 
-        private GameObject SelectLootPrefab()
+        private bool BuildPrefabCache()
         {
-            List<GameObject> availablePrefabs =
-                new List<GameObject>();
+            prefabsByRarity.Clear();
+            availableRarities.Clear();
+
+            if (lootPrefabs == null)
+                return false;
 
             foreach (GameObject prefab in lootPrefabs)
             {
                 if (prefab == null)
                     continue;
 
-                if (prefab.GetComponent<LootItem>() != null)
-                    availablePrefabs.Add(prefab);
-            }
+                LootItem lootItem = prefab.GetComponent<LootItem>();
 
-            if (availablePrefabs.Count == 0)
-            {
-                Debug.LogWarning(
-                    "LootSpawner: No valid LootItem prefabs found."
-                );
-                return null;
-            }
+                if (lootItem == null)
+                    continue;
 
-            List<LootRarity> availableRarities =
-                new List<LootRarity>();
+                LootRarity rarity = lootItem.Rarity;
 
-            foreach (GameObject prefab in availablePrefabs)
-            {
-                LootRarity rarity =
-                    prefab.GetComponent<LootItem>().Rarity;
+                if (GetWeight(rarity) <= 0)
+                    continue;
 
-                if (!availableRarities.Contains(rarity))
+                if (!prefabsByRarity.TryGetValue(rarity, out List<GameObject> list))
+                {
+                    list = new List<GameObject>();
+                    prefabsByRarity.Add(rarity, list);
                     availableRarities.Add(rarity);
+                }
+
+                list.Add(prefab);
             }
 
+            return availableRarities.Count > 0;
+        }
+
+        private GameObject SelectLootPrefab()
+        {
             int totalWeight = 0;
 
             foreach (LootRarity rarity in availableRarities)
                 totalWeight += GetWeight(rarity);
 
             if (totalWeight <= 0)
-                return availablePrefabs[
-                    Random.Range(0, availablePrefabs.Count)
-                ];
+                return null;
 
             int roll = Random.Range(0, totalWeight);
-            LootRarity selectedRarity = availableRarities[0];
 
             foreach (LootRarity rarity in availableRarities)
             {
@@ -127,26 +140,15 @@ namespace RECON
 
                 if (roll < 0)
                 {
-                    selectedRarity = rarity;
-                    break;
+                    List<GameObject> matchingPrefabs =
+                        prefabsByRarity[rarity];
+
+                    return matchingPrefabs[
+                        Random.Range(0, matchingPrefabs.Count)];
                 }
             }
 
-            List<GameObject> matchingPrefabs =
-                new List<GameObject>();
-
-            foreach (GameObject prefab in availablePrefabs)
-            {
-                if (prefab.GetComponent<LootItem>().Rarity ==
-                    selectedRarity)
-                {
-                    matchingPrefabs.Add(prefab);
-                }
-            }
-
-            return matchingPrefabs[
-                Random.Range(0, matchingPrefabs.Count)
-            ];
+            return null;
         }
 
         private int GetWeight(LootRarity rarity)
@@ -154,20 +156,15 @@ namespace RECON
             switch (rarity)
             {
                 case LootRarity.Common:
-                    return Mathf.Max(0, commonWeight);
-
+                    return commonWeight;
                 case LootRarity.Uncommon:
-                    return Mathf.Max(0, uncommonWeight);
-
+                    return uncommonWeight;
                 case LootRarity.Rare:
-                    return Mathf.Max(0, rareWeight);
-
+                    return rareWeight;
                 case LootRarity.Epic:
-                    return Mathf.Max(0, epicWeight);
-
+                    return epicWeight;
                 case LootRarity.Legendary:
-                    return Mathf.Max(0, legendaryWeight);
-
+                    return legendaryWeight;
                 default:
                     return 0;
             }
@@ -183,5 +180,13 @@ namespace RECON
 
             spawnedLoot.Clear();
         }
+
+        private void OnDestroy()
+        {
+            ClearLoot();
+        }
+
+        // Prototype spawning is local. In multiplayer, the server must own
+        // spawn decisions and replicate spawned loot to connected clients.
     }
 }
