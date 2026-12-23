@@ -8,6 +8,7 @@ namespace RECON
         Fire,
         Aim,
         Sprint,
+        Crouch,
         Jump,
         Reload,
         Pickup,
@@ -17,8 +18,8 @@ namespace RECON
     }
 
     /// <summary>
-    /// Reusable UI button handler. Use Hold actions for Fire/Aim/Sprint and
-    /// Tap actions for Jump/Reload/Pickup/weapon selection.
+    /// Reusable UI button handler. Fire/Aim/Sprint/Crouch are held while
+    /// pressed; Jump/Reload/Pickup/weapon selection are tap requests.
     /// </summary>
     public class MobileControlButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
@@ -38,52 +39,30 @@ namespace RECON
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (eventData.pointerId != activePointerId)
-                return;
-
-            Release();
+            if (eventData.pointerId == activePointerId)
+                Release();
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
-            if (eventData.pointerId != activePointerId)
-                return;
-
-            // A held action must stop if the finger slides off its button.
-            Release();
+            if (eventData.pointerId == activePointerId)
+                Release();
         }
 
         private void ApplyPressedState()
         {
             switch (action)
             {
-                case MobileControlAction.Fire:
-                    MobileInput.SetFireHeld(true);
-                    break;
-                case MobileControlAction.Aim:
-                    MobileInput.SetAimHeld(true);
-                    break;
-                case MobileControlAction.Sprint:
-                    MobileInput.SetSprintHeld(true);
-                    break;
-                case MobileControlAction.Jump:
-                    MobileInput.PressJump();
-                    break;
-                case MobileControlAction.Reload:
-                    MobileInput.PressReload();
-                    break;
-                case MobileControlAction.Pickup:
-                    MobileInput.PressPickup();
-                    break;
-                case MobileControlAction.NextWeapon:
-                    MobileInput.PressNextWeapon();
-                    break;
-                case MobileControlAction.PreviousWeapon:
-                    MobileInput.PressPreviousWeapon();
-                    break;
-                case MobileControlAction.WeaponSlot:
-                    MobileInput.PressWeaponSlot(weaponSlotIndex);
-                    break;
+                case MobileControlAction.Fire: MobileInput.SetFireHeld(true); break;
+                case MobileControlAction.Aim: MobileInput.SetAimHeld(true); break;
+                case MobileControlAction.Sprint: MobileInput.SetSprintHeld(true); break;
+                case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(true); break;
+                case MobileControlAction.Jump: MobileInput.PressJump(); break;
+                case MobileControlAction.Reload: MobileInput.PressReload(); break;
+                case MobileControlAction.Pickup: MobileInput.PressPickup(); break;
+                case MobileControlAction.NextWeapon: MobileInput.PressNextWeapon(); break;
+                case MobileControlAction.PreviousWeapon: MobileInput.PressPreviousWeapon(); break;
+                case MobileControlAction.WeaponSlot: MobileInput.PressWeaponSlot(weaponSlotIndex); break;
             }
         }
 
@@ -91,15 +70,10 @@ namespace RECON
         {
             switch (action)
             {
-                case MobileControlAction.Fire:
-                    MobileInput.SetFireHeld(false);
-                    break;
-                case MobileControlAction.Aim:
-                    MobileInput.SetAimHeld(false);
-                    break;
-                case MobileControlAction.Sprint:
-                    MobileInput.SetSprintHeld(false);
-                    break;
+                case MobileControlAction.Fire: MobileInput.SetFireHeld(false); break;
+                case MobileControlAction.Aim: MobileInput.SetAimHeld(false); break;
+                case MobileControlAction.Sprint: MobileInput.SetSprintHeld(false); break;
+                case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(false); break;
             }
 
             activePointerId = int.MinValue;
