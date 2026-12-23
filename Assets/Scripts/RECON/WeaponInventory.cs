@@ -28,6 +28,8 @@ namespace RECON
             }
         }
 
+        public int SlotCount => weapons != null ? weapons.Length : 0;
+
         private void Awake()
         {
             if (weapons == null)
@@ -39,7 +41,11 @@ namespace RECON
                     weapons[i].gameObject.SetActive(false);
             }
 
-            EquipWeapon(startingWeapon);
+            // Equip the configured starting weapon, or fall back to the
+            // first occupied slot so an invalid setup does not leave the
+            // player unintentionally unarmed.
+            if (!EquipWeapon(startingWeapon))
+                EquipFirstAvailableWeapon();
         }
 
         private void Update()
@@ -72,16 +78,19 @@ namespace RECON
             }
         }
 
-        public void EquipWeapon(int index)
+        public bool EquipWeapon(int index)
         {
             if (weapons == null ||
                 index < 0 ||
                 index >= weapons.Length ||
                 weapons[index] == null)
-                return;
+                return false;
 
             if (currentWeaponIndex == index)
-                return;
+            {
+                weapons[index].gameObject.SetActive(true);
+                return true;
+            }
 
             if (currentWeaponIndex >= 0 &&
                 currentWeaponIndex < weapons.Length &&
@@ -92,6 +101,36 @@ namespace RECON
 
             currentWeaponIndex = index;
             weapons[currentWeaponIndex].gameObject.SetActive(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Adds a weapon to the first empty slot. The caller remains
+        /// responsible for instantiating and parenting the weapon correctly.
+        /// </summary>
+        public bool TryAddWeapon(WeaponController weapon, out int slotIndex)
+        {
+            slotIndex = -1;
+
+            if (weapon == null || weapons == null)
+                return false;
+
+            for (int i = 0; i < weapons.Length; i++)
+            {
+                if (weapons[i] != null)
+                    continue;
+
+                weapons[i] = weapon;
+                weapon.gameObject.SetActive(false);
+                slotIndex = i;
+
+                if (currentWeaponIndex < 0)
+                    EquipWeapon(i);
+
+                return true;
+            }
+
+            return false;
         }
 
         public void NextWeapon()
@@ -104,9 +143,21 @@ namespace RECON
             CycleWeapon(-1);
         }
 
+        private void EquipFirstAvailableWeapon()
+        {
+            if (weapons == null)
+                return;
+
+            for (int i = 0; i < weapons.Length; i++)
+            {
+                if (EquipWeapon(i))
+                    return;
+            }
+        }
+
         private void CycleWeapon(int direction)
         {
-            if (weapons == null || weapons.Length == 0)
+            if (weapons == null || weapons.Length == 0 || direction == 0)
                 return;
 
             // Start after the current slot and skip empty slots.
