@@ -18,8 +18,8 @@ namespace RECON
     {
         // Continuous input -------------------------------------------------
 
-        public static Vector2 Move { get; private set; }
-        public static Vector2 Look { get; private set; }
+        public static Vector2 Move { get; set; }
+        public static Vector2 Look { get; set; }
 
         public static bool FireHeld { get; set; }
         public static bool AimHeld { get; set; }
@@ -27,7 +27,7 @@ namespace RECON
 
         // One-frame input requests -----------------------------------------
 
-        public static bool JumpPressed { get; private set; }
+        public static bool JumpPressed { get; set; }
         public static bool ReloadPressed { get; private set; }
         public static bool PickupPressed { get; private set; }
 
