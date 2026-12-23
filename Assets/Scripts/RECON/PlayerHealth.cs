@@ -7,7 +7,7 @@ namespace RECON
     public class PlayerHealth : MonoBehaviour
     {
         [Header("Health Settings")]
-        [SerializeField] private float maxHealth = 100f;
+        [SerializeField] private float maxHealth = 200f;
         [SerializeField] private float maxArmor = 100f;
 
         private float currentHealth;
