@@ -6,9 +6,9 @@ namespace RECON
     public class PlayerMotor : MonoBehaviour
     {
         [Header("Movement")]
-        public float walkSpeed = 4f;
-        public float runSpeed = 7f;
-        public float jumpHeight = 1.5f;
+        [Min(0f)] public float walkSpeed = 4f;
+        [Min(0f)] public float runSpeed = 7f;
+        [Min(0f)] public float jumpHeight = 1.5f;
         public float gravity = -20f;
 
         [Header("References")]
@@ -24,12 +24,25 @@ namespace RECON
             controller = GetComponent<CharacterController>();
 
             if (animationController == null)
-                animationController =
-                    GetComponent<CharacterAnimationController>();
+                animationController = GetComponent<CharacterAnimationController>();
+        }
+
+        private void OnValidate()
+        {
+            walkSpeed = Mathf.Max(0f, walkSpeed);
+            runSpeed = Mathf.Max(0f, runSpeed);
+            jumpHeight = Mathf.Max(0f, jumpHeight);
+
+            // CharacterController movement expects downward gravity.
+            gravity = Mathf.Min(0f, gravity);
         }
 
         private void Update()
         {
+            // A disabled controller can occur during spawn/despawn transitions.
+            if (controller == null || !controller.enabled)
+                return;
+
             MovePlayer();
             UpdateAnimation();
         }
@@ -51,11 +64,10 @@ namespace RECON
             Transform movementReference =
                 cameraTransform != null ? cameraTransform : transform;
 
-            Vector3 forward = movementReference.forward;
-            Vector3 right = movementReference.right;
-
-            forward.y = 0f;
-            right.y = 0f;
+            Vector3 forward = Vector3.ProjectOnPlane(
+                movementReference.forward, Vector3.up);
+            Vector3 right = Vector3.ProjectOnPlane(
+                movementReference.right, Vector3.up);
 
             if (forward.sqrMagnitude > 0.001f)
                 forward.Normalize();
@@ -73,13 +85,9 @@ namespace RECON
             bool running =
                 MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
 
-            currentSpeed = running
-                ? Mathf.Max(0f, runSpeed)
-                : Mathf.Max(0f, walkSpeed);
+            currentSpeed = running ? runSpeed : walkSpeed;
 
-            controller.Move(
-                movement * currentSpeed * Time.deltaTime
-            );
+            controller.Move(movement * currentSpeed * Time.deltaTime);
 
             if (movement.sqrMagnitude > 0.01f)
             {
@@ -110,7 +118,6 @@ namespace RECON
             }
 
             verticalVelocity.y += gravity * Time.deltaTime;
-
             controller.Move(verticalVelocity * Time.deltaTime);
         }
 
@@ -129,5 +136,16 @@ namespace RECON
                 controller.isGrounded
             );
         }
+
+        private void OnDisable()
+        {
+            verticalVelocity = Vector3.zero;
+            currentSpeed = 0f;
+        }
+
+        // Prototype note: this MonoBehaviour consumes local input and moves a
+        // local CharacterController. It is not authoritative multiplayer
+        // movement. Netcode for Entities will replace this with predicted
+        // input and server-authoritative simulation during the migration.
     }
 }
