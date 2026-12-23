@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 namespace RECON
@@ -18,27 +17,25 @@ namespace RECON
         [SerializeField] private Transform firstPersonAnchor;
 
         [Header("Camera Settings")]
-        [SerializeField] private float thirdPersonDistance = 3.8f;
-        [SerializeField] private float thirdPersonHeight = 1.55f;
-        [SerializeField] private float firstPersonHeight = 1.62f;
+        [Min(0.1f)] [SerializeField] private float thirdPersonDistance = 3.8f;
+        [Min(0f)] [SerializeField] private float thirdPersonHeight = 1.55f;
+        [Min(0f)] [SerializeField] private float firstPersonHeight = 1.62f;
 
         [Header("Camera Rotation")]
-        [SerializeField] private float sensitivity = 2f;
+        [Min(0f)] [SerializeField] private float sensitivity = 2f;
         [SerializeField] private float minPitch = -35f;
         [SerializeField] private float maxPitch = 70f;
 
         [Header("Camera Collision")]
-        [SerializeField] private float collisionRadius = 0.18f;
-        [SerializeField] private float smoothSpeed = 18f;
+        [Min(0.01f)] [SerializeField] private float collisionRadius = 0.18f;
+        [Min(0f)] [SerializeField] private float smoothSpeed = 18f;
 
         [Header("Camera Modes")]
-        [SerializeField] private ViewMode startingView =
-            ViewMode.ThirdPerson;
+        [SerializeField] private ViewMode startingView = ViewMode.ThirdPerson;
 
         private ViewMode currentView;
         private float yaw;
         private float pitch = 10f;
-
         private Renderer[] bodyRenderers;
         private Camera cam;
 
@@ -51,14 +48,34 @@ namespace RECON
             if (playerRoot != null)
                 yaw = playerRoot.eulerAngles.y;
 
-            if (playerVisualRoot != null)
-            {
-                bodyRenderers =
-                    playerVisualRoot.GetComponentsInChildren<Renderer>(true);
-            }
+            CacheBodyRenderers();
 
             currentView = startingView;
             UpdateView();
+        }
+
+        private void OnValidate()
+        {
+            thirdPersonDistance = Mathf.Max(0.1f, thirdPersonDistance);
+            thirdPersonHeight = Mathf.Max(0f, thirdPersonHeight);
+            firstPersonHeight = Mathf.Max(0f, firstPersonHeight);
+            sensitivity = Mathf.Max(0f, sensitivity);
+            collisionRadius = Mathf.Max(0.01f, collisionRadius);
+            smoothSpeed = Mathf.Max(0f, smoothSpeed);
+
+            if (minPitch > maxPitch)
+            {
+                float swap = minPitch;
+                minPitch = maxPitch;
+                maxPitch = swap;
+            }
+        }
+
+        private void CacheBodyRenderers()
+        {
+            bodyRenderers = playerVisualRoot != null
+                ? playerVisualRoot.GetComponentsInChildren<Renderer>(true)
+                : null;
         }
 
         private void Update()
@@ -66,15 +83,11 @@ namespace RECON
             if (Input.GetKeyDown(KeyCode.V))
                 TogglePerspective();
 
-            float mouseX =
-                Input.GetAxis("Mouse X") * sensitivity;
-
-            float mouseY =
-                Input.GetAxis("Mouse Y") * sensitivity;
+            float mouseX = Input.GetAxis("Mouse X") * sensitivity;
+            float mouseY = Input.GetAxis("Mouse Y") * sensitivity;
 
             yaw += mouseX + MobileInput.Look.x;
             pitch -= mouseY + MobileInput.Look.y;
-
             pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
         }
 
@@ -83,32 +96,26 @@ namespace RECON
             if (playerRoot == null)
                 return;
 
-            Quaternion rotation =
-                Quaternion.Euler(pitch, yaw, 0f);
-
+            Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
             transform.rotation = rotation;
 
             if (currentView == ViewMode.FirstPerson)
             {
                 Vector3 eyePosition = firstPersonAnchor != null
                     ? firstPersonAnchor.position
-                    : playerRoot.position +
-                      Vector3.up * firstPersonHeight;
+                    : playerRoot.position + Vector3.up * firstPersonHeight;
 
                 transform.position = Vector3.Lerp(
                     transform.position,
                     eyePosition,
-                    smoothSpeed * Time.deltaTime
+                    GetSmoothFactor()
                 );
             }
             else
             {
                 Vector3 pivot = playerRoot.position +
                     Vector3.up * thirdPersonHeight;
-
-                Vector3 direction =
-                    -rotation * Vector3.forward;
-
+                Vector3 direction = -(rotation * Vector3.forward);
                 float distance = thirdPersonDistance;
 
                 if (Physics.SphereCast(
@@ -116,39 +123,43 @@ namespace RECON
                     collisionRadius,
                     direction,
                     out RaycastHit hit,
-                    distance))
+                    thirdPersonDistance,
+                    Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore))
                 {
-                    bool hitPlayer =
-                        hit.transform == playerRoot ||
+                    bool hitPlayer = hit.transform == playerRoot ||
                         hit.transform.IsChildOf(playerRoot);
 
                     if (!hitPlayer)
-                    {
-                        distance = Mathf.Max(
+                        distance = Mathf.Clamp(
+                            hit.distance - collisionRadius,
                             0.2f,
-                            hit.distance - 0.1f
+                            thirdPersonDistance
                         );
-                    }
                 }
 
-                Vector3 targetPosition =
-                    pivot + direction * distance;
+                Vector3 targetPosition = pivot + direction * distance;
 
                 transform.position = Vector3.Lerp(
                     transform.position,
                     targetPosition,
-                    smoothSpeed * Time.deltaTime
+                    GetSmoothFactor()
                 );
             }
         }
 
+        private float GetSmoothFactor()
+        {
+            return smoothSpeed <= 0f
+                ? 1f
+                : 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime);
+        }
+
         public void TogglePerspective()
         {
-            currentView =
-                currentView == ViewMode.ThirdPerson
+            currentView = currentView == ViewMode.ThirdPerson
                 ? ViewMode.FirstPerson
                 : ViewMode.ThirdPerson;
-
             UpdateView();
         }
 
@@ -171,19 +182,19 @@ namespace RECON
                 foreach (Renderer item in bodyRenderers)
                 {
                     if (item != null)
-                    {
-                        item.enabled =
-                            currentView == ViewMode.ThirdPerson;
-                    }
+                        item.enabled = currentView == ViewMode.ThirdPerson;
                 }
             }
 
+            if (cam == null)
+                cam = GetComponent<Camera>();
+
             if (cam != null)
-            {
-                cam.fieldOfView =
-                    currentView == ViewMode.FirstPerson
+                cam.fieldOfView = currentView == ViewMode.FirstPerson
                     ? 78f : 65f;
-            }
         }
+
+        // Prototype camera only. Multiplayer ownership and remote-player
+        // camera isolation will be configured in the network player prefab.
     }
 }
