@@ -17,17 +17,13 @@ namespace RECON
             playerHealth = GetComponent<PlayerHealth>();
 
             if (playerHealth == null)
-            {
                 Debug.LogError("PlayerLootCollector requires PlayerHealth!");
-            }
         }
 
         private void Update()
         {
             if (Input.GetKeyDown(pickupKey))
-            {
                 TryPickupNearest();
-            }
         }
 
         public void TryPickupNearest()
@@ -67,9 +63,7 @@ namespace RECON
             }
 
             if (nearestLoot != null)
-            {
                 CollectLoot(nearestLoot);
-            }
         }
 
         private void CollectLoot(LootItem loot)
@@ -84,9 +78,21 @@ namespace RECON
                     playerHealth.AddArmor(loot.Amount);
                     break;
 
-                case LootType.Weapon:
                 case LootType.Ammunition:
-                    Debug.Log("Weapon and ammunition pickups will be connected later.");
+                    WeaponController activeWeapon =
+                        GetComponentInChildren<WeaponController>();
+
+                    if (activeWeapon == null)
+                    {
+                        Debug.Log("No active weapon found for ammunition pickup.");
+                        return;
+                    }
+
+                    activeWeapon.AddAmmo(loot.Amount);
+                    break;
+
+                case LootType.Weapon:
+                    Debug.Log("Weapon pickups will be connected later.");
                     return;
             }
 
