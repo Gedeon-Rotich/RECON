@@ -66,6 +66,6 @@ Use transparent Images for touch zones. A UI object must have a Graphic componen
 ## Not yet complete
 
 - No finished visual HUD prefab or responsive layout has been generated.
-- No final camera-look consumer has been wired to `MobileInput.Look`.
-- Not all action requests are yet consumed by gameplay scripts.
+- The current local prototype consumers are wired: camera look, fire, aim, sprint, jump, reload, pickup and weapon-slot/cycle requests.
+- The bootstrap generator now adds `MobileInputUpdater` to the MatchManager scene object. If you create a scene manually, add this component to one persistent active object.
 - No Android build or on-device performance test has been performed.
