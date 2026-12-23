@@ -74,6 +74,7 @@ namespace RECON.EditorTools
             canvasObject.AddComponent<RECONNavigationHUD>();
             canvasObject.AddComponent<RECONKillFeedHUD>();
             canvasObject.AddComponent<RECONEliminationHUD>();
+            canvasObject.AddComponent<RECONMatchResultsHUD>();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(canvasObject, PrefabPath);
             Object.DestroyImmediate(canvasObject);
