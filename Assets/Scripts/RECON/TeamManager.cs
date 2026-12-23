@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -12,9 +11,13 @@ namespace RECON
         Blue
     }
 
+    /// <summary>
+    /// Tracks local prototype team membership and Team Deathmatch scores.
+    /// Multiplayer migration must move ownership and score changes to the server.
+    /// </summary>
     public class TeamManager : MonoBehaviour
     {
-        private Dictionary<GameObject, RECONTeam> playerTeams =
+        private readonly Dictionary<GameObject, RECONTeam> playerTeams =
             new Dictionary<GameObject, RECONTeam>();
 
         private int redTeamScore;
@@ -22,17 +25,25 @@ namespace RECON
 
         public int RedTeamScore => redTeamScore;
         public int BlueTeamScore => blueTeamScore;
+        public int RegisteredPlayerCount => playerTeams.Count;
 
         public event Action<RECONTeam, int> OnTeamScoreChanged;
         public event Action<GameObject, RECONTeam> OnPlayerTeamChanged;
 
         public void RegisterPlayer(GameObject player, RECONTeam team)
         {
-            if (player == null || team == RECONTeam.None)
+            if (player == null || !IsPlayableTeam(team))
                 return;
 
-            playerTeams[player] = team;
+            RemoveDestroyedPlayers();
 
+            if (playerTeams.TryGetValue(player, out RECONTeam currentTeam) &&
+                currentTeam == team)
+            {
+                return;
+            }
+
+            playerTeams[player] = team;
             OnPlayerTeamChanged?.Invoke(player, team);
 
             Debug.Log(player.name + " joined " + team + " team.");
@@ -65,50 +76,60 @@ namespace RECON
             if (player == null)
                 return RECONTeam.None;
 
-            if (playerTeams.TryGetValue(player, out RECONTeam team))
-            {
-                return team;
-            }
-
-            return RECONTeam.None;
+            return playerTeams.TryGetValue(player, out RECONTeam team)
+                ? team
+                : RECONTeam.None;
         }
 
         public bool AreEnemies(GameObject playerA, GameObject playerB)
         {
+            if (playerA == null || playerB == null || playerA == playerB)
+                return false;
+
             RECONTeam teamA = GetPlayerTeam(playerA);
             RECONTeam teamB = GetPlayerTeam(playerB);
 
-            if (teamA == RECONTeam.None || teamB == RECONTeam.None)
-                return false;
+            return IsPlayableTeam(teamA) &&
+                   IsPlayableTeam(teamB) &&
+                   teamA != teamB;
+        }
 
-            return teamA != teamB;
+        public int GetTeamPlayerCount(RECONTeam team)
+        {
+            if (!IsPlayableTeam(team))
+                return 0;
+
+            RemoveDestroyedPlayers();
+
+            int count = 0;
+            foreach (KeyValuePair<GameObject, RECONTeam> entry in playerTeams)
+            {
+                if (entry.Value == team)
+                    count++;
+            }
+
+            return count;
         }
 
         public void AddScore(RECONTeam team, int points = 1)
         {
-            if (points <= 0)
+            if (!IsPlayableTeam(team) || points <= 0)
                 return;
 
             int newScore;
 
-            switch (team)
+            if (team == RECONTeam.Red)
             {
-                case RECONTeam.Red:
-                    redTeamScore += points;
-                    newScore = redTeamScore;
-                    break;
-
-                case RECONTeam.Blue:
-                    blueTeamScore += points;
-                    newScore = blueTeamScore;
-                    break;
-
-                default:
-                    return;
+                redTeamScore = (int)Math.Min(int.MaxValue, (long)redTeamScore + points);
+                newScore = redTeamScore;
+            }
+            else
+            {
+                blueTeamScore = (int)Math.Min(int.MaxValue, (long)blueTeamScore + points);
+                newScore = blueTeamScore;
             }
 
             OnTeamScoreChanged?.Invoke(team, newScore);
-
             Debug.Log(team + " team score: " + newScore);
         }
 
@@ -118,10 +139,8 @@ namespace RECON
             {
                 case RECONTeam.Red:
                     return redTeamScore;
-
                 case RECONTeam.Blue:
                     return blueTeamScore;
-
                 default:
                     return 0;
             }
@@ -136,9 +155,43 @@ namespace RECON
             OnTeamScoreChanged?.Invoke(RECONTeam.Blue, blueTeamScore);
         }
 
+        public void ClearPlayers()
+        {
+            playerTeams.Clear();
+        }
+
+        private static bool IsPlayableTeam(RECONTeam team)
+        {
+            return team == RECONTeam.Red || team == RECONTeam.Blue;
+        }
+
+        private void RemoveDestroyedPlayers()
+        {
+            List<GameObject> destroyedPlayers = null;
+
+            foreach (KeyValuePair<GameObject, RECONTeam> entry in playerTeams)
+            {
+                if (entry.Key != null)
+                    continue;
+
+                if (destroyedPlayers == null)
+                    destroyedPlayers = new List<GameObject>();
+
+                destroyedPlayers.Add(entry.Key);
+            }
+
+            if (destroyedPlayers == null)
+                return;
+
+            foreach (GameObject player in destroyedPlayers)
+                playerTeams.Remove(player);
+        }
+
         private void OnDestroy()
         {
             playerTeams.Clear();
+            OnTeamScoreChanged = null;
+            OnPlayerTeamChanged = null;
         }
     }
 }
