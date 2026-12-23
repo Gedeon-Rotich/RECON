@@ -11,8 +11,6 @@ Working branch: `recon-code-completion`
 - Rendering direction: Universal Render Pipeline (URP)
 - Existing MonoBehaviour scripts remain the prototype while the ECS migration is built alongside them.
 
-The Editor revision string must be verified against the installed Unity Hub build. If Unity Hub installs a later 6000.7 patch, update ProjectVersion.txt to that exact installed version before opening the project.
-
 ## Install through Unity Hub
 
 Install the Unity 6.7 LTS Editor and include:
@@ -26,13 +24,13 @@ Keep the Editor version consistent across development machines.
 
 Netcode for Entities 7.x is the Unity 6.7 generation of Unity Netcode. It has breaking API changes compared with the older Netcode for Entities 1.x line. Do not copy older 1.x examples into this project without checking the 7.x documentation.
 
-Entities, Entities Graphics, Collections and Mathematics are delivered as Editor core packages in this Unity generation. Use the versions supplied by the selected Editor unless Unity's package documentation explicitly directs otherwise.
+Entities, Entities Graphics, Collections, Mathematics, URP and the Input System are delivered as Editor core packages in this Unity generation. Use the versions supplied by the selected Editor unless Unity's package documentation explicitly directs otherwise. Create the URP pipeline and renderer assets inside the Editor; installing the core package alone does not assign a render pipeline asset.
 
 The existing scripts use the legacy `UnityEngine.Input` API. During the initial compatibility phase, configure Active Input Handling to **Both** so the existing prototype continues to accept input while the mobile Input System actions and HUD are built. Do not remove or rewrite the legacy input code until the replacement has been tested.
 
 ## Current project state
 
-This commit establishes only the Editor version file and package manifest. It does not yet contain:
+This baseline establishes the Editor version file, package manifest and initial asset folders. It does not yet contain:
 - A verified Unity-generated ProjectSettings asset set
 - URP renderer and pipeline assets
 - Scenes or prefabs
