@@ -71,6 +71,8 @@ namespace RECON.EditorTools
             root.AddComponent<PlayerRespawnController>();
 
             GameObject cameraObject = new GameObject("PlayerCamera");
+            cameraObject.transform.SetParent(root.transform, false);
+            cameraObject.transform.localPosition = new Vector3(0f, 1.55f, 0f);
             cameraObject.tag = "MainCamera";
             Camera camera = cameraObject.AddComponent<Camera>();
             cameraObject.AddComponent<AudioListener>();
