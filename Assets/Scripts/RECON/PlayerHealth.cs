@@ -31,6 +31,8 @@ namespace RECON
 
         public event Action<float, float> OnHealthChanged;
         public event Action OnPlayerEliminated;
+        public event Action<GameObject, GameObject> OnPlayerEliminatedWithKiller;
+        public static event Action<GameObject, GameObject> OnAnyPlayerEliminated;
 
         private void Awake()
         {
@@ -51,6 +53,15 @@ namespace RECON
 
         public void TakeDamage(float damage)
         {
+            TakeDamage(damage, null);
+        }
+
+        /// <summary>
+        /// Applies local prototype damage and records the attacker if this hit eliminates the player.
+        /// The attacker must be validated by the authoritative server in multiplayer.
+        /// </summary>
+        public void TakeDamage(float damage, GameObject attacker)
+        {
             if (isEliminated || !IsFinite(damage) || damage <= 0f)
                 return;
 
@@ -67,7 +78,7 @@ namespace RECON
             NotifyHealthChanged();
 
             if (currentHealth <= 0f)
-                EliminatePlayer();
+                EliminatePlayer(attacker);
         }
 
         public void AddHealth(float amount)
@@ -96,7 +107,7 @@ namespace RECON
             NotifyHealthChanged();
         }
 
-        private void EliminatePlayer()
+        private void EliminatePlayer(GameObject killer)
         {
             if (isEliminated)
                 return;
@@ -107,6 +118,8 @@ namespace RECON
                 playerMotor.enabled = false;
 
             OnPlayerEliminated?.Invoke();
+            OnPlayerEliminatedWithKiller?.Invoke(gameObject, killer);
+            OnAnyPlayerEliminated?.Invoke(gameObject, killer);
             Debug.Log(gameObject.name + " has been eliminated!", this);
         }
 
@@ -137,6 +150,7 @@ namespace RECON
         {
             OnHealthChanged = null;
             OnPlayerEliminated = null;
+            OnPlayerEliminatedWithKiller = null;
         }
     }
 }
