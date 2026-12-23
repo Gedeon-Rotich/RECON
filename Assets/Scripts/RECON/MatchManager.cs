@@ -1,4 +1,3 @@
-
 using System;
 using UnityEngine;
 
@@ -18,15 +17,19 @@ namespace RECON
         Completed
     }
 
+    /// <summary>
+    /// Controls the local prototype match lifecycle and timer.
+    /// In multiplayer, the server must own match state and publish replicated updates.
+    /// </summary>
     public class MatchManager : MonoBehaviour
     {
         [Header("Game Mode")]
-        [SerializeField] private GameMode gameMode =
-            GameMode.BattleRoyale;
+        [SerializeField] private GameMode gameMode = GameMode.BattleRoyale;
 
         [Header("Match Settings")]
+        [Min(1f)]
         [SerializeField] private float matchDuration = 900f;
-        [SerializeField] private bool startMatchOnAwake = false;
+        [SerializeField] private bool startMatchOnAwake;
 
         private float remainingTime;
         private MatchState matchState = MatchState.Waiting;
@@ -41,13 +44,14 @@ namespace RECON
 
         private void Awake()
         {
+            if (float.IsNaN(matchDuration) || float.IsInfinity(matchDuration))
+                matchDuration = 900f;
+
             matchDuration = Mathf.Max(1f, matchDuration);
             remainingTime = matchDuration;
 
             if (startMatchOnAwake)
-            {
                 StartMatch();
-            }
         }
 
         private void Update()
@@ -55,28 +59,24 @@ namespace RECON
             if (matchState != MatchState.InProgress)
                 return;
 
-            remainingTime -= Time.deltaTime;
-            remainingTime = Mathf.Max(0f, remainingTime);
-
+            remainingTime = Mathf.Max(0f, remainingTime - Time.deltaTime);
             OnMatchTimerUpdated?.Invoke(remainingTime);
 
             if (remainingTime <= 0f)
-            {
                 EndMatch();
-            }
         }
 
         public void StartMatch()
         {
-            if (matchState == MatchState.InProgress)
+            // A completed match must be explicitly reset before it can start again.
+            if (matchState != MatchState.Waiting)
                 return;
 
             matchState = MatchState.Starting;
-
             remainingTime = matchDuration;
-
             matchState = MatchState.InProgress;
 
+            OnMatchTimerUpdated?.Invoke(remainingTime);
             OnMatchStarted?.Invoke();
 
             Debug.Log("RECON match started: " + gameMode);
@@ -88,7 +88,6 @@ namespace RECON
                 return;
 
             matchState = MatchState.Completed;
-
             OnMatchCompleted?.Invoke();
 
             Debug.Log("RECON match completed!");
@@ -96,8 +95,11 @@ namespace RECON
 
         public void SetGameMode(GameMode newMode)
         {
-            if (matchState == MatchState.InProgress)
+            if (matchState == MatchState.InProgress ||
+                !Enum.IsDefined(typeof(GameMode), newMode))
+            {
                 return;
+            }
 
             gameMode = newMode;
         }
@@ -106,6 +108,14 @@ namespace RECON
         {
             remainingTime = matchDuration;
             matchState = MatchState.Waiting;
+            OnMatchTimerUpdated?.Invoke(remainingTime);
+        }
+
+        private void OnDestroy()
+        {
+            OnMatchStarted = null;
+            OnMatchCompleted = null;
+            OnMatchTimerUpdated = null;
         }
     }
 }
