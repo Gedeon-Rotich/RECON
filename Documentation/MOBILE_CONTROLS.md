@@ -3,56 +3,34 @@
 Status: Touch-input scripts and Editor HUD generator committed; Unity Editor generation and Android device testing pending.  
 Working branch: `recon-code-completion`
 
-## Included runtime scripts
+## Runtime scripts
 
-- `MobileJoystick.cs`: left-side virtual movement stick.
-- `MobileLookArea.cs`: right-side drag area that accumulates camera-look deltas.
-- `MobileControlButton.cs`: reusable hold/tap buttons for combat and weapon actions.
-- `MobileInput.cs`: shared input state consumed by the current local prototype.
-- `MobileInputUpdater.cs`: clears one-frame input requests after gameplay Update methods run.
+- `MobileJoystick.cs`: virtual movement stick.
+- `MobileLookArea.cs`: right-side camera-look drag surface.
+- `MobileControlButton.cs`: reusable hold/tap controls.
+- `MobileInput.cs`: shared local input state.
+- `MobileInputUpdater.cs`: clears one-frame requests after gameplay Update methods run.
 
-These controls collect local prototype input only. They do not send network commands or authorize server-side damage, loot collection, or movement. During the Netcode for Entities migration, the input state must be translated into the project's network input command.
+## Generate the HUD
 
-## Generate the HUD automatically
+Open `RECON_Bootstrap`, wait for scripts to compile, then select **RECON → UI → Create Mobile HUD**. The tool creates `Assets/Prefabs/RECON_MobileHUD.prefab` and places it in the active scene. Save the scene.
 
-1. Open the repository in the pinned Unity Editor and wait for package import and compilation.
-2. Open the generated `RECON_Bootstrap` scene.
-3. Select **RECON → UI → Create Mobile HUD**.
-4. The tool creates `Assets/Prefabs/RECON_MobileHUD.prefab` and places an instance in the active scene.
-5. Save the scene.
+See [MOBILE_HUD.md](MOBILE_HUD.md) for the layout and test checklist.
 
-The generator creates a Screen Space - Overlay Canvas, Canvas Scaler, Graphic Raycaster and an EventSystem with Standalone Input Module if one is not already present. The Canvas Scaler uses a 1920 × 1080 reference resolution and a 0.5 width/height match.
+## Button mapping
 
-For detailed generation and test steps, see [MOBILE_HUD.md](MOBILE_HUD.md).
-
-## Generated control mapping
-
-| HUD control | MobileControlAction | Behavior |
+| HUD control | Action | Behavior |
 |---|---|---|
-| Fire | Fire | Held while finger is down |
-| Aim | Aim | Held while finger is down |
-| Sprint | Sprint | Held while finger is down |
-| Jump | Jump | One-frame press |
-| Reload | Reload | One-frame press |
-| Pickup | Pickup | One-frame press |
-| Slot 1 / 2 / 3 | WeaponSlot | One-frame request for slot index 0 / 1 / 2 |
+| Fire, Aim, Sprint, Crouch | matching action | Held until release |
+| Jump, Reload, Pickup | matching action | One-frame tap request |
+| Slots 1 / 2 / 3 | WeaponSlot | One-frame slot request |
 
-The reusable button script also supports next/previous weapon requests for future UI controls.
+Crouch also supports Left Control in desktop prototype testing. While crouched, movement uses the configured crouch speed; sprint is suppressed. The character capsule is shortened while keeping its feet at the same height. Standing is blocked if another collider occupies the standing capsule.
 
-## Input lifecycle and caveats
+## Input and networking
 
-- The joystick clamps movement to a unit circle and has a configurable dead zone.
-- The look area accumulates drag deltas each frame; `MobileInputUpdater` clears them in LateUpdate.
-- Hold buttons release on pointer-up, pointer-exit, or disable, preventing stuck fire/aim/sprint states.
-- One-frame actions are cleared in LateUpdate after normal gameplay Update methods have consumed them.
-- During pause, app focus loss, or input-owner disable, `MobileInputUpdater` clears all held and one-frame input.
-- The bootstrap generator adds `MobileInputUpdater` to the MatchManager scene object. Keep one active updater in each gameplay scene.
-- Configure Active Input Handling to **Both** while existing prototype scripts still use `UnityEngine.Input`.
-- Test multi-touch on a real Android device. Editor mouse simulation does not validate simultaneous touch behavior.
+The controls collect local prototype input only. They do not send network commands or authorize server-side damage, loot collection, or movement. During the Netcode for Entities migration, input must be translated into the project's network input command and validated by the authoritative simulation.
 
-## Not yet verified
+## Validation status
 
-- The HUD generator has not yet been executed in Unity Editor.
-- No Android build or on-device layout/performance test has been performed.
-- The generated HUD is a functional prototype layout, not final production artwork.
-- Health/ammo indicators, minimap, kill feed, inventory panel, settings, and network session UI remain future work.
+No Unity Editor compilation or physical Android multi-touch test has yet been performed. Test crouch under ceilings, finger release, simultaneous joystick/look/action input, and multiple screen aspect ratios before treating the HUD as production-ready.
