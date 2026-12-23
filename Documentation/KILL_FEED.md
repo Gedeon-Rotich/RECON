@@ -4,7 +4,7 @@
 
 The generated mobile HUD now includes a compact kill feed panel below the health and armour display.
 
-- Shows the latest five eliminations by default.
+- Shows the latest three eliminations by default.
 - Displays attacker and eliminated player names for direct player eliminations.
 - Displays `ZONE / ENVIRONMENT` when no player attacker is supplied (for example, safe-zone damage).
 - Tracks a local kill count when the killer matches the configured local player.
@@ -14,7 +14,7 @@ The generated mobile HUD now includes a compact kill feed panel below the health
 
 `PlayerHealth.TakeDamage(float)` remains available for environmental or unattributed damage. A second overload accepts an attacker GameObject. The prototype `WeaponController` passes its firing player's root object when it applies a hit.
 
-When health reaches zero, `PlayerHealth` publishes a local static elimination event containing the victim and attacker. The kill feed subscribes to that event.
+When health reaches zero, `PlayerHealth` publishes a local static elimination event containing the victim and attacker. The kill feed subscribes to that event. Non-lethal damage does not create a feed entry and does not reveal either player's identity; identity appears only in the elimination message.
 
 ## Generate or refresh
 
