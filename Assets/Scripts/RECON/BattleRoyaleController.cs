@@ -20,6 +20,9 @@ namespace RECON
         private readonly HashSet<GameObject> alivePlayers =
             new HashSet<GameObject>();
 
+        private readonly Dictionary<GameObject, int> placements =
+            new Dictionary<GameObject, int>();
+
         private readonly Dictionary<GameObject, Action> eliminationHandlers =
             new Dictionary<GameObject, Action>();
 
@@ -31,6 +34,20 @@ namespace RECON
         public int AlivePlayerCount => alivePlayers.Count;
         public bool MatchHasWinner => matchHasWinner;
         public GameObject WinningPlayer { get; private set; }
+
+        public int GetPlacement(GameObject player)
+        {
+            if (player == null)
+                return 0;
+
+            if (WinningPlayer == player)
+                return 1;
+
+            if (placements.TryGetValue(player, out int placement))
+                return placement;
+
+            return alivePlayers.Contains(player) ? 1 : 0;
+        }
 
         public event Action<GameObject> OnBattleRoyaleWon;
         public event Action OnBattleRoyaleDraw;
@@ -168,6 +185,7 @@ namespace RECON
             hasInitializedCurrentMatch = true;
             matchHasWinner = false;
             WinningPlayer = null;
+            placements.Clear();
             alivePlayers.Clear();
             participantsInCurrentMatch = 0;
 
@@ -222,6 +240,7 @@ namespace RECON
             if (!alivePlayers.Remove(player))
                 return;
 
+            placements[player] = alivePlayers.Count + 1;
             OnAlivePlayerCountChanged?.Invoke(alivePlayers.Count);
             CheckForWinner();
         }
@@ -245,6 +264,7 @@ namespace RECON
                 {
                     matchHasWinner = true;
                     WinningPlayer = player;
+                    placements[player] = 1;
 
                     Debug.Log("BATTLE ROYALE WINNER: " + player.name);
                     OnBattleRoyaleWon?.Invoke(player);
@@ -296,6 +316,7 @@ namespace RECON
             hasInitializedCurrentMatch = false;
             matchHasWinner = false;
             WinningPlayer = null;
+            placements.Clear();
             alivePlayers.Clear();
             participantsInCurrentMatch = 0;
 
