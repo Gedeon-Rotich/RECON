@@ -16,6 +16,13 @@ namespace RECON
         [SerializeField] private int maximumLootCount = 30;
         [SerializeField] private bool spawnOnStart = true;
 
+        [Header("Rarity Weights")]
+        [SerializeField] private int commonWeight = 50;
+        [SerializeField] private int uncommonWeight = 25;
+        [SerializeField] private int rareWeight = 15;
+        [SerializeField] private int epicWeight = 8;
+        [SerializeField] private int legendaryWeight = 2;
+
         private readonly List<GameObject> spawnedLoot =
             new List<GameObject>();
 
@@ -50,9 +57,7 @@ namespace RECON
                 if (point == null)
                     continue;
 
-                GameObject prefab = lootPrefabs[
-                    Random.Range(0, lootPrefabs.Length)
-                ];
+                GameObject prefab = SelectLootPrefab();
 
                 if (prefab == null)
                     continue;
@@ -66,7 +71,106 @@ namespace RECON
                 spawnedLoot.Add(item);
             }
 
-            Debug.Log("LootSpawner created " + spawnedLoot.Count + " loot items.");
+            Debug.Log("Spawned " + spawnedLoot.Count + " loot items.");
+        }
+
+        private GameObject SelectLootPrefab()
+        {
+            List<GameObject> availablePrefabs =
+                new List<GameObject>();
+
+            foreach (GameObject prefab in lootPrefabs)
+            {
+                if (prefab == null)
+                    continue;
+
+                if (prefab.GetComponent<LootItem>() != null)
+                    availablePrefabs.Add(prefab);
+            }
+
+            if (availablePrefabs.Count == 0)
+            {
+                Debug.LogWarning(
+                    "LootSpawner: No valid LootItem prefabs found."
+                );
+                return null;
+            }
+
+            List<LootRarity> availableRarities =
+                new List<LootRarity>();
+
+            foreach (GameObject prefab in availablePrefabs)
+            {
+                LootRarity rarity =
+                    prefab.GetComponent<LootItem>().Rarity;
+
+                if (!availableRarities.Contains(rarity))
+                    availableRarities.Add(rarity);
+            }
+
+            int totalWeight = 0;
+
+            foreach (LootRarity rarity in availableRarities)
+                totalWeight += GetWeight(rarity);
+
+            if (totalWeight <= 0)
+                return availablePrefabs[
+                    Random.Range(0, availablePrefabs.Count)
+                ];
+
+            int roll = Random.Range(0, totalWeight);
+            LootRarity selectedRarity = availableRarities[0];
+
+            foreach (LootRarity rarity in availableRarities)
+            {
+                roll -= GetWeight(rarity);
+
+                if (roll < 0)
+                {
+                    selectedRarity = rarity;
+                    break;
+                }
+            }
+
+            List<GameObject> matchingPrefabs =
+                new List<GameObject>();
+
+            foreach (GameObject prefab in availablePrefabs)
+            {
+                if (prefab.GetComponent<LootItem>().Rarity ==
+                    selectedRarity)
+                {
+                    matchingPrefabs.Add(prefab);
+                }
+            }
+
+            return matchingPrefabs[
+                Random.Range(0, matchingPrefabs.Count)
+            ];
+        }
+
+        private int GetWeight(LootRarity rarity)
+        {
+            switch (rarity)
+            {
+                case LootRarity.Common:
+                    return Mathf.Max(0, commonWeight);
+
+                case LootRarity.Uncommon:
+                    return Mathf.Max(0, uncommonWeight);
+
+                case LootRarity.Rare:
+                    return Mathf.Max(0, rareWeight);
+
+                case LootRarity.Epic:
+                    return Mathf.Max(0, epicWeight);
+
+                case LootRarity.Legendary:
+                    return Mathf.Max(0, legendaryWeight);
+
+                default:
+                    return 0;
+            }
         }
 
         public void ClearLoot()
