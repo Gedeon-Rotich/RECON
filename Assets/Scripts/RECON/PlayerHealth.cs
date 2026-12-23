@@ -17,7 +17,7 @@ namespace RECON
         private float currentArmor;
         private bool isEliminated;
 
-        private Behaviour[] movementComponents;
+        private PlayerMotor playerMotor;
 
         public float CurrentHealth => currentHealth;
         public float CurrentArmor => currentArmor;
@@ -33,18 +33,13 @@ namespace RECON
             maxHealth = Mathf.Max(1f, maxHealth);
             maxArmor = Mathf.Max(0f, maxArmor);
 
+            playerMotor = GetComponent<PlayerMotor>();
+
             currentHealth = maxHealth;
             currentArmor = 0f;
+            isEliminated = false;
 
-            CacheMovementComponents();
-        }
-
-        private void CacheMovementComponents()
-        {
-            movementComponents = new Behaviour[]
-            {
-                GetComponent<PlayerMotor>()
-            };
+            OnHealthChanged?.Invoke(currentHealth, currentArmor);
         }
 
         public void TakeDamage(float damage)
@@ -54,26 +49,24 @@ namespace RECON
 
             float remainingDamage = damage;
 
-            float armorDamage = Mathf.Min(
-                currentArmor,
-                remainingDamage
-            );
+            // Armor absorbs damage before health.
+            if (currentArmor > 0f)
+            {
+                float absorbedDamage = Mathf.Min(currentArmor, remainingDamage);
 
-            currentArmor -= armorDamage;
-            remainingDamage -= armorDamage;
+                currentArmor -= absorbedDamage;
+                remainingDamage -= absorbedDamage;
+            }
 
-            currentHealth = Mathf.Max(
-                0f,
-                currentHealth - remainingDamage
-            );
+            // Apply remaining damage to health.
+            currentHealth = Mathf.Max(0f, currentHealth - remainingDamage);
 
-            OnHealthChanged?.Invoke(
-                currentHealth,
-                currentArmor
-            );
+            OnHealthChanged?.Invoke(currentHealth, currentArmor);
 
             if (currentHealth <= 0f)
+            {
                 EliminatePlayer();
+            }
         }
 
         public void AddHealth(float amount)
@@ -81,15 +74,9 @@ namespace RECON
             if (isEliminated || amount <= 0f)
                 return;
 
-            currentHealth = Mathf.Min(
-                maxHealth,
-                currentHealth + amount
-            );
+            currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
 
-            OnHealthChanged?.Invoke(
-                currentHealth,
-                currentArmor
-            );
+            OnHealthChanged?.Invoke(currentHealth, currentArmor);
         }
 
         public void AddArmor(float amount)
@@ -97,15 +84,9 @@ namespace RECON
             if (isEliminated || amount <= 0f)
                 return;
 
-            currentArmor = Mathf.Min(
-                maxArmor,
-                currentArmor + amount
-            );
+            currentArmor = Mathf.Min(maxArmor, currentArmor + amount);
 
-            OnHealthChanged?.Invoke(
-                currentHealth,
-                currentArmor
-            );
+            OnHealthChanged?.Invoke(currentHealth, currentArmor);
         }
 
         private void EliminatePlayer()
@@ -115,20 +96,14 @@ namespace RECON
 
             isEliminated = true;
 
-            if (disableMovementOnElimination)
+            if (disableMovementOnElimination && playerMotor != null)
             {
-                foreach (Behaviour component in movementComponents)
-                {
-                    if (component != null)
-                        component.enabled = false;
-                }
+                playerMotor.enabled = false;
             }
 
             OnPlayerEliminated?.Invoke();
 
-            Debug.Log(
-                gameObject.name + " has been eliminated!"
-            );
+            Debug.Log($"{gameObject.name} has been eliminated!");
         }
 
         public void Respawn()
@@ -137,19 +112,14 @@ namespace RECON
             currentArmor = 0f;
             isEliminated = false;
 
-            if (movementComponents != null)
+            if (playerMotor != null)
             {
-                foreach (Behaviour component in movementComponents)
-                {
-                    if (component != null)
-                        component.enabled = true;
-                }
+                playerMotor.enabled = true;
             }
 
-            OnHealthChanged?.Invoke(
-                currentHealth,
-                currentArmor
-            );
+            OnHealthChanged?.Invoke(currentHealth, currentArmor);
+
+            Debug.Log($"{gameObject.name} has respawned!");
         }
     }
 }
