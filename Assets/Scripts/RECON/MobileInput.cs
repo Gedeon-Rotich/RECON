@@ -1,33 +1,37 @@
-
 using UnityEngine;
 
 namespace RECON
 {
     public static class MobileInput
     {
-        // Movement joystick
-        public static Vector2 Move;
+        public static Vector2 Move { get; set; }
+        public static Vector2 Look { get; set; }
 
-        // Camera look joystick
-        public static Vector2 Look;
+        public static bool FireHeld { get; set; }
+        public static bool AimHeld { get; set; }
+        public static bool JumpPressed { get; set; }
 
-        // Shooting button
-        public static bool FireHeld;
+        public static void SetMove(Vector2 value)
+        {
+            Move = Vector2.ClampMagnitude(value, 1f);
+        }
 
-        // Aim button
-        public static bool AimHeld;
+        public static void SetLook(Vector2 value)
+        {
+            Look += value;
+        }
 
-        // Jump button
-        public static bool JumpPressed;
+        public static void PressJump()
+        {
+            JumpPressed = true;
+        }
 
-        // Reset temporary input values
         public static void ResetFrame()
         {
             Look = Vector2.zero;
             JumpPressed = false;
         }
 
-        // Reset all controls when leaving a match
         public static void ResetAll()
         {
             Move = Vector2.zero;
