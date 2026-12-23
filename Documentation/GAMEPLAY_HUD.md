@@ -1,0 +1,36 @@
+# RECON Gameplay Information HUD
+
+## Included information
+
+The mobile HUD prefab now includes a runtime status layer showing:
+
+- Current health and maximum health, with a health bar.
+- Current armour and maximum armour, with an armour bar.
+- Equipped weapon name, magazine ammunition, reserve ammunition and reload status.
+- Remaining Battle Royale players when a Battle Royale controller is present.
+- Game mode, match state and match timer.
+- Safe-zone phase, current radius and remaining wait time before the next shrink.
+
+The existing touch controls remain in place, including the hold-to-crouch button.
+
+## Generate or refresh the HUD
+
+1. Open the RECON project in the pinned Unity Editor version.
+2. Open the gameplay scene you want to test.
+3. Select **RECON → UI → Create Mobile HUD**.
+4. The generator recreates `Assets/Prefabs/RECON_MobileHUD.prefab` and places an instance in the active scene.
+5. Save the scene.
+
+The status layer is created by `RECONGameplayHUD` when the HUD prefab is instantiated. It attempts to find the local prototype player and the scene's match, Battle Royale and safe-zone controllers. References can also be assigned in the Inspector.
+
+## Prototype limitations
+
+- This reads the existing local MonoBehaviour prototype values. It is not a networked HUD and must not be treated as authoritative in online matches.
+- The current automatic player lookup selects the first active `PlayerHealth` found. During the Netcode for Entities migration, replace this with the owning client's player entity and replicated component data.
+- Remaining players displays `--` until a `BattleRoyaleController` is present and has registered players.
+- Safe-zone status displays inactive until a Battle Royale match activates the zone.
+- The generated layout is a functional starting point, not final art direction. Check readability, safe areas, aspect ratios and multi-touch on target Android devices.
+
+## Validation status
+
+The scripts and generator have been committed to the `recon-code-completion` branch. They have **not** yet been opened, compiled or tested in Unity Editor or on an Android device. Verify the built-in Arial font resource and UI layout in the pinned Editor before treating the HUD as validated.
