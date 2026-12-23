@@ -121,7 +121,15 @@ namespace RECON.EditorTools
             spawnObject.transform.position = new Vector3(0f, 0.1f, 0f);
 
             if (playerPrefab != null)
-                PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+            {
+                GameObject playerInstance = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+                PlayerRespawnController respawn = playerInstance.GetComponent<PlayerRespawnController>();
+                if (respawn != null)
+                {
+                    SetObjectReference(respawn, "matchManager", matchObject.GetComponent<MatchManager>());
+                    SetArrayElementReference(respawn, "spawnPoints", 0, spawnObject.transform);
+                }
+            }
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -156,11 +164,14 @@ namespace RECON.EditorTools
         {
             SerializedObject serialized = new SerializedObject(target);
             SerializedProperty array = serialized.FindProperty(propertyName);
-            if (array == null || !array.isArray || index < 0 || index >= array.arraySize)
+            if (array == null || !array.isArray || index < 0)
             {
                 Debug.LogWarning("Could not assign array field: " + propertyName);
                 return;
             }
+
+            if (index >= array.arraySize)
+                array.arraySize = index + 1;
 
             array.GetArrayElementAtIndex(index).objectReferenceValue = value;
             serialized.ApplyModifiedPropertiesWithoutUndo();
