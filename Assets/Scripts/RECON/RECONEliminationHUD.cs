@@ -21,8 +21,8 @@ namespace RECON
         private void Start()
         {
             BuildOverlay();
-            TryBindLocalPlayer();
             SetVisible(false);
+            TryBindLocalPlayer();
         }
 
         private void Update()
