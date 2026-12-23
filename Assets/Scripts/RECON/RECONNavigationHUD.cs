@@ -155,7 +155,7 @@ namespace RECON
             rect.anchorMin = start;
             rect.anchorMax = end;
             rect.sizeDelta = direction.x > 0f
-                ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
+                ? new Vector2(0f, 1f) : new Vector2(1f, 0f);
             Image image = line.GetComponent<Image>();
             image.color = new Color(0.75f, 0.85f, 0.9f, 0.18f);
             image.raycastTarget = false;
