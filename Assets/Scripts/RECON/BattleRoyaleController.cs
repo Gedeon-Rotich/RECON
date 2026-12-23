@@ -24,6 +24,7 @@ namespace RECON
             new Dictionary<GameObject, Action>();
 
         private bool matchHasWinner;
+        private int participantsInCurrentMatch;
 
         public int RegisteredPlayerCount => registeredPlayers.Count;
         public int AlivePlayerCount => alivePlayers.Count;
@@ -120,6 +121,7 @@ namespace RECON
 
             if (IsBattleRoyaleInProgress() && !health.IsEliminated)
             {
+                participantsInCurrentMatch++;
                 alivePlayers.Add(player);
                 OnAlivePlayerCountChanged?.Invoke(alivePlayers.Count);
             }
@@ -160,6 +162,7 @@ namespace RECON
             matchHasWinner = false;
             WinningPlayer = null;
             alivePlayers.Clear();
+            participantsInCurrentMatch = 0;
 
             RemoveDestroyedPlayers();
 
@@ -168,7 +171,10 @@ namespace RECON
                 PlayerHealth health = player.GetComponent<PlayerHealth>();
 
                 if (health != null && !health.IsEliminated)
+                {
                     alivePlayers.Add(player);
+                    participantsInCurrentMatch++;
+                }
             }
 
             OnAlivePlayerCountChanged?.Invoke(alivePlayers.Count);
@@ -220,7 +226,10 @@ namespace RECON
 
             RemoveDestroyedPlayers();
 
-            if (registeredPlayers.Count < minimumPlayersForWinner)
+            // Count participants at match start (plus legitimate late joiners),
+            // not the current registrations: disconnecting must not erase a match
+            // that already had enough participants to produce a winner.
+            if (participantsInCurrentMatch < minimumPlayersForWinner)
                 return;
 
             if (alivePlayers.Count == 1)
@@ -275,6 +284,7 @@ namespace RECON
             matchHasWinner = false;
             WinningPlayer = null;
             alivePlayers.Clear();
+            participantsInCurrentMatch = 0;
 
             OnAlivePlayerCountChanged?.Invoke(0);
         }
