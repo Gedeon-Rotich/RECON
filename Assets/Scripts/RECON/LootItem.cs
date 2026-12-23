@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 namespace RECON
@@ -9,10 +8,10 @@ namespace RECON
         [SerializeField] private LootType lootType;
         [SerializeField] private LootRarity rarity = LootRarity.Common;
         [SerializeField] private string itemName;
-        [SerializeField] private int amount = 1;
+        [Min(1)] [SerializeField] private int amount = 1;
 
         [Header("Pickup Settings")]
-        [SerializeField] private float pickupDistance = 3f;
+        [Min(0f)] [SerializeField] private float pickupDistance = 3f;
 
         public LootType Type => lootType;
         public LootRarity Rarity => rarity;
@@ -20,24 +19,38 @@ namespace RECON
         public int Amount => amount;
         public bool IsCollected { get; private set; }
 
-        public bool CanBeCollected(Transform player)
+        private void OnValidate()
         {
-            if (player == null || IsCollected)
-                return false;
-
-            return Vector3.Distance(
-                player.position,
-                transform.position
-            ) <= pickupDistance;
+            amount = Mathf.Max(1, amount);
+            pickupDistance = Mathf.Max(0f, pickupDistance);
         }
 
-        public void Collect()
+        public bool CanBeCollected(Transform player)
         {
-            if (IsCollected)
-                return;
+            if (player == null || IsCollected || !gameObject.activeInHierarchy)
+                return false;
+
+            float allowedDistance = pickupDistance;
+            return (player.position - transform.position).sqrMagnitude <=
+                allowedDistance * allowedDistance;
+        }
+
+        // Returns true only for the first successful collection attempt.
+        // The server must validate this operation in multiplayer.
+        public bool TryCollect()
+        {
+            if (IsCollected || !gameObject.activeInHierarchy)
+                return false;
 
             IsCollected = true;
             gameObject.SetActive(false);
+            return true;
+        }
+
+        // Retained for compatibility with existing prototype callers.
+        public void Collect()
+        {
+            TryCollect();
         }
 
         public void ResetLoot()
