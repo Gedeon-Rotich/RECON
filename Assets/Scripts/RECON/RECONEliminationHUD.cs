@@ -98,9 +98,13 @@ namespace RECON
                 BuildOverlay();
 
             titleText.text = "YOU ARE ELIMINATED";
-            detailText.text = killer != null
+            float damageReceived = subscribedHealth != null
+                ? subscribedHealth.TotalDamageReceived : 0f;
+            string killerLine = killer != null
                 ? "ELIMINATED BY  " + CleanName(killer.name)
                 : "ELIMINATED  —  ZONE / ENVIRONMENT";
+            detailText.text = killerLine + "\\nDAMAGE RECEIVED  " +
+                Mathf.RoundToInt(damageReceived);
             SetVisible(true);
         }
 
