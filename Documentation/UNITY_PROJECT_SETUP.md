@@ -1,12 +1,13 @@
 # RECON Unity Project Setup
 
-Status: Initial project baseline committed; Editor import and compilation pending.  
+Status: Initial project baseline and Editor generators committed; Editor import and compilation pending.  
 Working branch: `recon-code-completion`
 
 ## Pinned baseline
 
 - Unity Editor: 6000.7.0f1 (Unity 6.7 LTS baseline)
 - Multiplayer package: `com.unity.netcode` 7.1.0
+- UI package: `com.unity.ugui` 2.0.0
 - Primary platform: Android
 - Rendering direction: Universal Render Pipeline (URP)
 - Existing MonoBehaviour scripts remain the prototype while the ECS migration is built alongside them.
@@ -24,40 +25,43 @@ Keep the Editor version consistent across development machines.
 
 Netcode for Entities 7.x is the Unity 6.7 generation of Unity Netcode. It has breaking API changes compared with the older Netcode for Entities 1.x line. Do not copy older 1.x examples into this project without checking the 7.x documentation.
 
-Entities, Entities Graphics, Collections, Mathematics, URP and the Input System are delivered as Editor core packages in this Unity generation. Use the versions supplied by the selected Editor unless Unity's package documentation explicitly directs otherwise. Create the URP pipeline and renderer assets inside the Editor; installing the core package alone does not assign a render pipeline asset.
+The manifest includes Netcode for Entities and Unity UI (uGUI), used by the mobile HUD generator. Entities, Entities Graphics, Collections, Mathematics, URP and the Input System are delivered as Editor core packages in this Unity generation. Use the versions supplied by the selected Editor unless Unity's package documentation explicitly directs otherwise. Create the URP pipeline and renderer assets inside the Editor; installing the core package alone does not assign a render pipeline asset.
 
-The existing scripts use the legacy `UnityEngine.Input` API. During the initial compatibility phase, configure Active Input Handling to **Both** so the existing prototype continues to accept input while the mobile Input System actions and HUD are built. Do not remove or rewrite the legacy input code until the replacement has been tested.
+The existing scripts use the legacy `UnityEngine.Input` API. During the initial compatibility phase, configure Active Input Handling to **Both** so the existing prototype continues to accept input. Do not remove or rewrite the legacy input code until the replacement has been tested.
 
 ## Current project state
 
-This baseline establishes the Editor version file, package manifest and initial asset folders. It does not yet contain:
-- A verified Unity-generated ProjectSettings asset set
-- URP renderer and pipeline assets
-- Scenes or prefabs
-- Input Actions or mobile HUD
-- Android Player Settings
-- ECS gameplay systems or Ghost prefabs
+The repository contains project baseline files, gameplay prototype scripts, documentation and Editor utilities. The Editor utilities generate the starter scene/player prefab and mobile HUD, but the generated assets still need to be created and validated inside Unity. The project does not yet contain verified URP renderer assets, production scenes/prefabs, Android Player Settings, ECS gameplay systems or network Ghost prefabs.
 
 ## Generate the prototype bootstrap scene
 
 After opening the repository in the pinned Unity Editor and allowing scripts to compile:
 
-1. Select **RECON → Setup → Create Bootstrap Scene and Player Prefab** from the Unity menu.
+1. Select **RECON → Setup → Create Bootstrap Scene and Player Prefab**.
 2. The Editor utility creates `Assets/Prefabs/RECON_Player_Prototype.prefab` and `Assets/Scenes/RECON_Bootstrap.unity`.
 3. The scene contains a ground plane, directional light, MatchManager, spawn point and one prototype player instance.
-4. The player prefab contains a CharacterController, local movement, health, camera perspective, a starter weapon and a three-slot inventory with that weapon assigned.
-5. Save the generated assets and commit them from Git after checking the scene in the Editor.
+4. Save the generated assets and commit them from Git after checking the scene in the Editor.
 
-This generator is a starter sandbox only. It does not provide final character art, animations, mobile HUD, network spawning, ECS Ghost setup or server-authoritative gameplay.
+## Generate the mobile HUD
+
+1. Open `RECON_Bootstrap` or another gameplay scene.
+2. Select **RECON → UI → Create Mobile HUD**.
+3. The Editor utility creates `Assets/Prefabs/RECON_MobileHUD.prefab` and places an instance in the active scene.
+4. Save the scene and test the controls on a physical Android device.
+
+See [MOBILE_HUD.md](MOBILE_HUD.md) for the control layout and test checklist.
+
+These generators create a local prototype sandbox. They do not provide final character art, production animations, network spawning, ECS Ghost setup or server-authoritative gameplay.
 
 ## First Editor validation checklist
 
 1. Open this repository folder in Unity Hub using the pinned Editor generation.
 2. Allow Package Manager to resolve the manifest.
-3. Confirm Unity Netcode 7.1.0 is installed without dependency errors.
+3. Confirm Netcode for Entities 7.1.0 and uGUI 2.0.0 resolve without dependency errors.
 4. Configure Active Input Handling to Both.
 5. Create the URP pipeline assets using the Unity Editor's URP template or Package Manager workflow.
-6. Confirm all existing C# scripts compile before adding new gameplay systems.
-7. Record the exact Editor patch and package versions in this document after successful import.
+6. Confirm all C# scripts compile.
+7. Generate the bootstrap scene and HUD, then inspect them for missing references or console errors.
+8. Record the exact Editor patch and package versions after successful import.
 
 Do not treat the project as build-ready until these checks pass.
