@@ -146,6 +146,8 @@ namespace RECON
         {
             currentHealth = maxHealth;
             currentArmor = 0f;
+            totalDamageReceived = 0f;
+            lastDamageSource = null;
             isEliminated = false;
 
             if (playerMotor != null)
