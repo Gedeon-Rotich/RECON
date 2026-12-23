@@ -23,6 +23,9 @@ namespace RECON
         private bool isEliminated;
         private float totalDamageReceived;
         private GameObject lastDamageSource;
+        private float totalDamageDealt;
+        private int killCount;
+        private float matchStartTime;
         private PlayerMotor playerMotor;
 
         public float CurrentHealth => currentHealth;
@@ -32,6 +35,9 @@ namespace RECON
         public bool IsEliminated => isEliminated;
         public float TotalDamageReceived => totalDamageReceived;
         public GameObject LastDamageSource => lastDamageSource;
+        public float TotalDamageDealt => totalDamageDealt;
+        public int KillCount => killCount;
+        public float SurvivalTime => matchStartTime > 0f ? Mathf.Max(0f, Time.time - matchStartTime) : 0f;
 
         public event Action<float, float> OnHealthChanged;
         public event Action<float, GameObject> OnDamageReceived;
@@ -49,6 +55,9 @@ namespace RECON
             currentArmor = 0f;
             totalDamageReceived = 0f;
             lastDamageSource = null;
+            totalDamageDealt = 0f;
+            killCount = 0;
+            matchStartTime = 0f;
             isEliminated = false;
         }
 
@@ -89,6 +98,11 @@ namespace RECON
                 (previousHealth - currentHealth);
             if (actualDamage > 0f)
             {
+                PlayerHealth attackerHealth = attacker != null
+                    ? attacker.GetComponentInParent<PlayerHealth>() : null;
+                if (attackerHealth != null && attackerHealth != this)
+                    attackerHealth.RecordDamageDealt(actualDamage);
+
                 totalDamageReceived += actualDamage;
                 lastDamageSource = attacker;
                 OnDamageReceived?.Invoke(actualDamage, attacker);
@@ -133,6 +147,11 @@ namespace RECON
 
             isEliminated = true;
 
+            PlayerHealth killerHealth = killer != null
+                ? killer.GetComponentInParent<PlayerHealth>() : null;
+            if (killerHealth != null && killerHealth != this)
+                killerHealth.killCount++;
+
             if (disableMovementOnElimination && playerMotor != null)
                 playerMotor.enabled = false;
 
@@ -140,6 +159,21 @@ namespace RECON
             OnPlayerEliminatedWithKiller?.Invoke(gameObject, killer);
             OnAnyPlayerEliminated?.Invoke(gameObject, killer);
             Debug.Log(gameObject.name + " has been eliminated!", this);
+        }
+
+        public void StartMatchStats(float startTime)
+        {
+            totalDamageReceived = 0f;
+            totalDamageDealt = 0f;
+            killCount = 0;
+            lastDamageSource = null;
+            matchStartTime = Mathf.Max(0f, startTime);
+        }
+
+        private void RecordDamageDealt(float amount)
+        {
+            if (IsFinite(amount) && amount > 0f)
+                totalDamageDealt += amount;
         }
 
         public void Respawn()
