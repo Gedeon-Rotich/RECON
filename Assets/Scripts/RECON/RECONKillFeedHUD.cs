@@ -16,7 +16,7 @@ namespace RECON
         [SerializeField] private Transform localPlayer;
 
         [Header("Feed Settings")]
-        [Min(1)] [SerializeField] private int maximumVisibleEntries = 5;
+        [Min(1)] [SerializeField] private int maximumVisibleEntries = 3;
         [Min(12)] [SerializeField] private int fontSize = 18;
         [SerializeField] private Color panelColor = new Color(0.02f, 0.035f, 0.05f, 0.68f);
 
@@ -68,7 +68,7 @@ namespace RECON
             panelRect.anchorMax = new Vector2(0f, 1f);
             panelRect.pivot = new Vector2(0f, 1f);
             panelRect.anchoredPosition = new Vector2(28f, -205f);
-            panelRect.sizeDelta = new Vector2(390f, 220f);
+            panelRect.sizeDelta = new Vector2(390f, 150f);
 
             Image background = panel.GetComponent<Image>();
             background.color = panelColor;
@@ -82,7 +82,7 @@ namespace RECON
 
             feedText = CreateText("KillFeedEntries", panel.transform,
                 new Vector2(0f, 1f), new Vector2(12f, -38f),
-                new Vector2(366f, 172f), fontSize, TextAnchor.UpperLeft);
+                new Vector2(366f, 102f), fontSize, TextAnchor.UpperLeft);
             feedText.horizontalOverflow = HorizontalWrapMode.Wrap;
             feedText.verticalOverflow = VerticalWrapMode.Truncate;
         }
