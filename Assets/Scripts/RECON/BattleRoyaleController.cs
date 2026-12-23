@@ -54,7 +54,19 @@ namespace RECON
         private void OnEnable()
         {
             if (matchManager != null)
+            {
+                matchManager.OnMatchStarted -= StartBattleRoyale;
                 matchManager.OnMatchStarted += StartBattleRoyale;
+            }
+
+            // Rebind player events if this component was disabled and re-enabled.
+            foreach (GameObject player in registeredPlayers)
+                BindEliminationHandler(player);
+
+            // Awake/OnEnable order can mean the match began before this
+            // component subscribed to OnMatchStarted.
+            if (IsBattleRoyaleInProgress())
+                StartBattleRoyale();
         }
 
         private void OnDisable()
@@ -73,6 +85,7 @@ namespace RECON
                     health.OnPlayerEliminated -= entry.Value;
             }
 
+            // Keep registered/alive sets intact. OnEnable will restore subscriptions.
             eliminationHandlers.Clear();
         }
 
@@ -103,9 +116,7 @@ namespace RECON
 
             registeredPlayers.Add(player);
 
-            Action handler = () => HandlePlayerEliminated(player);
-            eliminationHandlers.Add(player, handler);
-            health.OnPlayerEliminated += handler;
+            BindEliminationHandler(player);
 
             if (IsBattleRoyaleInProgress() && !health.IsEliminated)
             {
@@ -173,6 +184,21 @@ namespace RECON
                     "Not enough registered players for a Battle Royale match."
                 );
             }
+        }
+
+        private void BindEliminationHandler(GameObject player)
+        {
+            if (player == null || eliminationHandlers.ContainsKey(player))
+                return;
+
+            PlayerHealth health = player.GetComponent<PlayerHealth>();
+            if (health == null)
+                return;
+
+            Action handler = () => HandlePlayerEliminated(player);
+            eliminationHandlers.Add(player, handler);
+            health.OnPlayerEliminated -= handler;
+            health.OnPlayerEliminated += handler;
         }
 
         private void HandlePlayerEliminated(GameObject player)
