@@ -58,6 +58,11 @@ The scripts can be reviewed for consistency, but **Unity compilation and functio
 - Checked LootSpawner, LootItem, LootRarityVisual and their rarity/type enum dependencies.
 - Checked TeamDeathmatchController against TeamManager and MatchManager: the referenced team, score, match-state and match-ending members exist.
 - Checked SafeZoneController event subscriptions and match-state references against MatchManager.
+- Reviewed BattleRoyaleController, PlayerRespawnController, PlayerHealth and MatchManager together for elimination, winner and respawn lifecycle consistency.
+- Fixed BattleRoyaleController initialization when the match starts before its event subscription is attached.
+- Fixed elimination-event rebinding after BattleRoyaleController is disabled and re-enabled, without discarding its alive-player state.
+- Preserved the match's participant threshold when players disconnect, so a valid remaining survivor can still win.
+- PlayerRespawnController only schedules respawns during an active Team Deathmatch and rechecks the match state after the delay.
 - No further missing class or method mismatch was identified in these reviewed dependency paths.
 
 These are source-level checks, not proof that the project compiles. The Unity Editor version is not yet pinned; APIs such as `FindFirstObjectByType` must be checked against the selected Editor version when the Unity project is created.
