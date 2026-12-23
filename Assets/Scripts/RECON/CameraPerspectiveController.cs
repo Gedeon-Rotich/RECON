@@ -38,12 +38,14 @@ namespace RECON
         private float pitch = 10f;
         private Renderer[] bodyRenderers;
         private Camera cam;
+        private Transform originalPlayerRoot;
 
         public ViewMode CurrentView => currentView;
 
         private void Awake()
         {
             cam = GetComponent<Camera>();
+            originalPlayerRoot = playerRoot;
 
             if (playerRoot != null)
                 yaw = playerRoot.eulerAngles.y;
