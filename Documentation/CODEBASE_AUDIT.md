@@ -12,7 +12,7 @@ This means the source can be reviewed, but it cannot yet be compiled or function
 
 ## Existing gameplay scripts
 
-The current RECON folder contains 20 scripts:
+The current RECON folder contains **21 scripts**:
 
 - BattleRoyaleController
 - CameraPerspectiveController
@@ -35,8 +35,6 @@ The current RECON folder contains 20 scripts:
 - TeamManager
 - WeaponController
 - WeaponInventory
-
-Correction: the folder currently contains **21** scripts (the list above).
 
 ## Existing behavior confirmed by source review
 
