@@ -1,13 +1,18 @@
-
-using UnityEngine;
 using System;
+using UnityEngine;
 
 namespace RECON
 {
+    /// <summary>
+    /// Local prototype health and armour component.
+    /// In multiplayer, damage, healing, elimination and respawn must be server-authoritative.
+    /// </summary>
     public class PlayerHealth : MonoBehaviour
     {
         [Header("Health Settings")]
+        [Min(1f)]
         [SerializeField] private float maxHealth = 200f;
+        [Min(0f)]
         [SerializeField] private float maxArmor = 100f;
 
         [Header("Elimination Settings")]
@@ -16,7 +21,6 @@ namespace RECON
         private float currentHealth;
         private float currentArmor;
         private bool isEliminated;
-
         private PlayerMotor playerMotor;
 
         public float CurrentHealth => currentHealth;
@@ -30,21 +34,24 @@ namespace RECON
 
         private void Awake()
         {
-            maxHealth = Mathf.Max(1f, maxHealth);
-            maxArmor = Mathf.Max(0f, maxArmor);
+            maxHealth = IsFinite(maxHealth) ? Mathf.Max(1f, maxHealth) : 200f;
+            maxArmor = IsFinite(maxArmor) ? Mathf.Max(0f, maxArmor) : 100f;
 
             playerMotor = GetComponent<PlayerMotor>();
-
             currentHealth = maxHealth;
             currentArmor = 0f;
             isEliminated = false;
+        }
 
-            OnHealthChanged?.Invoke(currentHealth, currentArmor);
+        private void Start()
+        {
+            // Notify UI subscribers after their Awake/OnEnable subscriptions have run.
+            NotifyHealthChanged();
         }
 
         public void TakeDamage(float damage)
         {
-            if (isEliminated || damage <= 0f)
+            if (isEliminated || !IsFinite(damage) || damage <= 0f)
                 return;
 
             float remainingDamage = damage;
@@ -52,39 +59,41 @@ namespace RECON
             if (currentArmor > 0f)
             {
                 float absorbedDamage = Mathf.Min(currentArmor, remainingDamage);
-
                 currentArmor -= absorbedDamage;
                 remainingDamage -= absorbedDamage;
             }
 
             currentHealth = Mathf.Max(0f, currentHealth - remainingDamage);
-
-            OnHealthChanged?.Invoke(currentHealth, currentArmor);
+            NotifyHealthChanged();
 
             if (currentHealth <= 0f)
-            {
                 EliminatePlayer();
-            }
         }
 
         public void AddHealth(float amount)
         {
-            if (isEliminated || amount <= 0f)
+            if (isEliminated || !IsFinite(amount) || amount <= 0f)
                 return;
 
-            currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+            float updatedHealth = Mathf.Min(maxHealth, currentHealth + amount);
+            if (Mathf.Approximately(updatedHealth, currentHealth))
+                return;
 
-            OnHealthChanged?.Invoke(currentHealth, currentArmor);
+            currentHealth = updatedHealth;
+            NotifyHealthChanged();
         }
 
         public void AddArmor(float amount)
         {
-            if (isEliminated || amount <= 0f)
+            if (isEliminated || !IsFinite(amount) || amount <= 0f)
                 return;
 
-            currentArmor = Mathf.Min(maxArmor, currentArmor + amount);
+            float updatedArmor = Mathf.Min(maxArmor, currentArmor + amount);
+            if (Mathf.Approximately(updatedArmor, currentArmor))
+                return;
 
-            OnHealthChanged?.Invoke(currentHealth, currentArmor);
+            currentArmor = updatedArmor;
+            NotifyHealthChanged();
         }
 
         private void EliminatePlayer()
@@ -95,13 +104,10 @@ namespace RECON
             isEliminated = true;
 
             if (disableMovementOnElimination && playerMotor != null)
-            {
                 playerMotor.enabled = false;
-            }
 
             OnPlayerEliminated?.Invoke();
-
-            Debug.Log($"{gameObject.name} has been eliminated!");
+            Debug.Log(gameObject.name + " has been eliminated!", this);
         }
 
         public void Respawn()
@@ -111,13 +117,26 @@ namespace RECON
             isEliminated = false;
 
             if (playerMotor != null)
-            {
                 playerMotor.enabled = true;
-            }
 
+            NotifyHealthChanged();
+            Debug.Log(gameObject.name + " has respawned!", this);
+        }
+
+        private void NotifyHealthChanged()
+        {
             OnHealthChanged?.Invoke(currentHealth, currentArmor);
+        }
 
-            Debug.Log($"{gameObject.name} has respawned!");
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private void OnDestroy()
+        {
+            OnHealthChanged = null;
+            OnPlayerEliminated = null;
         }
     }
 }
