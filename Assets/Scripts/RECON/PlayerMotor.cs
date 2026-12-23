@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 namespace RECON
@@ -39,6 +38,7 @@ namespace RECON
         {
             Vector2 input = MobileInput.Move;
 
+            // Keep keyboard controls available for editor/desktop testing.
             float horizontal = Input.GetAxisRaw("Horizontal");
             float vertical = Input.GetAxisRaw("Vertical");
 
@@ -47,26 +47,35 @@ namespace RECON
 
             input = Vector2.ClampMagnitude(input, 1f);
 
-            Vector3 forward = cameraTransform != null
-                ? cameraTransform.forward
-                : transform.forward;
+            // Move relative to the camera's horizontal facing direction.
+            Transform movementReference =
+                cameraTransform != null ? cameraTransform : transform;
 
-            Vector3 right = cameraTransform != null
-                ? cameraTransform.right
-                : transform.right;
+            Vector3 forward = movementReference.forward;
+            Vector3 right = movementReference.right;
 
             forward.y = 0f;
             right.y = 0f;
 
-            forward.Normalize();
-            right.Normalize();
+            if (forward.sqrMagnitude > 0.001f)
+                forward.Normalize();
+            else
+                forward = transform.forward;
 
-            Vector3 movement =
-                forward * input.y + right * input.x;
+            if (right.sqrMagnitude > 0.001f)
+                right.Normalize();
+            else
+                right = transform.right;
 
-            bool running = Input.GetKey(KeyCode.LeftShift);
+            Vector3 movement = forward * input.y + right * input.x;
+            movement = Vector3.ClampMagnitude(movement, 1f);
 
-            currentSpeed = running ? runSpeed : walkSpeed;
+            bool running =
+                MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
+
+            currentSpeed = running
+                ? Mathf.Max(0f, runSpeed)
+                : Mathf.Max(0f, walkSpeed);
 
             controller.Move(
                 movement * currentSpeed * Time.deltaTime
@@ -74,9 +83,12 @@ namespace RECON
 
             if (movement.sqrMagnitude > 0.01f)
             {
+                Quaternion targetRotation =
+                    Quaternion.LookRotation(movement, Vector3.up);
+
                 transform.rotation = Quaternion.Slerp(
                     transform.rotation,
-                    Quaternion.LookRotation(movement),
+                    targetRotation,
                     12f * Time.deltaTime
                 );
             }
@@ -84,19 +96,22 @@ namespace RECON
             if (controller.isGrounded && verticalVelocity.y < 0f)
                 verticalVelocity.y = -2f;
 
-            if (controller.isGrounded &&
-                (MobileInput.JumpPressed ||
-                 Input.GetKeyDown(KeyCode.Space)))
+            bool jumpRequested =
+                MobileInput.JumpPressed ||
+                Input.GetKeyDown(KeyCode.Space);
+
+            if (controller.isGrounded && jumpRequested && gravity < 0f)
             {
                 verticalVelocity.y =
                     Mathf.Sqrt(jumpHeight * -2f * gravity);
+
+                if (animationController != null)
+                    animationController.TriggerJump();
             }
 
             verticalVelocity.y += gravity * Time.deltaTime;
 
-            controller.Move(
-                verticalVelocity * Time.deltaTime
-            );
+            controller.Move(verticalVelocity * Time.deltaTime);
         }
 
         private void UpdateAnimation()
@@ -104,10 +119,13 @@ namespace RECON
             if (animationController == null)
                 return;
 
-            float speed = controller.velocity.magnitude;
+            // Exclude vertical velocity so jumping/falling does not look like
+            // the character is running faster on the ground.
+            Vector3 horizontalVelocity = controller.velocity;
+            horizontalVelocity.y = 0f;
 
             animationController.UpdateMovement(
-                speed,
+                horizontalVelocity.magnitude,
                 controller.isGrounded
             );
         }
