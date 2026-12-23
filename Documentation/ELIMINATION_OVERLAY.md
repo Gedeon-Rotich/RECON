@@ -2,13 +2,15 @@
 
 ## Included
 
-The generated mobile HUD now includes a full-screen elimination overlay for the locally controlled player.
+The generated mobile HUD includes a full-screen elimination overlay for the locally controlled player.
 
 - Displays **YOU ARE ELIMINATED**.
 - Shows the killer's display name when the elimination has an attributed player attacker.
 - Shows **ZONE / ENVIRONMENT** when no attacker was supplied.
-- Hides again when the local player's health becomes positive after a permitted respawn.
-- Attempts to locate the local player through the first active PlayerMotor if no reference is assigned.
+- Displays total damage received during the life that ended in elimination (armour damage plus health damage).
+- Provides a **SPECTATE NEXT** button that cycles through other active PlayerHealth objects in the local scene.
+- Uses the existing prototype camera controller to follow the selected surviving player.
+- Hides after a permitted respawn and restores the camera to the local player.
 
 ## Generate or refresh
 
@@ -16,8 +18,10 @@ Open a gameplay scene and choose **RECON → UI → Create Mobile HUD**. This re
 
 ## Current limitations
 
-- This is a local MonoBehaviour prototype UI, not a server-authoritative replicated elimination screen.
-- It does not yet provide a spectator camera, spectate-player cycling, damage-received statistics, or a return-to-lobby action.
-- In Battle Royale, the player remains eliminated; in Team Deathmatch, the overlay hides when the player respawns.
+- Damage tracking and spectating are local MonoBehaviour prototype behavior, not replicated multiplayer systems.
+- The spectator list is currently discovered from active PlayerHealth components in the local scene. In multiplayer, the server must provide an authoritative list of eligible living players and prevent spectating hidden or unauthorized targets.
+- Spectating requires the local player prefab to have a CameraPerspectiveController on its camera.
+- The spectator camera follows the target using the prototype third-person or first-person camera settings; there is no separate cinematic death camera yet.
+- The overlay does not yet show a detailed damage breakdown by weapon or attacker.
 - The displayed killer name currently comes from the killer GameObject name. A player profile/name system should replace this.
-- The script has not been compiled or tested in Unity Editor or on Android.
+- The scripts have not been compiled or tested in Unity Editor or on Android.
