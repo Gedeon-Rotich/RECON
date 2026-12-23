@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 namespace RECON
@@ -20,7 +19,8 @@ namespace RECON
         {
             get
             {
-                if (currentWeaponIndex < 0 ||
+                if (weapons == null ||
+                    currentWeaponIndex < 0 ||
                     currentWeaponIndex >= weapons.Length)
                     return null;
 
@@ -30,6 +30,9 @@ namespace RECON
 
         private void Awake()
         {
+            if (weapons == null)
+                weapons = new WeaponController[3];
+
             for (int i = 0; i < weapons.Length; i++)
             {
                 if (weapons[i] != null)
@@ -41,25 +44,40 @@ namespace RECON
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1))
-                EquipWeapon(0);
+            // Direct slot selection: mobile UI and desktop number keys.
+            int requestedSlot = MobileInput.WeaponSlotPressed;
 
-            if (Input.GetKeyDown(KeyCode.Alpha2))
-                EquipWeapon(1);
+            if (requestedSlot >= 0)
+            {
+                EquipWeapon(requestedSlot);
+            }
+            else
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1))
+                    EquipWeapon(0);
+                else if (Input.GetKeyDown(KeyCode.Alpha2))
+                    EquipWeapon(1);
+                else if (Input.GetKeyDown(KeyCode.Alpha3))
+                    EquipWeapon(2);
 
-            if (Input.GetKeyDown(KeyCode.Alpha3))
-                EquipWeapon(2);
+                // Mobile cycle buttons and desktop Q share the same methods.
+                int switchDelta = MobileInput.WeaponSwitchDelta;
 
-            if (Input.GetKeyDown(KeyCode.Q))
-                NextWeapon();
+                if (switchDelta > 0)
+                    NextWeapon();
+                else if (switchDelta < 0)
+                    PreviousWeapon();
+                else if (Input.GetKeyDown(KeyCode.Q))
+                    NextWeapon();
+            }
         }
 
         public void EquipWeapon(int index)
         {
-            if (index < 0 || index >= weapons.Length)
-                return;
-
-            if (weapons[index] == null)
+            if (weapons == null ||
+                index < 0 ||
+                index >= weapons.Length ||
+                weapons[index] == null)
                 return;
 
             if (currentWeaponIndex == index)
@@ -69,48 +87,38 @@ namespace RECON
                 currentWeaponIndex < weapons.Length &&
                 weapons[currentWeaponIndex] != null)
             {
-                weapons[currentWeaponIndex]
-                    .gameObject.SetActive(false);
+                weapons[currentWeaponIndex].gameObject.SetActive(false);
             }
 
             currentWeaponIndex = index;
-
-            weapons[currentWeaponIndex]
-                .gameObject.SetActive(true);
+            weapons[currentWeaponIndex].gameObject.SetActive(true);
         }
 
         public void NextWeapon()
         {
-            if (weapons.Length == 0)
-                return;
-
-            for (int i = 1; i <= weapons.Length; i++)
-            {
-                int nextIndex =
-                    (currentWeaponIndex + i) % weapons.Length;
-
-                if (weapons[nextIndex] != null)
-                {
-                    EquipWeapon(nextIndex);
-                    return;
-                }
-            }
+            CycleWeapon(1);
         }
 
         public void PreviousWeapon()
         {
-            if (weapons.Length == 0)
+            CycleWeapon(-1);
+        }
+
+        private void CycleWeapon(int direction)
+        {
+            if (weapons == null || weapons.Length == 0)
                 return;
 
-            for (int i = 1; i <= weapons.Length; i++)
+            // Start after the current slot and skip empty slots.
+            for (int step = 1; step <= weapons.Length; step++)
             {
-                int previousIndex =
-                    (currentWeaponIndex - i + weapons.Length)
+                int candidate = currentWeaponIndex + direction * step;
+                candidate = (candidate % weapons.Length + weapons.Length)
                     % weapons.Length;
 
-                if (weapons[previousIndex] != null)
+                if (weapons[candidate] != null)
                 {
-                    EquipWeapon(previousIndex);
+                    EquipWeapon(candidate);
                     return;
                 }
             }
