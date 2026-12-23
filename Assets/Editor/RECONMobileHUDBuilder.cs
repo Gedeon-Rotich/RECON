@@ -72,6 +72,7 @@ namespace RECON.EditorTools
             // Add runtime information and navigation overlays to the HUD canvas.
             canvasObject.AddComponent<RECONGameplayHUD>();
             canvasObject.AddComponent<RECONNavigationHUD>();
+            canvasObject.AddComponent<RECONKillFeedHUD>();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(canvasObject, PrefabPath);
             Object.DestroyImmediate(canvasObject);
