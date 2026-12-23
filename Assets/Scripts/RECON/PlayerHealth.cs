@@ -49,7 +49,6 @@ namespace RECON
 
             float remainingDamage = damage;
 
-            // Armor absorbs damage before health.
             if (currentArmor > 0f)
             {
                 float absorbedDamage = Mathf.Min(currentArmor, remainingDamage);
@@ -58,7 +57,6 @@ namespace RECON
                 remainingDamage -= absorbedDamage;
             }
 
-            // Apply remaining damage to health.
             currentHealth = Mathf.Max(0f, currentHealth - remainingDamage);
 
             OnHealthChanged?.Invoke(currentHealth, currentArmor);
