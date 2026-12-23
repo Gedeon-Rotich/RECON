@@ -88,11 +88,11 @@ namespace RECON
             ammoText = CreateText("AmmoText", root, new Vector2(1f, 0f),
                 new Vector2(-35f, 45f), new Vector2(360f, 58f), TextAnchor.MiddleRight);
             aliveText = CreateText("AliveText", root, new Vector2(1f, 1f),
-                new Vector2(-35f, -35f), new Vector2(360f, 48f), TextAnchor.MiddleRight);
+                new Vector2(-28f, -275f), new Vector2(230f, 42f), TextAnchor.MiddleRight);
             matchText = CreateText("MatchText", root, new Vector2(0.5f, 1f),
-                new Vector2(0f, -35f), new Vector2(440f, 48f), TextAnchor.MiddleCenter);
+                new Vector2(0f, -58f), new Vector2(440f, 42f), TextAnchor.MiddleCenter);
             zoneText = CreateText("ZoneText", root, new Vector2(0.5f, 1f),
-                new Vector2(0f, -88f), new Vector2(520f, 44f), TextAnchor.MiddleCenter);
+                new Vector2(0f, -108f), new Vector2(520f, 40f), TextAnchor.MiddleCenter);
         }
 
         private Text CreateText(string objectName, Transform parent, Vector2 anchor,
