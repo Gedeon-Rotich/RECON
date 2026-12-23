@@ -5,48 +5,49 @@ Status: HUD prefab generator committed; Unity Editor generation and Android mult
 ## Generate the HUD
 
 1. Open the project in the pinned Unity Editor version.
-2. Open the scene you want to test (the generated `RECON_Bootstrap` scene is suitable).
+2. Open the generated `RECON_Bootstrap` scene.
 3. Wait for package imports and compilation to finish.
 4. Select **RECON → UI → Create Mobile HUD**.
 5. The tool creates `Assets/Prefabs/RECON_MobileHUD.prefab` and places an instance in the active scene.
 6. Save the scene.
 
-The generator also creates an EventSystem with the legacy Standalone Input Module if the scene does not already have one. Keep Active Input Handling set to **Both** while the prototype still uses legacy keyboard input.
+The generator creates a Screen Space - Overlay Canvas, Canvas Scaler, Graphic Raycaster and an EventSystem if one is not already present.
 
 ## Included controls
 
 - Left movement joystick.
 - Transparent right-side camera-look touch area.
-- Hold: Fire, Aim and Sprint.
+- Hold: Fire, Aim, Sprint and Crouch.
 - Tap: Jump, Reload and Pickup.
 - Direct weapon slots 1, 2 and 3.
 
-The touch controls use the existing `MobileInput` state. They are local prototype controls, not network-authoritative actions.
+Crouch is a hold action: the player crouches while the button is held and returns to standing when released. Desktop testing can use Left Control. Crouching lowers the CharacterController height while preserving its foot position, reduces movement speed, and prevents standing when an overhead collider blocks the standing capsule.
 
-## Layout and interaction notes
+These controls are local prototype input only; they are not network-authoritative.
 
-- The right-side look area is created first, behind the buttons, so its drag surface does not cover the controls.
-- The joystick and action controls use screen anchors and a Canvas Scaler with a 1920 × 1080 reference resolution.
-- The layout is a starting point, not a final competitive HUD. Adjust button positions and sizes for the target aspect ratios and thumb reach.
-- Keep the movement joystick clear of Android system navigation/gesture edges.
-- The prototype uses transparent UI Images as pointer targets. Do not disable Raycast Target on the joystick, look area, or action button Images.
-- Held actions release on pointer-up, pointer-exit, or component disable.
+## Layout notes
+
+- The look area is created behind visible controls.
+- The joystick is bottom-left; combat actions are bottom-right.
+- The HUD uses a 1920 × 1080 reference resolution with a 0.5 Canvas Scaler match.
+- Adjust positions and sizes for target aspect ratios, safe areas and thumb reach.
+- Keep all touch targets' Image Raycast Target enabled.
 
 ## Test checklist
 
-- [ ] Generate the HUD in the Unity Editor without compiler errors.
+- [ ] Generate the HUD in Unity without compiler errors.
 - [ ] Confirm the prefab appears under `Assets/Prefabs`.
 - [ ] Confirm the scene contains one EventSystem and one HUD instance.
-- [ ] Test joystick movement and handle return-to-centre.
-- [ ] Test camera drag while simultaneously holding Fire or Aim.
-- [ ] Confirm Jump, Reload, Pickup and weapon slots trigger once per tap.
-- [ ] Confirm Fire, Aim and Sprint stop when the finger is lifted or slides off.
-- [ ] Test landscape devices with different aspect ratios and safe areas.
-- [ ] Build and test on a physical Android device.
+- [ ] Test joystick movement and camera drag.
+- [ ] Hold crouch while moving; verify reduced speed and lower capsule.
+- [ ] Release crouch under open sky; verify the player stands.
+- [ ] Hold crouch under a low ceiling; verify standing is blocked until clear.
+- [ ] Confirm crouch releases on finger-up, pointer-exit and HUD disable.
+- [ ] Confirm sprint does not override crouch speed.
+- [ ] Test simultaneous touch inputs on a physical Android device.
 
 ## Limitations
 
-- No Unity Editor execution or Android device test has been performed by this commit.
-- This HUD does not provide final artwork, settings menus, health/ammo indicators, minimap, kill feed, inventory panel or network session UI.
-- Weapon slots only issue local slot requests; actual weapon pickup and authoritative inventory replication remain separate tasks.
-- Multi-touch behavior must be verified on device.
+- Unity Editor compilation and Android device tests have not yet been performed.
+- This is a functional prototype layout, not final artwork.
+- Health/ammo indicators, minimap, kill feed, inventory panel, settings and network session UI remain future work.
