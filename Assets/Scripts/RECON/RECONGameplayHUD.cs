@@ -32,6 +32,8 @@ namespace RECON
         private Text combatText;
         private Text hitFeedbackText;
         private Text damageDirectionText;
+        private Text damageTakenText;
+        private Text lowHealthText;
         [Header("Combat Feedback")]
         [SerializeField, Min(0.1f)] private float hitFeedbackDuration = 0.65f;
         [SerializeField] private AudioClip hitConfirmClip;
@@ -41,6 +43,10 @@ namespace RECON
         [SerializeField, Min(0.1f)] private float damageDirectionDuration = 1.1f;
         private float damageDirectionRemaining;
         private int lastDamageDirectionSequence;
+        private int lastDamageFeedbackSequence;
+        private int lastArmorBreakSequence;
+        [SerializeField, Min(0.1f)] private float damageTakenFeedbackDuration = 0.9f;
+        private float damageTakenFeedbackRemaining;
         private int lastHitConfirmSequence;
         private int lastHeadshotConfirmSequence;
         private int lastEliminationConfirmSequence;
@@ -71,6 +77,8 @@ namespace RECON
                 lastHeadshotConfirmSequence = snapshot.HeadshotConfirmSequence;
                 lastEliminationConfirmSequence = snapshot.EliminationConfirmSequence;
                 lastDamageDirectionSequence = snapshot.DamageDirectionSequence;
+                lastDamageFeedbackSequence = snapshot.DamageFeedbackSequence;
+                lastArmorBreakSequence = snapshot.ArmorBreakSequence;
                 hasCombatEventBaseline = true;
             }
             else
@@ -93,6 +101,35 @@ namespace RECON
                 }
                 if (snapshot.HeadshotConfirmSequence != lastHeadshotConfirmSequence)
                     lastHeadshotConfirmSequence = snapshot.HeadshotConfirmSequence;
+
+                if (snapshot.DamageFeedbackSequence != lastDamageFeedbackSequence)
+                {
+                    lastDamageFeedbackSequence = snapshot.DamageFeedbackSequence;
+                    damageTakenFeedbackRemaining = damageTakenFeedbackDuration;
+                    if (damageTakenText != null)
+                    {
+                        string source = snapshot.LastDamageSource == 2 ? "ZONE  " : "";
+                        if (snapshot.LastArmorDamage > 0 && snapshot.LastHealthDamage > 0)
+                            damageTakenText.text = source + "ARMOR -" + snapshot.LastArmorDamage + "   HEALTH -" + snapshot.LastHealthDamage;
+                        else if (snapshot.LastHealthDamage > 0)
+                            damageTakenText.text = source + "HEALTH HIT  -" + snapshot.LastHealthDamage;
+                        else if (snapshot.LastArmorDamage > 0)
+                            damageTakenText.text = source + "ARMOR HIT  -" + snapshot.LastArmorDamage;
+                        damageTakenText.color = snapshot.LastHealthDamage > 0
+                            ? new Color(1f, 0.28f, 0.22f, 1f)
+                            : new Color(0.35f, 0.72f, 1f, 1f);
+                    }
+                }
+                if (snapshot.ArmorBreakSequence != lastArmorBreakSequence)
+                {
+                    lastArmorBreakSequence = snapshot.ArmorBreakSequence;
+                    damageTakenFeedbackRemaining = damageTakenFeedbackDuration * 1.5f;
+                    if (damageTakenText != null)
+                    {
+                        damageTakenText.text = "ARMOR BROKEN";
+                        damageTakenText.color = new Color(1f, 0.55f, 0.18f, 1f);
+                    }
+                }
 
                 if (snapshot.EliminationConfirmSequence != lastEliminationConfirmSequence)
                 {
@@ -138,6 +175,12 @@ namespace RECON
                 damageDirectionRemaining -= Time.unscaledDeltaTime;
                 if (damageDirectionRemaining <= 0f && damageDirectionText != null)
                     damageDirectionText.text = string.Empty;
+            }
+            if (damageTakenFeedbackRemaining > 0f)
+            {
+                damageTakenFeedbackRemaining -= Time.unscaledDeltaTime;
+                if (damageTakenFeedbackRemaining <= 0f && damageTakenText != null)
+                    damageTakenText.text = string.Empty;
             }
             if (hitFeedbackRemaining > 0f)
             {
@@ -223,6 +266,15 @@ namespace RECON
                 new Vector2(0.5f, 0.5f), new Vector2(0f, 118f),
                 new Vector2(320f, 44f), TextAnchor.MiddleCenter);
             damageDirectionText.fontSize = Mathf.Max(20, textSize);
+            damageTakenText = CreateText("DamageTakenFeedback", root, new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 72f), new Vector2(520f, 42f), TextAnchor.MiddleCenter);
+            damageTakenText.fontSize = Mathf.Max(17, textSize - 4);
+            damageTakenText.text = string.Empty;
+            lowHealthText = CreateText("LowHealthWarning", root, new Vector2(0f, 1f),
+                new Vector2(35f, -195f), new Vector2(300f, 36f), TextAnchor.MiddleLeft);
+            lowHealthText.fontSize = Mathf.Max(16, textSize - 5);
+            lowHealthText.color = new Color(1f, 0.25f, 0.2f, 1f);
+            lowHealthText.text = string.Empty;
             damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
             damageDirectionText.text = string.Empty;
             hitFeedbackText.color = new Color(1f, 0.9f, 0.35f, 1f);
@@ -303,7 +355,11 @@ namespace RECON
 
             if (hasEcsSnapshot)
             {
+                bool lowHealth = ecsSnapshot.MaxHealth > 0 && ecsSnapshot.Health > 0 &&
+                    ecsSnapshot.Health <= Mathf.CeilToInt(ecsSnapshot.MaxHealth * 0.25f);
                 healthText.text = "HEALTH  " + ecsSnapshot.Health + " / " + ecsSnapshot.MaxHealth;
+                healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
+                lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                 armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
@@ -342,7 +398,11 @@ namespace RECON
             {
                 UpdateCrosshair(0f, false, 0);\n                if (playerHealth != null)
                 {
+                    bool lowHealth = playerHealth.MaxHealth > 0f && playerHealth.CurrentHealth > 0f &&
+                        playerHealth.CurrentHealth <= playerHealth.MaxHealth * 0.25f;
                     healthText.text = "HEALTH  " + Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " + Mathf.CeilToInt(playerHealth.MaxHealth);
+                    healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
+                    lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
                     healthFill.fillAmount = playerHealth.MaxHealth > 0f ? Mathf.Clamp01(playerHealth.CurrentHealth / playerHealth.MaxHealth) : 0f;
                     armorFill.fillAmount = playerHealth.MaxArmor > 0f ? Mathf.Clamp01(playerHealth.CurrentArmor / playerHealth.MaxArmor) : 0f;
@@ -350,6 +410,8 @@ namespace RECON
                 else
                 {
                     healthText.text = "HEALTH  --";
+                    healthText.color = healthColor;
+                    lowHealthText.text = string.Empty;
                     armorText.text = "ARMOR  --";
                     healthFill.fillAmount = 0f;
                     armorFill.fillAmount = 0f;
