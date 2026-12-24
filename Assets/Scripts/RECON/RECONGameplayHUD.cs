@@ -226,19 +226,19 @@ namespace RECON
                 combatText.text = "KILLS  --   DAMAGE  --";
             }
 
-            if (battleRoyaleController != null &&
+            if (!hasEcsSnapshot && battleRoyaleController != null &&
                 (matchManager == null || matchManager.CurrentGameMode == GameMode.BattleRoyale))
                 aliveText.text = "ALIVE  " + battleRoyaleController.AlivePlayerCount;
             else
                 aliveText.text = "ALIVE  --";
 
-            if (matchManager != null)
+            if (!hasEcsSnapshot && matchManager != null)
             {
                 matchText.text = matchManager.CurrentGameMode.ToString().ToUpper() +
                     "   " + matchManager.CurrentMatchState.ToString().ToUpper() +
                     "   " + FormatTime(matchManager.RemainingTime);
             }
-            else
+            else if (!hasEcsSnapshot)
             {
                 matchText.text = "MATCH --";
             }
