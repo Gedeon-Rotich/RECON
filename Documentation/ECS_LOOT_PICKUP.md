@@ -462,3 +462,42 @@ The aircraft cue and beacon are each presented once per locally observed Ghost. 
 - [ ] The marker changes colour after landing and hides when outside the configured map bounds.
 - [ ] The existing player marker, compass and safe-zone ring continue to work.
 - [ ] Unity compilation, Ghost replication, audio attenuation, VFX lifetime and Android frame-time tests pass.
+
+
+## Contested supply crate interaction
+
+Premium rewards are no longer released automatically when the crate lands. The crate must be opened by a living player during an active match.
+
+### Player interaction
+
+- **Keyboard:** press `B` while within 3.5 metres of a landed, unopened supply crate.
+- **Android:** use the contextual **OPEN CRATE** button, which appears when the local player is close enough.
+- Opening takes **6 uninterrupted seconds**.
+- The player must remain within 3.5 metres, stay essentially stationary, and not fire.
+- Taking damage, moving away, firing, dying or the match leaving the active state cancels the attempt and resets progress.
+- The server owns the opener reference, start position, start time and damage-sequence baseline. Clients only receive replicated opening state and progress.
+
+### Contest rules
+
+A second player who interacts with a crate while another player is opening it contests the objective. The server cancels the current attempt, resets progress and applies a two-second contest lock before another attempt can begin. This creates an opportunity to interrupt an exposed opener; damage and combat remain the main way to pressure an opponent who is already holding the interaction.
+
+The current contest check is player-versus-player and does not yet distinguish squadmates from enemies. Squad-aware access rules can be added when authoritative squad membership is available to the gameplay Ghosts.
+
+### Reward release
+
+Only after the server marks the crate opened does the existing supply-drop system instantiate its configured Epic/Legendary reward pickups. The crate cannot release its reward set twice. Rewards remain normal server-spawned loot Ghosts and are collected through the existing server pickup system; clients cannot choose reward prefabs or contents.
+
+### Validation checklist
+
+- [ ] A crate cannot be opened before landing or after it has already opened.
+- [ ] Only living players in an active match can start an opening.
+- [ ] Opening takes six seconds and replicates progress.
+- [ ] Movement, firing, damage, elimination, leaving range or match completion interrupts the opener.
+- [ ] A second player's interaction cancels the current attempt and applies the contest lock.
+- [ ] Rewards do not spawn on landing; they spawn once after server-confirmed opening.
+- [ ] Android contextual button appears only in interaction range.
+- [ ] Dedicated-server tests confirm no client can mark a crate opened or select its rewards.
+- [ ] Test with two clients, including simultaneous interaction requests and opener disconnect.
+- [ ] Unity compilation, Ghost baking, multiplayer replication and Android HUD tests pass.
+
+Known limitation: there is no squad-aware interaction ownership yet, and the opener is not automatically locked into an animation. The player must remain stationary by gameplay validation; a dedicated opening animation can be connected later.
