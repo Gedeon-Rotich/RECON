@@ -300,6 +300,7 @@ namespace RECON.Entities
         public float PlacementCooldown;
         public float TripwireHalfLength;
         public int BarricadeHealth;
+        public int TripwireDamage;
     }
 
     [DisallowMultipleComponent]
