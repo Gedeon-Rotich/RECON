@@ -139,7 +139,10 @@ public struct RECONCharacterControllerProcessor : IKinematicCharacterProcessor<R
         if (characterBody.IsGrounded)
         {
             // Move on ground
-            float3 targetVelocity = characterControl.MoveVector * characterComponent.GroundMaxSpeed;
+            float speedMultiplier = characterControl.Crouch
+                ? characterComponent.CrouchSpeedMultiplier
+                : characterControl.Sprint ? characterComponent.SprintSpeedMultiplier : 1f;
+            float3 targetVelocity = characterControl.MoveVector * characterComponent.GroundMaxSpeed * speedMultiplier;
             CharacterControlUtilities.StandardGroundMove_Interpolated(ref characterBody.RelativeVelocity, targetVelocity, characterComponent.GroundedMovementSharpness, deltaTime, characterBody.GroundingUp, characterBody.GroundHit.Normal);
 
             // Jump
