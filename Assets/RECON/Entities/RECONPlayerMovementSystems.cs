@@ -57,6 +57,9 @@ namespace RECON.Entities
                 input.ValueRW.Reload = default;
                 if (RECON.MobileInput.ReloadPressed || Input.GetKeyDown(KeyCode.R))
                     input.ValueRW.Reload.Set();
+                input.ValueRW.Pickup = default;
+                if (RECON.MobileInput.PickupPressed || Input.GetKeyDown(KeyCode.E))
+                    input.ValueRW.Pickup.Set();
             }
         }
     }
