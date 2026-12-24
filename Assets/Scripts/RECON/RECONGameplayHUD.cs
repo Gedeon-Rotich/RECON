@@ -625,7 +625,8 @@ namespace RECON
                 UpdateCrosshair(ecsSnapshot.RecoilPitch, ecsSnapshot.IsAiming, ecsSnapshot.SelectedOptic);\n                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
                 combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt) + "\nKEYCARDS  " + BuildKeycardLine(ecsSnapshot.KeycardMask);
                 supplyDropText.text = ecsSnapshot.SupplyDropVisible
-                    ? (ecsSnapshot.SupplyDropLanded ? "SUPPLY DROP LANDED  " : "SUPPLY DROP INBOUND  ") +
+                    ? (ecsSnapshot.SupplyDropOpened ? "SUPPLY DROP OPENED  " :
+                       ecsSnapshot.SupplyDropLanded ? "SUPPLY DROP LANDED  " : "SUPPLY DROP INBOUND  ") +
                       GetDamageDirectionArrow(ecsSnapshot.SupplyDropDirectionX, ecsSnapshot.SupplyDropDirectionZ) +
                       "  " + ecsSnapshot.SupplyDropDistance.ToString("0") + " m"
                     : string.Empty;
