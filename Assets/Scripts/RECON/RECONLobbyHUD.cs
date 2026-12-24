@@ -26,6 +26,8 @@ namespace RECON
         private string onlineStatusMessage = "Waiting for Unity services...";
         private Dropdown modeDropdown;
         private Dropdown squadDropdown;
+        private Dropdown kickMemberDropdown;
+        private Button kickMemberButton;
         private Button readyButton;
         private Button findMatchButton;
         private Button cancelButton;
@@ -136,6 +138,13 @@ namespace RECON
             joinCodeInput = CreateInputField(joinRow.transform, "Enter invite code");
             CreateButton(joinRow.transform, "JOIN BY CODE", OnJoinOnlineParty);
 
+            CreateText(root, "PARTY INVITATIONS", 16, 28);
+            CreateText(root, "Share the invite code above. Friends can enter it using JOIN BY CODE.", 14, 32);
+            CreateText(root, "HOST CONTROLS", 16, 28);
+            HorizontalLayoutGroup moderationRow = CreateRow(root, 50);
+            kickMemberDropdown = CreateDropdown(moderationRow.transform, new string[] { "No members to remove" });
+            kickMemberButton = CreateButton(moderationRow.transform, "REMOVE MEMBER", OnKickMember);
+
             CreateText(root, "GAME MODE", 16, 28);
             modeDropdown = CreateDropdown(root, new string[] { "Battle Royale", "Team Deathmatch" });
             modeDropdown.onValueChanged.AddListener(OnModeChanged);
@@ -218,6 +227,12 @@ namespace RECON
                 lobbyManager.IsPartyLeader && lobbyManager.AreAllPartyMembersReady;
             cancelButton.interactable = lobbyManager.State == RECONLobbyState.Searching;
 
+            RefreshKickMemberOptions();
+            bool canModerateOnlineParty = multiplayerServices != null && multiplayerServices.HasPartySession && multiplayerServices.IsCurrentPlayerSessionHost;
+            bool hasKickTargets = kickMemberDropdown.options.Count > 0 && !kickMemberDropdown.options[0].text.StartsWith("No members");
+            kickMemberDropdown.interactable = canModerateOnlineParty && hasKickTargets;
+            kickMemberButton.interactable = canModerateOnlineParty && hasKickTargets;
+
             bool leader = lobbyManager.IsPartyLeader;
             modeDropdown.interactable = leader && lobbyManager.State == RECONLobbyState.InParty;
             squadDropdown.interactable = leader && lobbyManager.State == RECONLobbyState.InParty &&
@@ -262,6 +277,48 @@ namespace RECON
                 return;
             await multiplayerServices.LeavePartySessionAsync();
             Refresh();
+        }
+
+        private void RefreshKickMemberOptions()
+        {
+            if (kickMemberDropdown == null) return;
+            kickMemberDropdown.ClearOptions();
+            System.Collections.Generic.List<string> labels = new System.Collections.Generic.List<string>();
+            if (multiplayerServices != null && multiplayerServices.HasPartySession && multiplayerServices.IsCurrentPlayerSessionHost && lobbyManager != null)
+            {
+                foreach (RECONLobbyPlayer member in lobbyManager.PartyMembers)
+                {
+                    if (member == null || member.PlayerId == lobbyManager.LocalPlayerId) continue;
+                    string suffix = member.PlayerId.Substring(0, Mathf.Min(6, member.PlayerId.Length));
+                    labels.Add(member.DisplayName + "  [" + suffix + "]");
+                }
+            }
+            if (labels.Count == 0) labels.Add("No members to remove");
+            kickMemberDropdown.AddOptions(labels);
+            kickMemberDropdown.SetValueWithoutNotify(0);
+        }
+
+        private async void OnKickMember()
+        {
+            if (multiplayerServices == null || lobbyManager == null || !multiplayerServices.IsCurrentPlayerSessionHost)
+            {
+                OnOnlineStatusChanged("Only the current online party host can remove members.");
+                return;
+            }
+            int selectedIndex = kickMemberDropdown != null ? kickMemberDropdown.value : -1;
+            int optionIndex = 0;
+            foreach (RECONLobbyPlayer member in lobbyManager.PartyMembers)
+            {
+                if (member == null || member.PlayerId == lobbyManager.LocalPlayerId) continue;
+                if (optionIndex == selectedIndex)
+                {
+                    await multiplayerServices.RemovePartyMemberAsync(member.PlayerId);
+                    Refresh();
+                    return;
+                }
+                optionIndex++;
+            }
+            OnOnlineStatusChanged("Select a valid party member first.");
         }
 
         private void OnCopyInviteCode()
