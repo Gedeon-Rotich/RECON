@@ -20,6 +20,8 @@ namespace RECON
         [SerializeField] private GameObject explosionVfxPrefab;
         [SerializeField, Min(0.1f)] private float explosionVfxLifetime = 4f;
         [SerializeField] private AudioClip smokeDeployClip;
+        [SerializeField] private AudioClip flashbangClip;
+        [SerializeField] private GameObject flashbangVfxPrefab;
         [SerializeField] private GameObject smokeCloudVfxPrefab;
 
         [Header("3D Attenuation")]
@@ -94,6 +96,16 @@ namespace RECON
                 GameObject effect = Instantiate(instance.explosionVfxPrefab, worldPosition, Quaternion.identity);
                 Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
             }
+        }
+
+        /// <summary>Plays flashbang presentation at a replicated detonation point.</summary>
+        public static void PlayFlashbangAt(Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.flashbangClip, worldPosition);
+            if (instance.flashbangVfxPrefab == null) return;
+            GameObject effect = Instantiate(instance.flashbangVfxPrefab, worldPosition, Quaternion.identity);
+            Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
         }
 
         /// <summary>Spawns a local smoke cloud visual from the replicated server detonation event.</summary>
