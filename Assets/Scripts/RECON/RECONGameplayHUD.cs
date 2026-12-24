@@ -190,7 +190,7 @@ namespace RECON
                 armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
-                ammoText.text = "RIFLE   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "");
+                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + "\n" + BuildSlotLine(ecsSnapshot);
                 combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt);
                 aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
                 if (ecsSnapshot.MatchState == 1)
@@ -272,6 +272,34 @@ namespace RECON
             else if (!hasEcsSnapshot)
             {
                 zoneText.text = "SAFE ZONE  INACTIVE";
+            }
+        }
+
+        private static int GetSelectedWeaponType(RECONClientHudSnapshot snapshot)
+        {
+            switch (snapshot.SelectedWeaponSlot)
+            {
+                case 1: return snapshot.Slot1WeaponType;
+                case 2: return snapshot.Slot2WeaponType;
+                default: return snapshot.Slot0WeaponType;
+            }
+        }
+
+        private static string BuildSlotLine(RECONClientHudSnapshot snapshot)
+        {
+            return "[1] " + WeaponLabel(snapshot.Slot0WeaponType) + "   [2] " + WeaponLabel(snapshot.Slot1WeaponType) + "   [3] " + WeaponLabel(snapshot.Slot2WeaponType);
+        }
+
+        private static string WeaponLabel(int weaponType)
+        {
+            switch (weaponType)
+            {
+                case 1: return "AR";
+                case 2: return "SMG";
+                case 3: return "SHOTGUN";
+                case 4: return "SNIPER";
+                case 5: return "PISTOL";
+                default: return "EMPTY";
             }
         }
 
