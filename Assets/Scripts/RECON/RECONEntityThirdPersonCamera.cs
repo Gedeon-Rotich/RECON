@@ -44,6 +44,7 @@ namespace RECON
         private bool queryCreated;
         private Entity localPlayerEntity;
         private float pitch = 12f;
+        public static float LocalPitchDegrees { get; private set; } = 12f;
         private float currentFov;
 
         private void Awake()
@@ -71,6 +72,7 @@ namespace RECON
                 pitch - (mobileLook.y * lookSensitivity) - mouseY,
                 minimumPitch,
                 maximumPitch);
+            LocalPitchDegrees = pitch;
 
             bool aiming = MobileInput.AimHeld || Input.GetMouseButton(1);
             float desiredDistance = aiming ? aimDistance : followDistance;
