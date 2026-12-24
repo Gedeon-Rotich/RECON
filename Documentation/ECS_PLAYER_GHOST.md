@@ -150,3 +150,12 @@ Important baking check: the child collider must appear as its own raycast hit en
 The HUD displays `HEADSHOT +damage` on the owning client. Headshot audio reuses the optional hit-confirm clip; a dedicated headshot sound can be added after audio tuning.
 
 Validation remains pending: child collider baking, hit ordering, armor/headshot damage math, wall occlusion, Ghost replication, and multi-client tests must be run in Unity.
+
+
+## Incoming damage direction indicator
+
+When a living player receives server-authoritative weapon damage, the server computes the horizontal direction from the victim toward the shooter and transforms it into the victim Ghost's local facing space. The victim's replicated vitals carry a direction sequence and local X/Z direction; no attacker network ID or display name is included.
+
+The local HUD converts the direction into one of eight arrows and briefly displays `INCOMING ↗` (example). This is a directional warning only, not a target marker: it does not reveal exact distance, elevation, identity, or position. The direction is horizontal and relative to the player Ghost root rotation, not the camera's independent orbit yaw.
+
+The indicator updates on subsequent damage events and clears after its configured duration. The initial snapshot establishes the event baseline so old hits are not replayed on join. Directional hit replication, root rotation alignment, and HUD placement require multiplayer/Android validation.
