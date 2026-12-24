@@ -34,6 +34,13 @@ namespace RECON
         private Text damageDirectionText;
         private Text damageTakenText;
         private Text lowHealthText;
+        private Image screenFlash;
+        private Color screenFlashColor = Color.clear;
+        private float screenFlashRemaining;
+        [SerializeField, Min(0.05f)] private float screenFlashDuration = 0.28f;
+        [SerializeField, Range(0.02f, 0.35f)] private float damageFlashAlpha = 0.16f;
+        private int lastObservedHealth;
+        private bool hasHealthBaseline;
         [Header("Combat Feedback")]
         [SerializeField, Min(0.1f)] private float hitFeedbackDuration = 0.65f;
         [SerializeField] private AudioClip hitConfirmClip;
@@ -79,6 +86,8 @@ namespace RECON
                 lastDamageDirectionSequence = snapshot.DamageDirectionSequence;
                 lastDamageFeedbackSequence = snapshot.DamageFeedbackSequence;
                 lastArmorBreakSequence = snapshot.ArmorBreakSequence;
+                lastObservedHealth = snapshot.Health;
+                hasHealthBaseline = true;
                 hasCombatEventBaseline = true;
             }
             else
@@ -106,6 +115,9 @@ namespace RECON
                 {
                     lastDamageFeedbackSequence = snapshot.DamageFeedbackSequence;
                     damageTakenFeedbackRemaining = damageTakenFeedbackDuration;
+                    TriggerScreenFlash(snapshot.LastHealthDamage > 0
+                        ? new Color(1f, 0.08f, 0.06f, damageFlashAlpha)
+                        : new Color(0.08f, 0.42f, 1f, damageFlashAlpha * 0.75f));
                     if (damageTakenText != null)
                     {
                         string source = snapshot.LastDamageSource == 2 ? "ZONE  " : "";
@@ -155,6 +167,19 @@ namespace RECON
                     damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
                 }
             }
+            if (hasHealthBaseline && snapshot.Health > lastObservedHealth && !snapshot.IsEliminated)
+            {
+                int restored = snapshot.Health - lastObservedHealth;
+                if (damageTakenText != null)
+                {
+                    damageTakenText.text = "HEALED  +" + restored;
+                    damageTakenText.color = new Color(0.35f, 1f, 0.48f, 1f);
+                    damageTakenFeedbackRemaining = damageTakenFeedbackDuration;
+                }
+                TriggerScreenFlash(new Color(0.08f, 1f, 0.28f, damageFlashAlpha * 0.65f));
+            }
+            lastObservedHealth = snapshot.Health;
+            hasHealthBaseline = true;
             ecsSnapshot = snapshot;
             hasEcsSnapshot = true;
         }
@@ -182,6 +207,16 @@ namespace RECON
                 if (damageTakenFeedbackRemaining <= 0f && damageTakenText != null)
                     damageTakenText.text = string.Empty;
             }
+            if (screenFlashRemaining > 0f && screenFlash != null)
+            {
+                screenFlashRemaining -= Time.unscaledDeltaTime;
+                float fade = Mathf.Clamp01(screenFlashRemaining / Mathf.Max(0.01f, screenFlashDuration));
+                Color flash = screenFlashColor;
+                flash.a *= fade;
+                screenFlash.color = flash;
+                if (screenFlashRemaining <= 0f)
+                    screenFlash.color = Color.clear;
+            }
             if (hitFeedbackRemaining > 0f)
             {
                 hitFeedbackRemaining -= Time.unscaledDeltaTime;
@@ -190,6 +225,14 @@ namespace RECON
             }
         }
 
+
+        private void TriggerScreenFlash(Color color)
+        {
+            screenFlashColor = color;
+            screenFlashRemaining = screenFlashDuration;
+            if (screenFlash != null)
+                screenFlash.color = color;
+        }
 
         private static string GetDamageDirectionArrow(float x, float z)
         {
@@ -275,6 +318,17 @@ namespace RECON
             lowHealthText.fontSize = Mathf.Max(16, textSize - 5);
             lowHealthText.color = new Color(1f, 0.25f, 0.2f, 1f);
             lowHealthText.text = string.Empty;
+            GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
+            flashObject.transform.SetParent(root, false);
+            flashObject.transform.SetAsFirstSibling();
+            RectTransform flashRect = flashObject.GetComponent<RectTransform>();
+            flashRect.anchorMin = Vector2.zero;
+            flashRect.anchorMax = Vector2.one;
+            flashRect.offsetMin = Vector2.zero;
+            flashRect.offsetMax = Vector2.zero;
+            screenFlash = flashObject.GetComponent<Image>();
+            screenFlash.color = Color.clear;
+            screenFlash.raycastTarget = false;
             damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
             damageDirectionText.text = string.Empty;
             hitFeedbackText.color = new Color(1f, 0.9f, 0.35f, 1f);
