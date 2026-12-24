@@ -27,8 +27,8 @@ namespace RECON.Entities
                 ComponentType.ReadWrite<LocalTransform>());
             var doors = doorsQuery.ToEntityArray(Allocator.Temp);
 
-            foreach (var (input, playerTransform) in
-                     SystemAPI.Query<RefRW<RECONPlayerInput>, RefRO<LocalTransform>>()
+            foreach (var (input, playerTransform, playerVitals) in
+                     SystemAPI.Query<RefRW<RECONPlayerInput>, RefRO<LocalTransform>, RefRO<RECONPlayerVitals>>()
                          .WithAll<RECONPlayerTag>())
             {
                 if (!input.ValueRO.InteractDoor.IsSet)
@@ -65,8 +65,6 @@ namespace RECON.Entities
                     if (requiredCard < 1 || requiredCard > 3)
                         continue;
                     int requiredBit = 1 << (requiredCard - 1);
-                    var playerVitals = SystemAPI.GetComponentRW<RECONPlayerVitals>(
-                        SystemAPI.GetEntityQuery(ComponentType.ReadOnly<RECONPlayerTag>()).GetSingletonEntity());
                     if ((playerVitals.ValueRO.KeycardMask & requiredBit) == 0)
                         continue;
                     selectedDoor.DoorLocked = false;
