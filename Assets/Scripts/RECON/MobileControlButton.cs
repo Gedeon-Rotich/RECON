@@ -19,7 +19,8 @@ namespace RECON
         Grenade,
         SmokeGrenade,
         Flashbang,
-        ProximityMine
+        ProximityMine,
+        DisarmMine
     }
 
     /// <summary>
@@ -75,6 +76,7 @@ namespace RECON
                 case MobileControlAction.SmokeGrenade: MobileInput.SetSmokeGrenadeHeld(true); break;
                 case MobileControlAction.Flashbang: MobileInput.SetFlashbangHeld(true); break;
                 case MobileControlAction.ProximityMine: MobileInput.SetProximityMineHeld(true); break;
+                case MobileControlAction.DisarmMine: MobileInput.PressDisarmMine(); break;
             }
         }
 
