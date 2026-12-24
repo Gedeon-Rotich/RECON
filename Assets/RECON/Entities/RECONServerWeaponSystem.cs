@@ -223,6 +223,8 @@ namespace RECON.Entities
                                         if (actualDamage > 0)
                                         {
                                             combat.ValueRW.DamageDealt += actualDamage;
+                                            combat.ValueRW.HitConfirmSequence++;
+                                            combat.ValueRW.LastHitDamage = actualDamage;
                                             vitals.DamageReceived += actualDamage;
                                         }
 
@@ -232,6 +234,7 @@ namespace RECON.Entities
                                             vitals.LastKillerNetworkId = shooterOwner.ValueRO.NetworkId;
                                             vitals.EliminationSequence++;
                                             combat.ValueRW.Kills++;
+                                            combat.ValueRW.EliminationConfirmSequence++;
                                         }
 
                                         targetVitals.ValueRW = vitals;
