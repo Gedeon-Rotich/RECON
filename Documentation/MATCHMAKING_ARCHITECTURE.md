@@ -1,6 +1,6 @@
 # RECON Matchmaking Architecture
 
-Status: Architecture and queue contract defined. No matchmaking ticket is sent yet. A secure party-ticket backend and dedicated hosting provider must be selected and configured before enabling the lobby's Find Match action.
+Status: Provider decision made for the first integration: Edgegap is the primary dedicated-server hosting candidate; AWS GameLift Servers is the fallback. No matchmaking ticket or server deployment is live yet. The host choice remains conditional on Netcode for Entities integration tests, East African latency measurements, and a 100-player capacity benchmark.
 
 ## Why the party session is not the matchmaker ticket
 
@@ -22,6 +22,34 @@ Therefore, do not let every party member call `MatchmakeSessionAsync` independen
 - Readiness: every member must be ready before the backend accepts the request.
 - Authority: dedicated server validates the match and owns gameplay; the party host is not the gameplay host.
 
+## Hosting decision
+
+### Primary candidate: Edgegap
+
+Use Edgegap first because its on-demand Edge Cloud model bills for active server runtime rather than requiring RECON to keep a fleet running between matches. Edgegap advertises 615+ deployment locations and supports deployment through its allocator. Its published standard Edge Cloud deployment limit is 4 vCPU; larger or sustained workloads may require Private Fleets or a negotiated arrangement. Published pricing is $0.00115 per vCPU-minute plus egress, while Private Fleets have separate reserved-capacity pricing. Treat these as current list prices, not a forecast of RECON's actual bill.
+
+Important constraints:
+- Do not assume a deployment location in Kenya or East Africa until we run Edgegap placement/latency probes from the actual player networks.
+- Do not assume 4 vCPU can run 100 RECON players. Benchmark server tick time, CPU, memory, bandwidth, and packet loss with realistic gameplay before accepting that limit.
+- Edgegap's Unity guide is generic across netcode, but its listed dedicated netcode-specific integrations do not include Netcode for Entities. RECON must implement and test its own server lifecycle, UDP port handling, allocation metadata parsing, and Netcode for Entities connection flow.
+- Keep the Edgegap API token only in a trusted backend secret (Cloud Code secret or equivalent). Never place it in the Android client, Unity project assets, or a public repository.
+- Edgegap's documented Unity Matchmaker integration uses a Cloud Code allocator. The allocator is a hosting adapter, not a replacement for RECON's party-ticket validation or gameplay server authority.
+
+### Fallback: Amazon GameLift Servers
+
+Keep GameLift as the fallback if Edgegap's 4-vCPU limit, placement coverage, integration effort, or measured performance is unsuitable. AWS documents Cape Town and Lagos as remote locations for multi-location managed fleets. These are game-server hosting locations; the current location table does not list them as GameLift FlexMatch matchmaker locations. The matchmaking/control-plane design therefore needs to account for that distinction. Benchmark actual player-to-server latency before choosing a fleet home and remote locations.
+
+### Provider-independent boundary
+
+The backend should expose a small provider-neutral allocation contract. Matchmaker/Cloud Code requests an allocation for a validated match; the adapter returns:
+- allocation ID and provider name
+- server address and UDP port
+- region/location identifier
+- server build/version identifier
+- expiry/heartbeat metadata where supported
+
+The game client must never call a provider's privileged allocation API. The server must validate the signed/secret allocation payload and expected player roster before admitting players. Keep provider-specific credentials and APIs behind Cloud Code or a trusted allocation service so Edgegap can be replaced without rewriting lobby or gameplay code.
+
 ## Required flow
 
 1. All party members join the same `recon-party` session.
@@ -30,14 +58,14 @@ Therefore, do not let every party member call `MatchmakeSessionAsync` independen
 4. The Cloud Code endpoint authenticates the caller, verifies that they are the current party-session host, reads the authoritative session roster, checks that every member is ready, checks the queue size, and rejects duplicate or already-searching requests.
 5. The backend creates **one Matchmaker ticket containing every party member's authenticated player ID**. The party is one indivisible ticket, so its members are assigned together.
 6. Matchmaker groups compatible party tickets into a 100-player Battle Royale match and invokes the configured hosting allocation function.
-7. The hosting integration allocates a dedicated server and returns the match allocation/connection information.
+7. The Edgegap allocator deploys a dedicated server and returns the match allocation/connection information. Keep the allocator replaceable so GameLift can be integrated later.
 8. The backend publishes the ticket/match state to the party session. Every client sees the same state and can acknowledge the assignment.
 9. Each client joins the allocated match session/server using the Netcode for Entities network connection path. The dedicated server validates the expected player list before spawning anyone.
 10. On cancel, the backend verifies the party leader and deletes the active ticket. If allocation has already completed, cancellation becomes a controlled leave/abort flow rather than pretending the ticket was still queued.
 
 ## Matchmaker queue proposal
 
-Create a queue named `recon-br-100` in the Unity Dashboard. Set the maximum players per ticket to 4. Attach an Android pool and configure the hosting type to use a Cloud Code allocation module for the chosen dedicated-server provider.
+Create a queue named `recon-br-100` in the Unity Dashboard. Set the maximum players per ticket to 4. Attach an Android pool and configure the hosting type to use a Cloud Code allocation module for Edgegap.
 
 Proposed match definition (initial balancing baseline):
 
@@ -103,16 +131,25 @@ The party session and match session are separate session types. A player can rem
 
 ## Implementation order
 
-1. Choose the dedicated hosting provider and confirm its allocation API and pricing.
-2. Deploy the `recon-br-100` Matchmaker queue and Android pool.
-3. Implement Cloud Code party validation, ticket creation, status, and cancellation.
-4. Add client calls and a visible queue timer/status to the lobby.
-5. Add assignment publication and reconnect handling.
-6. Create the server-side match session and connect Netcode for Entities.
-7. Test with 2–4 party clients, then load-test 100 players on dedicated infrastructure.
+1. Add a provider-neutral allocation contract and Edgegap adapter boundary.
+2. Build and run a local Linux Dedicated Server with Netcode for Entities; verify that the server starts headlessly and accepts client connections.
+3. Implement the Edgegap lifecycle/allocator integration and deploy a small private test.
+4. Measure East African placement and latency from real mobile networks; benchmark increasing player loads before attempting 100 players.
+5. Deploy the `recon-br-100` Matchmaker queue and Android pool.
+6. Implement Cloud Code party validation, multi-player ticket creation, status, and cancellation.
+7. Add client calls and a visible queue timer/status to the lobby.
+8. Add assignment publication and reconnect handling.
+9. Test with 2–4 party clients, then load-test 100 players on dedicated infrastructure.
+10. If Edgegap cannot meet capacity, latency, or cost targets, implement the same allocation contract using GameLift.
 
 ## Official references
 
+- Edgegap Unity dedicated server integration: https://edgegap.com/integration/unity-engine
+- Edgegap current pricing and deployment limits: https://edgegap.com/resources/pricing
+- Edgegap allocator with Unity Gaming Services Matchmaker: https://edgegap.com/integration/unity-gaming-services-matchmaking-ugs
+- Amazon GameLift Servers locations: https://docs.aws.amazon.com/gameliftservers/latest/developerguide/gamelift-regions.html
+- Amazon GameLift Servers pricing: https://aws.amazon.com/gamelift/servers/pricing/
+- Unity Dedicated Server build target: https://docs.unity.com/en-us/engine/6000.7/manual/platform-specific/dedicated-server/introduction
 - Matchmaker setup and queue/pool configuration: https://docs.unity.com/en-us/mps-sdk/matchmaking/get-started-mm
 - Matchmaker ticket lifecycle and hosting allocation: https://docs.unity.com/en-us/mps-sdk/matchmaking/mm-ticket-flow
 - Matchmaker queues and pools: https://docs.unity.com/en-us/mps-sdk/matchmaking/queues-pools
@@ -120,4 +157,3 @@ The party session and match session are separate session types. A player can rem
 - Matchmaker party ticket support (multiple players per ticket): https://docs.unity.org.cn/ugs/en-us/manual/matchmaker/manual/advanced-topics-parties
 - Sessions and separate session types: https://docs.unity.com/en-us/mps-sdk/sessions-overview
 - Multiplayer Services 2.x change notes: https://docs.unity.cn/Packages/com.unity.services.multiplayer%402.2/changelog/CHANGELOG.html
-
