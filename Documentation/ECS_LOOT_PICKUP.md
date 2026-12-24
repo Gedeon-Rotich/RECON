@@ -211,3 +211,11 @@ Grenade pickup and throw are server-authoritative. The mobile HUD has a hold-to-
 - Kind **8**: smoke grenade; adds to the separate smoke inventory, up to the configured smoke cap.
 
 Create separate Ghost pickup prefabs for each type and add both to the weighted loot table. Fragmentation is held with **T** (mobile FRAG); smoke is held with **Y** (mobile SMOKE). Release to throw; the server starts the fuse while held and consumes the relevant inventory item on launch. Smoke currently creates a visual cloud but does not yet provide bullet/vision occlusion.
+
+
+### Advanced throwable pickup kinds
+
+- Kind **9**: flashbang (maximum inventory 3).
+- Kind **10**: proximity mine (maximum inventory 2).
+
+Assign separate weighted loot table entries and use the existing Ghost pickup prefab setup. Flashbang is held with **U** (mobile FLASH); proximity mine is held with **I** (mobile MINE). Flashbang applies a distance/facing-scaled whiteout through replicated player state. Mines arm after landing and trigger on a nearby non-owner player. Both are validated and consumed by the server.
