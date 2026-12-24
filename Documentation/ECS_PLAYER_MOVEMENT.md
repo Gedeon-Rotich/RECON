@@ -11,7 +11,10 @@ Status: First predicted movement and input systems are committed. They are sourc
   - Extends `RECONPlayerAuthoring` with walk, sprint, crouch, jump, gravity, ground height, and look sensitivity settings.
 - `Assets/RECON/Entities/RECONPlayerMovementSystems.cs`
   - Collects keyboard and existing `MobileInput` values in `GhostInputSystemGroup` for the locally owned player.
-  - Simulates locomotion in `PredictedSimulationSystemGroup` on clients and server.
+  - Retains flat-ground fallback only for entities without `RECONCharacterControllerTag`.
+- `Assets/RECON/Entities/RECONCharacterController*`
+  - Adds the Unity Entities kinematic character controller, Ghost variants, and predicted input bridge.
+  - Handles collision-aware movement, grounding, slopes, steps and overlap resolution using Unity's Character Controller package.
 
 ## Controls carried into ECS
 
@@ -48,18 +51,17 @@ Do not put the old `PlayerMotor` component on the ECS Ghost as a second movement
 - Jump and gravity update vertical position against a temporary flat ground plane.
 - Look input rotates the player around the vertical axis before movement direction is calculated.
 
-## Deliberate limitations of this first pass
+## Current limitations and next milestones
 
-This is not the final battle royale character controller:
-- There is no collision detection, wall blocking, slope handling, stair stepping, or ground probing yet.
-- The ground is a configurable flat Y height. The current spawn grid uses Y=1.
-- There is no camera follow/aim rig migration yet; look input rotates the Ghost body.
-- There is no animation state synchronization yet.
+- The collision-aware controller source is now committed, but the player Ghost prefab still needs `Physics Shape Authoring` (Capsule) and `RECONCharacterControllerAuthoring` added in the Unity Editor.
+- Crouch currently changes movement speed only; the capsule does not yet shrink and there is no ceiling-clearance check.
+- Look input rotates the Ghost body; the third-person camera rig is not yet migrated.
+- Animation state synchronization is not yet implemented.
 - The existing mobile input is frame-based. It must be validated against Netcode tick timing on device.
 - No server-side speed/teleport/acceleration anti-cheat checks exist yet.
-- No Unity compile or runtime validation has been performed.
+- No Unity compile, Ghost baking, or runtime validation has been performed.
 
-The next movement milestone should add server-compatible collision/ground handling using Unity Physics (or a dedicated ECS character controller), then integrate a camera rig and animation state. Only after those are validated should the old `PlayerMotor` be retired from the playable prototype.
+See `ECS_COLLISION_SETUP.md` for required prefab and level collision setup. The old `PlayerMotor` remains for the MonoBehaviour prototype and must not be attached to the ECS player Ghost.
 
 ## Validation checklist
 
