@@ -66,6 +66,9 @@ namespace RECON.Entities
                 input.ValueRW.UseHeal = default;
                 if (RECON.MobileInput.UseHealPressed || Input.GetKeyDown(KeyCode.H))
                     input.ValueRW.UseHeal.Set();
+                input.ValueRW.ThrowGrenade = default;
+                if (RECON.MobileInput.ThrowGrenadePressed || Input.GetKeyDown(KeyCode.T))
+                    input.ValueRW.ThrowGrenade.Set();
                 input.ValueRW.WeaponSlotRequest = RECON.MobileInput.WeaponSlotPressed;
                 if (Input.GetKeyDown(KeyCode.Alpha1)) input.ValueRW.WeaponSlotRequest = 0;
                 if (Input.GetKeyDown(KeyCode.Alpha2)) input.ValueRW.WeaponSlotRequest = 1;
