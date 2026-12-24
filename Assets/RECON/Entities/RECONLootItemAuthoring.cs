@@ -8,12 +8,15 @@ namespace RECON.Entities
     [DisallowMultipleComponent]
     public sealed class RECONLootItemAuthoring : MonoBehaviour
     {
-        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3 }
+        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4 }
+        public enum AttachmentCategory { Optic = 1, Barrel = 2, Magazine = 3, Grip = 4 }
         public enum WeaponClass { Rifle = 1, SMG = 2, Shotgun = 3, Sniper = 4, Pistol = 5 }
         [SerializeField] private PickupKind kind = PickupKind.Ammunition;
         [SerializeField, Min(1)] private int amount = 30;
         [SerializeField, Min(0.5f)] private float pickupRadius = 3f;
         [SerializeField] private WeaponClass weaponClass = WeaponClass.Rifle;
+        [SerializeField] private AttachmentCategory attachmentCategory = AttachmentCategory.Optic;
+        [SerializeField, Range(1, 2)] private int attachmentId = 1;
         private sealed class Baker : Baker<RECONLootItemAuthoring>
         {
             public override void Bake(RECONLootItemAuthoring authoring)
@@ -25,7 +28,9 @@ namespace RECON.Entities
                     PickupRadius = Mathf.Max(0.5f, authoring.pickupRadius),
                     WeaponClass = (int)authoring.weaponClass,
                     MagazineAmmo = -1,
-                    ReserveAmmo = -1
+                    ReserveAmmo = -1,
+                    AttachmentCategory = (int)authoring.attachmentCategory,
+                    AttachmentId = Mathf.Clamp(authoring.attachmentId, 1, 2)
                 });
             }
         }
@@ -39,5 +44,7 @@ namespace RECON.Entities
         [GhostField] public int WeaponClass;
         [GhostField] public int MagazineAmmo;
         [GhostField] public int ReserveAmmo;
+        [GhostField] public int AttachmentCategory;
+        [GhostField] public int AttachmentId;
     }
 }
