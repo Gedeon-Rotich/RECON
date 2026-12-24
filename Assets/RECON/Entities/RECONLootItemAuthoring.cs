@@ -18,6 +18,7 @@ namespace RECON.Entities
         [SerializeField] private AttachmentCategory attachmentCategory = AttachmentCategory.Optic;
         [SerializeField, Range(1, 2)] private int attachmentId = 1;
         [SerializeField, Range(1, 3)] private int keycardType = 1;
+        [SerializeField] private LootRarity rarity = LootRarity.Common;
         private sealed class Baker : Baker<RECONLootItemAuthoring>
         {
             public override void Bake(RECONLootItemAuthoring authoring)
@@ -32,7 +33,8 @@ namespace RECON.Entities
                     ReserveAmmo = -1,
                     AttachmentCategory = (int)authoring.attachmentCategory,
                     AttachmentId = Mathf.Clamp(authoring.attachmentId, 1, 2),
-                    KeycardType = Mathf.Clamp(authoring.keycardType, 1, 3)
+                    KeycardType = Mathf.Clamp(authoring.keycardType, 1, 3),
+                    Rarity = (int)authoring.rarity
                 });
             }
         }
@@ -53,5 +55,6 @@ namespace RECON.Entities
         [GhostField] public int MagazineAttachment;
         [GhostField] public int GripAttachment;
         [GhostField] public int KeycardType; // 1 blue, 2 red, 3 gold
+        [GhostField] public int Rarity; // LootRarity: 0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary
     }
 }
