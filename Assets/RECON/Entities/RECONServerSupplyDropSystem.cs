@@ -184,6 +184,9 @@ namespace RECON.Entities
                     float3 offset = new float3(math.cos(angle) * radius, 0.35f, math.sin(angle) * radius);
                     state.EntityManager.SetComponentData(reward,
                         LocalTransform.FromPosition(transform.Position + offset));
+                    item.ExclusiveSquadId = drop.RewardSquadId;
+                    item.ExclusiveUntil = drop.RewardUnlockAt;
+                    state.EntityManager.SetComponentData(reward, item);
                     spawnedRewards++;
                 }
                 drop.RewardsSpawned = true;
