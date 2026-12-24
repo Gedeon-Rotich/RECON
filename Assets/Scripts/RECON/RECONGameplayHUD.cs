@@ -36,6 +36,7 @@ namespace RECON
         private Text lowHealthText;
         private Text healingStatusText;
         private Text healButtonText;
+        private readonly Image[] healingRingSegments = new Image[24];
         private Image screenFlash;
         private Color screenFlashColor = Color.clear;
         private float screenFlashRemaining;
@@ -341,6 +342,7 @@ namespace RECON
             healButtonText.fontSize = Mathf.Max(16, textSize - 5);
             healButtonText.raycastTarget = false;
             healButtonText.text = "USE HEAL  [H]";
+            BuildHealingRing(root);
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
             flashObject.transform.SetAsFirstSibling();
@@ -439,8 +441,9 @@ namespace RECON
                 lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                 healButtonText.text = "HEAL  B:" + ecsSnapshot.Bandages + "  M:" + ecsSnapshot.Medkits;
                 healingStatusText.text = ecsSnapshot.IsHealing
-                    ? (ecsSnapshot.HealItemKind == 1 ? "BANDAGE " : "MEDKIT ") + Mathf.RoundToInt(ecsSnapshot.HealProgress * 100f) + "%  ·  MOVE/FIRE TO CANCEL"
+                    ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
+                UpdateHealingRing(ecsSnapshot.IsHealing, ecsSnapshot.HealProgress);
                 armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
@@ -486,6 +489,7 @@ namespace RECON
                     lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                     healButtonText.text = "HEAL  [ECS]";
                     healingStatusText.text = string.Empty;
+                    UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
                     healthFill.fillAmount = playerHealth.MaxHealth > 0f ? Mathf.Clamp01(playerHealth.CurrentHealth / playerHealth.MaxHealth) : 0f;
                     armorFill.fillAmount = playerHealth.MaxArmor > 0f ? Mathf.Clamp01(playerHealth.CurrentArmor / playerHealth.MaxArmor) : 0f;
@@ -497,6 +501,7 @@ namespace RECON
                     lowHealthText.text = string.Empty;
                     healButtonText.text = "HEAL  [H]";
                     healingStatusText.text = string.Empty;
+                    UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  --";
                     healthFill.fillAmount = 0f;
                     armorFill.fillAmount = 0f;
@@ -539,6 +544,37 @@ namespace RECON
             }
         }
 
+        private void BuildHealingRing(RectTransform root)
+        {
+            for (int i = 0; i < healingRingSegments.Length; i++)
+            {
+                GameObject segment = new GameObject("HealingProgressSegment" + i, typeof(RectTransform), typeof(Image));
+                segment.transform.SetParent(root, false);
+                RectTransform rect = segment.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0.5f, 0f);
+                rect.anchorMax = new Vector2(0.5f, 0f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                float angle = i * (360f / healingRingSegments.Length);
+                float radians = angle * Mathf.Deg2Rad;
+                rect.anchoredPosition = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * 29f + new Vector2(0f, 315f);
+                rect.sizeDelta = new Vector2(4f, 10f);
+                rect.localRotation = Quaternion.Euler(0f, 0f, -angle);
+                Image image = segment.GetComponent<Image>();
+                image.color = new Color(0.35f, 1f, 0.58f, 0f);
+                image.raycastTarget = false;
+                healingRingSegments[i] = image;
+            }
+        }
+
+        private void UpdateHealingRing(bool active, float progress)
+        {
+            int filled = active ? Mathf.CeilToInt(Mathf.Clamp01(progress) * healingRingSegments.Length) : 0;
+            for (int i = 0; i < healingRingSegments.Length; i++)
+            {
+                if (healingRingSegments[i] == null) continue;
+                healingRingSegments[i].color = i < filled ? new Color(0.35f, 1f, 0.58f, 1f) : new Color(1f, 1f, 1f, active ? 0.18f : 0f);
+            }
+        }
         private void BuildCrosshair(RectTransform root)
         {
             for (int i = 0; i < crosshairSegments.Length; i++)
