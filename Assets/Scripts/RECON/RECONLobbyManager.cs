@@ -178,6 +178,13 @@ namespace RECON
             }
 
             RefreshSquadPositions();
+            RECONLobbyPlayer localMember = FindPlayer(localPlayerId);
+            if (localMember != null && localMember.SelectedOperatorIndex >= 0 &&
+                characterSelectionManager != null &&
+                characterSelectionManager.CanSelectOperator(localMember.SelectedOperatorIndex))
+            {
+                characterSelectionManager.SelectOperator(localMember.SelectedOperatorIndex);
+            }
             lastError = string.Empty;
             SetState(RECONLobbyState.InParty);
             OnPartyChanged?.Invoke();
