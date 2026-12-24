@@ -150,7 +150,29 @@ namespace RECON.Entities
                     continue;
                 }
 
-                grenade.FuseRemaining -= dt;
+                if (grenade.MineArmed)
+                {
+                    bool triggered = false;
+                    using var nearby = playerQuery.ToEntityArray(Allocator.Temp);
+                    for (int p = 0; p < nearby.Length; p++)
+                    {
+                        Entity candidate = nearby[p];
+                        if (!state.EntityManager.Exists(candidate) || state.EntityManager.GetComponentData<GhostOwner>(candidate).NetworkId == grenade.OwnerNetworkId) continue;
+                        var cv = state.EntityManager.GetComponentData<RECONPlayerVitals>(candidate);
+                        if (cv.IsEliminated || cv.Health <= 0) continue;
+                        float3 cp = state.EntityManager.GetComponentData<LocalTransform>(candidate).Position;
+                        if (math.distancesq(cp, transform.Position) <= grenade.TriggerRadius * grenade.TriggerRadius) { triggered = true; break; }
+                    }
+                    if (!triggered) { state.EntityManager.SetComponentData(grenadeEntity, grenade); continue; }
+                    grenade.MineArmed = false;
+                    grenade.FuseRemaining = 0f;
+                    grenade.Velocity = float3.zero;
+                }
+                else
+                {
+                    grenade.FuseRemaining -= dt;
+                }
+
                 float3 nextPosition = transform.Position + grenade.Velocity * dt +
                     new float3(0f, -0.5f * grenade.Gravity * dt * dt, 0f);
                 grenade.Velocity.y -= grenade.Gravity * dt;
@@ -184,6 +206,17 @@ namespace RECON.Entities
 
                 if (grenade.FuseRemaining > 0f)
                 {
+                    state.EntityManager.SetComponentData(grenadeEntity, grenade);
+                    continue;
+                }
+
+                if (grenade.GrenadeType == 4 && !grenade.MineArmed)
+                {
+                    // First fuse expiry arms the mine; a later proximity trigger detonates it.
+                    if (grenade.TriggerRadius <= 0f) grenade.TriggerRadius = config.MineTriggerRadius;
+                    grenade.MineArmed = true;
+                    grenade.FuseRemaining = float.MaxValue;
+                    grenade.Velocity = float3.zero;
                     state.EntityManager.SetComponentData(grenadeEntity, grenade);
                     continue;
                 }
