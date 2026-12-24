@@ -45,7 +45,11 @@ namespace RECON.Entities
             {
                 var candidate = runtimeLookup[entities[i]];
                 if (candidate.MatchSequence > runtime.MatchSequence ||
-                    (candidate.MatchSequence == runtime.MatchSequence && candidate.State > runtime.State))
+                    (candidate.MatchSequence == runtime.MatchSequence && candidate.State > runtime.State) ||
+                    (candidate.MatchSequence == runtime.MatchSequence && candidate.State == runtime.State &&
+                     candidate.SafeZoneActive && !runtime.SafeZoneActive) ||
+                    (candidate.MatchSequence == runtime.MatchSequence && candidate.State == runtime.State &&
+                     candidate.SafeZoneActive == runtime.SafeZoneActive && candidate.SafeZonePhase > runtime.SafeZonePhase))
                 {
                     canonical = entities[i];
                     runtime = candidate;
