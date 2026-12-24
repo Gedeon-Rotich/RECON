@@ -381,7 +381,7 @@ The server loot spawner combines each prefab's existing **Loot Table Weight** wi
 - Keep consumables, ammunition and deployables in the ordinary pool so a player can gear up without finding a premium weapon.
 - Avoid treating rarity as a substitute for weapon balance: rarity currently changes spawn frequency only. It does not increase damage, magazine size, armor, healing, attachment strength or weapon stats.
 
-The same rarity data is Ghost-replicated with the pickup. Existing pickup validation and inventory caps remain unchanged. This milestone does not yet add a shop, currency, buyback/selling, supply-drop aircraft, or guaranteed rarity pity system. Supply drops and any guaranteed high-tier reward should be a separate server-authoritative feature so ordinary map loot remains predictable and balanced.
+The same rarity data is Ghost-replicated with the pickup. Existing pickup validation and inventory caps remain unchanged. This milestone does not yet add a shop, currency, buyback/selling, or guaranteed rarity pity system. Supply drops use a separate server-authoritative reward table so ordinary map loot remains predictable and balanced.
 
 ### Rarity validation checklist
 
@@ -450,7 +450,7 @@ The client presentation layer now adds three local cues without changing server 
 4. On `RECONNavigationHUD`, set **Map World Center** and **Map World Size** to match the actual level texture/world bounds. The marker uses the same X/Z-to-map conversion as the player and safe-zone ring.
 5. Keep the crate Ghost relevant to clients who should see the beacon and map marker. The snapshot selects the nearest replicated crate.
 
-The aircraft cue and beacon are each presented once per locally observed Ghost. A client joining while a crate is already landed can still create the beacon from the replicated landed state. This milestone does not add a continuous moving aircraft engine loop, minimap aircraft icon before crate release, world-space smoke replication as a gameplay obstruction, beacon damage, or supply-drop contest scoring.
+The aircraft cue and beacon are each presented once per locally observed Ghost. A client joining while a crate is already landed can still create the beacon from the replicated landed state. This milestone does not add a continuous moving aircraft engine loop, minimap aircraft icon before crate release, world-space smoke replication as a gameplay obstruction, beacon damage, or squad-aware contest rules.
 
 ### Validation checklist
 
