@@ -55,6 +55,7 @@ namespace RECON
         }
 
         internal void SetReady(bool ready) => isReady = ready;
+        internal void SetOperatorSnapshot(int index) => selectedOperatorIndex = index;
         internal void SetOperator(int index)
         {
             selectedOperatorIndex = index;
@@ -71,7 +72,7 @@ namespace RECON
     /// <summary>
     /// Lobby model that can consume authenticated Unity Multiplayer Services
     /// party membership, readiness, and host-controlled queue settings from Unity
-    /// Multiplayer Services. Operator selection and matchmaking remain prototype-only.
+    /// Multiplayer Services. Matchmaking remains prototype-only.
     /// </summary>
     public class RECONLobbyManager : MonoBehaviour
     {
@@ -172,6 +173,7 @@ namespace RECON
                         ? "Player" : onlineMember.DisplayName,
                     isLeader);
                 member.SetReady(onlineMember.IsReady);
+                member.SetOperatorSnapshot(onlineMember.SelectedOperatorIndex);
                 partyMembers.Add(member);
             }
 
