@@ -226,6 +226,8 @@ namespace RECON
         private void Awake()
         {
             ResolveReferences();
+            if (GetComponent<RECONDeployablePlacementPreview>() == null)
+                gameObject.AddComponent<RECONDeployablePlacementPreview>();
             BuildHud();
             RefreshHud();
         }
