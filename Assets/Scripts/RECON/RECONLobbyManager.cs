@@ -69,9 +69,9 @@ namespace RECON
     }
 
     /// <summary>
-    /// Local lobby/party prototype. This class does not create online sessions
-    /// or perform matchmaking; those operations will be connected to Unity
-    /// Multiplayer Services in a later integration step.
+    /// Lobby model that can consume authenticated Unity Multiplayer Services
+    /// party membership snapshots. Matchmaking and ready/operator authority
+    /// remain prototype-only until server-backed synchronization is implemented.
     /// </summary>
     public class RECONLobbyManager : MonoBehaviour
     {
