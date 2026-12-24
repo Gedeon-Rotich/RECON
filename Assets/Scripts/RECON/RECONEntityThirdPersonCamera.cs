@@ -30,6 +30,9 @@ namespace RECON
         [SerializeField, Min(0.2f)] private float aimDistance = 2.0f;
         [SerializeField] private Vector2 aimShoulderOffset = new Vector2(0.58f, 0.02f);
         [SerializeField, Range(30f, 90f)] private float aimFov = 52f;
+        [SerializeField, Range(25f, 70f)] private float redDotFov = 45f;
+        [SerializeField, Range(10f, 50f)] private float magnifiedOpticFov = 28f;
+        [SerializeField, Min(0f)] private float recoilPresentationSharpness = 14f;
 
         [Header("Collision and Smoothing")]
         [SerializeField, Min(0.01f)] private float collisionRadius = 0.2f;
@@ -46,6 +49,28 @@ namespace RECON
         private float pitch = 12f;
         public static float LocalPitchDegrees { get; private set; } = 12f;
         private float currentFov;
+        private float replicatedRecoilPitch;
+        private float replicatedRecoilYaw;
+        private int selectedOptic;
+        private float visualRecoilPitch;
+        private float visualRecoilYaw;
+
+        private void OnEnable()
+        {
+            RECONClientHudEvents.SnapshotUpdated += OnHudSnapshotUpdated;
+        }
+
+        private void OnDisable()
+        {
+            RECONClientHudEvents.SnapshotUpdated -= OnHudSnapshotUpdated;
+        }
+
+        private void OnHudSnapshotUpdated(RECONClientHudSnapshot snapshot)
+        {
+            replicatedRecoilPitch = snapshot.RecoilPitch;
+            replicatedRecoilYaw = snapshot.RecoilYaw;
+            selectedOptic = snapshot.SelectedOptic;
+        }
 
         private void Awake()
         {
@@ -77,9 +102,15 @@ namespace RECON
             bool aiming = MobileInput.AimHeld || Input.GetMouseButton(1);
             float desiredDistance = aiming ? aimDistance : followDistance;
             Vector2 offset = aiming ? aimShoulderOffset : shoulderOffset;
-            float desiredFov = aiming ? aimFov : thirdPersonFov;
+            float opticFov = selectedOptic == 2 ? magnifiedOpticFov :
+                selectedOptic == 1 ? redDotFov : aimFov;
+            float desiredFov = aiming ? opticFov : thirdPersonFov;
 
-            Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
+            float recoilFactor = GetSharpnessFactor(recoilPresentationSharpness);
+            visualRecoilPitch = Mathf.Lerp(visualRecoilPitch, replicatedRecoilPitch, recoilFactor);
+            visualRecoilYaw = Mathf.Lerp(visualRecoilYaw, replicatedRecoilYaw, recoilFactor);
+            Quaternion orbitRotation = Quaternion.Euler(
+                pitch - visualRecoilPitch, yaw + visualRecoilYaw, 0f);
             Vector3 playerPosition = new Vector3(
                 playerTransform.Position.x,
                 playerTransform.Position.y,
