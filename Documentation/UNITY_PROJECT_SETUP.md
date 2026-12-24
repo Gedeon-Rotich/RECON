@@ -120,3 +120,8 @@ The shared multiplayer SubScene can contain `RECONLootSpawnerAuthoring` with wor
 ## ECS Battle Royale safe zone
 
 The dedicated server now owns safe-zone timing, radius changes and out-of-zone damage through `RECONServerSafeZoneSystem`. Configure the initial 1500 m radius, 90-second first wait, 1100 m first target, 60-second later waits, 50 m final radius, and other tuning on `RECONPlayerAuthoring` on the player Ghost prefab. See [ECS_SAFE_ZONE.md](ECS_SAFE_ZONE.md) for the staged radius defaults, HUD behavior, setup and remaining validation work.
+
+
+## ECS weapon dropping
+
+The mobile HUD generator adds a **DROP** button, and keyboard **G** is the desktop test binding. Configure the `Weapon Drop Prefabs` list on `RECONLootSpawnerAuthoring` with one Ghost pickup prefab per weapon class. The dedicated server validates the request, spawns the matching pickup with the weapon's current magazine/reserve ammunition, clears the inventory slot and equips another available weapon. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for the required prefab setup and validation checklist.
