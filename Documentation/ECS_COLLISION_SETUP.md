@@ -44,9 +44,10 @@ The authoring script expects a real Physics Shape collider on the same GameObjec
    - Has Owner: enabled.
    - Support Auto Command Target: enabled.
    - Keep the transform synchronized.
-8. Make sure the prefab is in the Ghost Collection.
-9. Re-bake the player prefab and the shared Entities SubScene.
-10. Keep the old MonoBehaviour `PlayerMotor` off this ECS Ghost. Do not add a second controller to it.
+8. In Ghost Authoring Inspection, set the `PhysicsVelocity` component variant to `DontSerializeVariant` (matching Unity's third-person character Ghost setup).
+9. Make sure the prefab is in the Ghost Collection.
+10. Re-bake the player prefab and the shared Entities SubScene.
+11. Keep the old MonoBehaviour `PlayerMotor` off this ECS Ghost. Do not add a second controller to it.
 
 The `RECONCharacterControllerAuthoring` Baker invokes Unity's `KinematicCharacterUtilities.BakeCharacter`, which creates the kinematic character body, character properties, hit/impulse buffers and physics body state. The Physics Shape Authoring component supplies the capsule PhysicsCollider.
 
