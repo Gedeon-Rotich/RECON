@@ -247,6 +247,9 @@ namespace RECON.Entities
         public float SmokeCloudDuration;
         public float SmokeCloudRadius;
         public int MaximumSmokeInventory;
+        public int FragmentCount;
+        public float FragmentRange;
+        public int FragmentDamage;
     }
 
     [DisallowMultipleComponent]
