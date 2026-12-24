@@ -183,7 +183,7 @@ namespace RECON.Entities
                     victimVitals.DamageReceived += appliedDamage;
                     victimVitals.LastArmorDamage = armorDamage;
                     victimVitals.LastHealthDamage = healthDamage;
-                    victimVitals.LastDamageSource = 1;
+                    victimVitals.LastDamageSource = 3;
                     victimVitals.DamageFeedbackSequence++;
                     if (armorBefore > 0 && victimVitals.Armor == 0)
                         victimVitals.ArmorBreakSequence++;
