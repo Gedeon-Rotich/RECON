@@ -291,3 +291,27 @@ Current limitations: no line-of-sight occlusion for blast damage, no fire propag
 - [ ] Players receive armor-first blast damage and the EXPLOSIVE PROP HUD source.
 - [ ] Multiple cascades do not double-apply damage or access already-destroyed entities.
 - [ ] Dedicated-server and multi-client tests confirm replicated prop despawns and no client-authored explosions.
+
+## Interactive doors and building entry
+
+Source: RECONServerDoorInteractionSystem.cs, RECONDestructibleAuthoring.cs, RECONPlayerMovementSystems.cs, MobileInput.cs, MobileControlButton.cs, and RECONMobileHUDBuilder.cs.
+
+Destructible kind 2 is also an interactive door. Configure Door Locked on the authoring component. An unlocked door can be toggled open/closed by the nearest player within 2.5 metres using K on keyboard or the DOOR mobile control. The server chooses the nearest eligible door, checks its lock state, toggles the replicated DoorOpen state, and rotates its LocalTransform by 90 degrees around its root pivot. All clients receive the Ghost transform/state update.
+
+Locked doors reject interaction but can still be destroyed by weapon damage. Door opening is a direct state/rotation toggle in this prototype; there is no smooth animation, key/keycard inventory, lockpicking, sound cue, hinge-side selection, or access permission system. Place the door root pivot at the hinge and ensure its collider is on the same Ghost entity so the collider rotates with the door. Keep the door root's transform hierarchy simple; nested child collider entities are not rotated independently by this system.
+
+### Editor setup
+1. Add RECONDestructibleAuthoring to the door Ghost root and set Kind to 2.
+2. Set Health and Door Locked as required.
+3. Place the root pivot at the hinge edge; orient its closed forward axis consistently.
+4. Add a baked Unity Physics collider to the same Ghost entity and register the prefab in the Ghost Collection.
+5. Rebuild the mobile HUD prefab using RECON > UI > Create Mobile HUD to include the DOOR control.
+6. Place doors in the shared multiplayer SubScene so the server and clients bake the same Ghost prefab.
+
+### Validation checklist
+- [ ] K and DOOR control toggle an unlocked door within 2.5 metres.
+- [ ] Locked doors reject interaction and remain destructible by weapons.
+- [ ] The door collider rotates with the Ghost root and no longer blocks the doorway when open.
+- [ ] Multiple nearby doors select the nearest door deterministically enough for the test layout.
+- [ ] Dedicated server and two-client tests confirm identical door state and transform.
+- [ ] Android safe-area testing confirms the DOOR control does not overlap other controls.
