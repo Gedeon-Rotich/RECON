@@ -38,6 +38,7 @@ namespace RECON
         private AudioSource feedbackAudio;
         private float hitFeedbackRemaining;
         private int lastHitConfirmSequence;
+        private int lastHeadshotConfirmSequence;
         private int lastEliminationConfirmSequence;
         private bool hasCombatEventBaseline;
         private RECONClientHudSnapshot ecsSnapshot;
@@ -63,6 +64,7 @@ namespace RECON
             if (!hasCombatEventBaseline)
             {
                 lastHitConfirmSequence = snapshot.HitConfirmSequence;
+                lastHeadshotConfirmSequence = snapshot.HeadshotConfirmSequence;
                 lastEliminationConfirmSequence = snapshot.EliminationConfirmSequence;
                 hasCombatEventBaseline = true;
             }
@@ -74,12 +76,19 @@ namespace RECON
                     hitFeedbackRemaining = hitFeedbackDuration;
                     if (hitFeedbackText != null)
                     {
-                        hitFeedbackText.text = "HIT  +" + snapshot.LastHitDamage;
-                        hitFeedbackText.color = new Color(1f, 0.9f, 0.35f, 1f);
+                        hitFeedbackText.text = snapshot.LastHitWasHeadshot
+                            ? "HEADSHOT  +" + snapshot.LastHitDamage
+                            : "HIT  +" + snapshot.LastHitDamage;
+                        hitFeedbackText.color = snapshot.LastHitWasHeadshot
+                            ? new Color(1f, 0.72f, 0.25f, 1f)
+                            : new Color(1f, 0.9f, 0.35f, 1f);
                     }
                     if (feedbackAudio != null && hitConfirmClip != null)
                         feedbackAudio.PlayOneShot(hitConfirmClip);
                 }
+                if (snapshot.HeadshotConfirmSequence != lastHeadshotConfirmSequence)
+                    lastHeadshotConfirmSequence = snapshot.HeadshotConfirmSequence;
+
                 if (snapshot.EliminationConfirmSequence != lastEliminationConfirmSequence)
                 {
                     lastEliminationConfirmSequence = snapshot.EliminationConfirmSequence;
