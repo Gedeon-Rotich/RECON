@@ -99,3 +99,14 @@ The client presentation system observes replicated sequence changes and emits a 
 Spectator cycling remains available only for the legacy local prototype; networked spectator target authorization and camera switching are not included in this bridge.
 
 Validation remains pending: Ghost serialization/baking, client event delivery, reconnect/late-join behavior, UI scene wiring, and two-client tests must be checked in Unity.
+
+
+## Server-authoritative spread, recoil and ADS
+
+The ECS hitscan server now derives a deterministic spread sample for each accepted shot from the shooter's connection ID and server-maintained shot sequence. Clients send only their normal aim pitch and held ADS input; they do not send a target, spread offset, recoil amount or final ray direction. The server applies a weapon-specific cone, reduces cone size while ADS is held, accumulates vertical and horizontal recoil, and recovers recoil over server time. A grip attachment also reduces recoil in addition to its reload-speed modifier.
+
+The local third-person camera already transitions to the configured aim distance, shoulder offset and aim FOV while the mobile AIM control or desktop right mouse button is held. The server independently uses the replicated input command to apply the tighter ADS spread profile. The ECS HUD shows ADS while the server-replicated weapon state confirms aiming.
+
+Initial tuning is deliberately provisional: rifle spread 1.25 degrees, SMG 2 degrees, shotgun 4.5 degrees, sniper 0.15 degrees and pistol 1.7 degrees before ADS multipliers. Recoil and recovery are configured per weapon class in the server profile. These values need playtesting and balance passes.
+
+Limitations: recoil currently changes the server's authoritative hitscan direction but does not yet animate a local weapon model or camera kick; there is no visual crosshair bloom, scope reticle, true first-person scope, lag compensation, or server-side pitch-rate validation. The current ADS camera FOV is a shared baseline rather than optic-specific magnification.
