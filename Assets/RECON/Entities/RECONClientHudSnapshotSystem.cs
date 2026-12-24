@@ -44,6 +44,7 @@ namespace RECON
         public int ArmorBreakSequence;
         public int Bandages;
         public int Medkits;
+        public int Grenades;
         public bool IsHealing;
         public float HealProgress;
         public int HealItemKind;
@@ -146,6 +147,7 @@ namespace RECON.Entities
                     ArmorBreakSequence = health.ArmorBreakSequence,
                     Bandages = health.Bandages,
                     Medkits = health.Medkits,
+                    Grenades = health.Grenades,
                     IsHealing = health.IsHealing,
                     HealProgress = health.HealProgress,
                     HealItemKind = health.HealItemKind,
