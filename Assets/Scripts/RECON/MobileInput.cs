@@ -33,6 +33,7 @@ namespace RECON
         public static bool DisarmMinePressed { get; private set; }
         public static bool DeployTripwirePressed { get; private set; }
         public static bool DeployBarricadePressed { get; private set; }
+        public static bool DoorInteractPressed { get; private set; }
 
         /// <summary>Zero-based weapon slot request; -1 means none this frame.</summary>
         public static int WeaponSlotPressed { get; private set; } = -1;
@@ -75,6 +76,7 @@ namespace RECON
         public static void PressDisarmMine() => DisarmMinePressed = true;
         public static void PressDeployTripwire() => DeployTripwirePressed = true;
         public static void PressDeployBarricade() => DeployBarricadePressed = true;
+        public static void PressDoorInteract() => DoorInteractPressed = true;
         public static void PressThrowGrenade() => ThrowGrenadePressed = true;
         public static void SetGrenadeHeld(bool held) => GrenadeHeld = held;
         public static void SetSmokeGrenadeHeld(bool held) => SmokeGrenadeHeld = held;
@@ -101,6 +103,7 @@ namespace RECON
             DisarmMinePressed = false;
             DeployTripwirePressed = false;
             DeployBarricadePressed = false;
+            DoorInteractPressed = false;
             ThrowGrenadePressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
