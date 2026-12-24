@@ -25,6 +25,7 @@ namespace RECON
         private RawImage mapImage;
         private RectTransform mapContent;
         private RectTransform playerMarker;
+        private RectTransform supplyDropMarker;
         private Text compassText;
         private Text mapLabel;
         private RectTransform safeZoneRing;
@@ -127,6 +128,7 @@ namespace RECON
                 new Vector2(1f, 0.66f), new Vector2(0f, 1f));
 
             BuildSafeZoneRing();
+            BuildSupplyDropMarker();
 
             GameObject marker = new GameObject("PlayerMarker",
                 typeof(RectTransform), typeof(Image));
@@ -211,18 +213,21 @@ namespace RECON
 
         private void UpdateMap()
         {
-            if (player == null || playerMarker == null || mapContent == null)
+            if (playerMarker == null || mapContent == null || (player == null && !hasEcsSnapshot))
                 return;
 
-            Vector3 position = player.position;
+            float worldX = hasEcsSnapshot ? ecsSnapshot.PlayerWorldX : player.position.x;
+            float worldZ = hasEcsSnapshot ? ecsSnapshot.PlayerWorldZ : player.position.z;
             float halfSize = Mathf.Max(1f, mapWorldSize) * 0.5f;
-            float x = (position.x - mapWorldCenter.x) / halfSize;
-            float y = (position.z - mapWorldCenter.y) / halfSize;
+            float x = (worldX - mapWorldCenter.x) / halfSize;
+            float y = (worldZ - mapWorldCenter.y) / halfSize;
 
             playerMarker.anchoredPosition = new Vector2(
                 Mathf.Clamp(x, -1f, 1f) * mapContent.rect.width * 0.5f,
                 Mathf.Clamp(y, -1f, 1f) * mapContent.rect.height * 0.5f
             );
+
+            UpdateSupplyDropMarker(halfSize);
 
             float heading = headingSource != null
                 ? headingSource.eulerAngles.y : player.eulerAngles.y;
@@ -236,6 +241,65 @@ namespace RECON
                 0f, 0f, rotateMapWithPlayer ? 0f : -heading);
         }
 
+
+        private void BuildSupplyDropMarker()
+        {
+            GameObject marker = new GameObject("SupplyDropMapMarker",
+                typeof(RectTransform), typeof(Image));
+            marker.transform.SetParent(mapContent, false);
+            supplyDropMarker = marker.GetComponent<RectTransform>();
+            supplyDropMarker.anchorMin = new Vector2(0.5f, 0.5f);
+            supplyDropMarker.anchorMax = new Vector2(0.5f, 0.5f);
+            supplyDropMarker.pivot = new Vector2(0.5f, 0.5f);
+            supplyDropMarker.sizeDelta = new Vector2(22f, 22f);
+            Image image = marker.GetComponent<Image>();
+            image.color = new Color(1f, 0.42f, 0.12f, 1f);
+            image.raycastTarget = false;
+
+            GameObject label = new GameObject("SupplyDropLabel",
+                typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(marker.transform, false);
+            RectTransform labelRect = label.GetComponent<RectTransform>();
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            Text text = label.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.text = "S";
+            text.fontSize = 15;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            supplyDropMarker.gameObject.SetActive(false);
+        }
+
+        private void UpdateSupplyDropMarker(float halfMap)
+        {
+            if (supplyDropMarker == null)
+                return;
+            if (!hasEcsSnapshot || !ecsSnapshot.SupplyDropVisible)
+            {
+                supplyDropMarker.gameObject.SetActive(false);
+                return;
+            }
+
+            float x = (ecsSnapshot.SupplyDropWorldX - mapWorldCenter.x) / halfMap;
+            float y = (ecsSnapshot.SupplyDropWorldZ - mapWorldCenter.y) / halfMap;
+            bool insideMap = Mathf.Abs(x) <= 1f && Mathf.Abs(y) <= 1f;
+            supplyDropMarker.gameObject.SetActive(insideMap);
+            if (!insideMap)
+                return;
+
+            supplyDropMarker.anchoredPosition = new Vector2(
+                x * mapContent.rect.width * 0.5f,
+                y * mapContent.rect.height * 0.5f);
+            Image image = supplyDropMarker.GetComponent<Image>();
+            image.color = ecsSnapshot.SupplyDropLanded
+                ? new Color(1f, 0.68f, 0.12f, 1f)
+                : new Color(1f, 0.3f, 0.12f, 1f);
+        }
 
         private void BuildSafeZoneRing()
         {
