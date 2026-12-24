@@ -1,0 +1,48 @@
+using Unity.Entities;
+using UnityEngine;
+
+namespace RECON.Entities
+{
+    /// <summary>
+    /// Place once in the shared multiplayer Entities SubScene and assign a Ghost prefab.
+    /// The prefab must also be registered in the project's Ghost Collection.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class RECONGrenadeAuthoring : MonoBehaviour
+    {
+        [SerializeField] private GameObject grenadeGhostPrefab;
+        [SerializeField, Min(1f)] private float launchSpeed = 14f;
+        [SerializeField, Min(0.5f)] private float fuseSeconds = 3f;
+        [SerializeField, Min(0f)] private float gravity = 9.81f;
+        [SerializeField, Min(0.5f)] private float blastRadius = 8f;
+        [SerializeField, Min(1f)] private float maximumDamage = 100f;
+        [SerializeField, Min(0.1f)] private float throwCooldown = 1f;
+        [SerializeField, Range(0f, 1f)] private float bounceDamping = 0.55f;
+        [SerializeField, Min(0.25f)] private float postExplosionLifetime = 1.5f;
+        [SerializeField, Range(1, 8)] private int maximumInventory = 4;
+
+        private sealed class Baker : Baker<RECONGrenadeAuthoring>
+        {
+            public override void Bake(RECONGrenadeAuthoring authoring)
+            {
+                var entity = GetEntity(TransformUsageFlags.None);
+                var prefab = authoring.grenadeGhostPrefab != null
+                    ? GetEntity(authoring.grenadeGhostPrefab, TransformUsageFlags.Dynamic)
+                    : Entity.Null;
+                AddComponent(entity, new RECONGrenadeConfig
+                {
+                    Prefab = prefab,
+                    LaunchSpeed = Mathf.Max(1f, authoring.launchSpeed),
+                    FuseSeconds = Mathf.Max(0.5f, authoring.fuseSeconds),
+                    Gravity = Mathf.Max(0f, authoring.gravity),
+                    BlastRadius = Mathf.Max(0.5f, authoring.blastRadius),
+                    MaximumDamage = Mathf.Max(1f, authoring.maximumDamage),
+                    ThrowCooldown = Mathf.Max(0.1f, authoring.throwCooldown),
+                    BounceDamping = Mathf.Clamp01(authoring.bounceDamping),
+                    PostExplosionLifetime = Mathf.Max(0.25f, authoring.postExplosionLifetime),
+                    MaximumInventory = Mathf.Clamp(authoring.maximumInventory, 1, 8)
+                });
+            }
+        }
+    }
+}
