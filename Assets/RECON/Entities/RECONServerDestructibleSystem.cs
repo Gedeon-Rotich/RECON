@@ -1,0 +1,101 @@
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+
+namespace RECON.Entities
+{
+    /// <summary>
+    /// Resolves destroyed explosive barrels on the server. Ordinary props are despawned
+    /// by the weapon system; barrels remain replicated until this blast has been applied.
+    /// </summary>
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+    [UpdateAfter(typeof(RECONServerWeaponSystem))]
+    public partial struct RECONServerDestructibleSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<NetworkStreamInGame>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var ecb = new EntityCommandBuffer(Allocator.Temp);
+
+            foreach (var (prop, transform, entity) in
+                     SystemAPI.Query<RefRO<RECONDestructible>, RefRO<LocalTransform>>()
+                         .WithEntityAccess())
+            {
+                var destructible = prop.ValueRO;
+                if (destructible.Kind != 4 || !destructible.IsDestroyed)
+                    continue;
+
+                float3 blastCenter = transform.ValueRO.Position;
+                float radius = math.max(0.1f, destructible.BlastRadius);
+                int maximumDamage = math.max(1, destructible.BlastDamage);
+
+                foreach (var (vitalsRef, playerTransform) in
+                         SystemAPI.Query<RefRW<RECONPlayerVitals>, RefRO<LocalTransform>>()
+                             .WithAll<RECONPlayerTag>())
+                {
+                    var vitals = vitalsRef.ValueRW;
+                    if (vitals.IsEliminated || vitals.Health <= 0)
+                        continue;
+
+                    float distance = math.distance(blastCenter, playerTransform.ValueRO.Position);
+                    if (distance >= radius)
+                        continue;
+
+                    float falloff = 1f - math.saturate(distance / radius);
+                    int incoming = math.max(1, (int)math.round(maximumDamage * falloff));
+                    int armorBefore = vitals.Armor;
+                    int absorbed = math.min(vitals.Armor, incoming);
+                    vitals.Armor -= absorbed;
+                    int healthDamage = math.min(vitals.Health, incoming - absorbed);
+                    vitals.Health -= healthDamage;
+                    int actualDamage = absorbed + healthDamage;
+
+                    if (actualDamage > 0)
+                    {
+                        vitals.LastArmorDamage = absorbed;
+                        vitals.LastHealthDamage = healthDamage;
+                        vitals.LastDamageSource = 7; // destructible explosive prop
+                        vitals.DamageFeedbackSequence++;
+                        vitals.DamageReceived += actualDamage;
+                        if (armorBefore > 0 && vitals.Armor == 0)
+                            vitals.ArmorBreakSequence++;
+
+                        float3 towardBlast = math.normalizesafe(
+                            blastCenter - playerTransform.ValueRO.Position,
+                            new float3(0f, 0f, 1f));
+                        float3 localDirection = math.mul(
+                            math.inverse(playerTransform.ValueRO.Rotation), towardBlast);
+                        float2 horizontal = math.normalizesafe(
+                            new float2(localDirection.x, localDirection.z),
+                            new float2(0f, 1f));
+                        vitals.DamageDirectionX = horizontal.x;
+                        vitals.DamageDirectionZ = horizontal.y;
+                        vitals.DamageDirectionSequence++;
+                    }
+
+                    if (vitals.Health <= 0 && !vitals.IsEliminated)
+                    {
+                        vitals.Health = 0;
+                        vitals.IsEliminated = true;
+                        vitals.LastKillerNetworkId = 0; // world/environmental destruction
+                        vitals.EliminationSequence++;
+                    }
+
+                    vitalsRef.ValueRW = vitals;
+                }
+
+                ecb.DestroyEntity(entity);
+            }
+
+            ecb.Playback(state.EntityManager);
+            ecb.Dispose();
+        }
+    }
+}
