@@ -107,6 +107,11 @@ The dedicated server now tracks player Ghosts, warmup, alive count, match durati
 The player Ghost now sends pickup requests through Netcode input, and the dedicated server validates and applies health, armor, and starter-ammunition pickups. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for Ghost prefab setup, server rules, limitations, and validation. Loot spawning and replicated multi-slot weapon pickups remain follow-up work.
 
 
+## ECS loot spawning
+
+The shared multiplayer SubScene can contain `RECONLootSpawnerAuthoring` with world-space spawn point transforms and a weighted list of pickup Ghost prefabs. When the match enters warmup, the dedicated server spawns one weighted pickup at each point. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for prefab registration, configuration and limitations.
+
+
 ## ECS Battle Royale safe zone
 
 The dedicated server now owns safe-zone timing, radius changes and out-of-zone damage through `RECONServerSafeZoneSystem`. Configure the initial 1500 m radius, 90-second first wait, 1100 m first target, 60-second later waits, 50 m final radius, and other tuning on `RECONPlayerAuthoring` on the player Ghost prefab. See [ECS_SAFE_ZONE.md](ECS_SAFE_ZONE.md) for the staged radius defaults, HUD behavior, setup and remaining validation work.
