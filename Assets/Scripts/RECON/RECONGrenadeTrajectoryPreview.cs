@@ -46,7 +46,8 @@ namespace RECON
 
         private void LateUpdate()
         {
-            bool aimingThrow = MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
+            bool aimingThrow = MobileInput.GrenadeHeld || MobileInput.SmokeGrenadeHeld ||
+                Input.GetKey(KeyCode.T) || Input.GetKey(KeyCode.Y);
             if (!aimingThrow || viewCamera == null)
             {
                 line.positionCount = 0;
