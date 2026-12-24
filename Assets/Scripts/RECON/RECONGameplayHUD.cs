@@ -38,6 +38,9 @@ namespace RECON
         private Text healButtonText;
         private Text grenadeButtonText;
         private Text smokeGrenadeButtonText;
+        private Text flashbangButtonText;
+        private Text mineButtonText;
+        private Image flashbangOverlay;
         private readonly Image[] healingRingSegments = new Image[24];
         private Image screenFlash;
         private Color screenFlashColor = Color.clear;
@@ -171,7 +174,15 @@ namespace RECON
                 {
                     damageDirectionText.text = "INCOMING  " +
                         GetDamageDirectionArrow(snapshot.DamageDirectionX, snapshot.DamageDirectionZ);
-                    damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
+                    GameObject flashbangOverlayObject = new GameObject("FlashbangWhiteout", typeof(RectTransform), typeof(Image));
+            flashbangOverlayObject.transform.SetParent(root, false);
+            flashbangOverlayObject.transform.SetAsFirstSibling();
+            RectTransform flashbangOverlayRect = flashbangOverlayObject.GetComponent<RectTransform>();
+            flashbangOverlayRect.anchorMin = Vector2.zero; flashbangOverlayRect.anchorMax = Vector2.one;
+            flashbangOverlayRect.offsetMin = Vector2.zero; flashbangOverlayRect.offsetMax = Vector2.zero;
+            flashbangOverlay = flashbangOverlayObject.GetComponent<Image>();
+            flashbangOverlay.color = Color.clear; flashbangOverlay.raycastTarget = false;
+            damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
                 }
             }
             if (hasHealthBaseline && snapshot.Health > lastObservedHealth && !snapshot.IsEliminated)
@@ -202,6 +213,11 @@ namespace RECON
         {
             ResolveMissingReferences();
             RefreshHud();
+            if (flashbangOverlay != null)
+            {
+                float flashAlpha = hasEcsSnapshot ? Mathf.Clamp01(ecsSnapshot.FlashRemaining / 3f) * 0.92f : 0f;
+                flashbangOverlay.color = new Color(1f, 1f, 1f, flashAlpha);
+            }
             if (damageDirectionRemaining > 0f)
             {
                 damageDirectionRemaining -= Time.unscaledDeltaTime;
@@ -383,6 +399,32 @@ namespace RECON
             smokeGrenadeButtonText.fontSize = Mathf.Max(16, textSize - 5);
             smokeGrenadeButtonText.raycastTarget = false;
             smokeGrenadeButtonText.text = "SMOKE  [Y]";
+                    flashbangButtonText.text = "FLASH  [U]";
+                    mineButtonText.text = "MINE  [I]";
+            GameObject flashbangButtonObject = new GameObject("ThrowFlashbangButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            flashbangButtonObject.transform.SetParent(root, false);
+            RectTransform flashbangRect = flashbangButtonObject.GetComponent<RectTransform>();
+            flashbangRect.anchorMin = new Vector2(0.5f, 0f); flashbangRect.anchorMax = new Vector2(0.5f, 0f);
+            flashbangRect.pivot = new Vector2(0.5f, 0f); flashbangRect.anchoredPosition = new Vector2(-185f, 245f);
+            flashbangRect.sizeDelta = new Vector2(170f, 58f);
+            flashbangButtonObject.GetComponent<Image>().color = new Color(0.28f, 0.24f, 0.08f, 0.92f);
+            flashbangButtonObject.AddComponent<MobileControlButton>().Configure(MobileControlAction.Flashbang);
+            flashbangButtonText = CreateText("FlashbangButtonLabel", flashbangRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
+            flashbangButtonText.fontSize = Mathf.Max(16, textSize - 5); flashbangButtonText.raycastTarget = false;
+            flashbangButtonText.text = "FLASH  [U]";
+
+            GameObject mineButtonObject = new GameObject("ThrowProximityMineButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            mineButtonObject.transform.SetParent(root, false);
+            RectTransform mineRect = mineButtonObject.GetComponent<RectTransform>();
+            mineRect.anchorMin = new Vector2(0.5f, 0f); mineRect.anchorMax = new Vector2(0.5f, 0f);
+            mineRect.pivot = new Vector2(0.5f, 0f); mineRect.anchoredPosition = new Vector2(515f, 245f);
+            mineRect.sizeDelta = new Vector2(170f, 58f);
+            mineButtonObject.GetComponent<Image>().color = new Color(0.22f, 0.08f, 0.08f, 0.92f);
+            mineButtonObject.AddComponent<MobileControlButton>().Configure(MobileControlAction.ProximityMine);
+            mineButtonText = CreateText("ProximityMineButtonLabel", mineRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
+            mineButtonText.fontSize = Mathf.Max(16, textSize - 5); mineButtonText.raycastTarget = false;
+            mineButtonText.text = "MINE  [I]";
+
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
             flashObject.transform.SetAsFirstSibling();
@@ -486,6 +528,8 @@ namespace RECON
                 smokeGrenadeButtonText.text = MobileInput.SmokeGrenadeHeld
                     ? "COOKING SMOKE · RELEASE  x" + ecsSnapshot.SmokeGrenades
                     : "SMOKE  x" + ecsSnapshot.SmokeGrenades;
+                flashbangButtonText.text = "FLASH  x" + ecsSnapshot.Flashbangs;
+                mineButtonText.text = "MINE  x" + ecsSnapshot.ProximityMines;
                 healingStatusText.text = ecsSnapshot.IsHealing
                     ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
@@ -536,6 +580,8 @@ namespace RECON
                     healButtonText.text = "HEAL  [ECS]";
                     grenadeButtonText.text = "FRAG  [ECS]";
                     smokeGrenadeButtonText.text = "SMOKE  [ECS]";
+                    flashbangButtonText.text = "FLASH  [ECS]";
+                    mineButtonText.text = "MINE  [ECS]";
                     healingStatusText.text = string.Empty;
                     UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
