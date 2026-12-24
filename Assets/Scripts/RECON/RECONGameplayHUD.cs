@@ -30,6 +30,7 @@ namespace RECON
         private Text matchText;
         private Text zoneText;
         private Text combatText;
+        private Text supplyDropText;
         private Text hitFeedbackText;
         private Text damageDirectionText;
         private Text damageTakenText;
@@ -346,6 +347,10 @@ namespace RECON
                 new Vector2(0f, -58f), new Vector2(440f, 42f), TextAnchor.MiddleCenter);
             zoneText = CreateText("ZoneText", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -108f), new Vector2(520f, 40f), TextAnchor.MiddleCenter);
+            supplyDropText = CreateText("SupplyDropMarker", root, new Vector2(0.5f, 1f),
+                new Vector2(0f, -150f), new Vector2(520f, 38f), TextAnchor.MiddleCenter);
+            supplyDropText.color = new Color(1f, 0.78f, 0.28f, 1f);
+            supplyDropText.text = string.Empty;
             combatText = CreateText("CombatStatsText", root, new Vector2(1f, 1f),
                 new Vector2(-28f, -325f), new Vector2(260f, 70f), TextAnchor.MiddleRight);
             BuildCrosshair(root);
@@ -598,6 +603,11 @@ namespace RECON
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
                 UpdateCrosshair(ecsSnapshot.RecoilPitch, ecsSnapshot.IsAiming, ecsSnapshot.SelectedOptic);\n                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
                 combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt) + "\nKEYCARDS  " + BuildKeycardLine(ecsSnapshot.KeycardMask);
+                supplyDropText.text = ecsSnapshot.SupplyDropVisible
+                    ? (ecsSnapshot.SupplyDropLanded ? "SUPPLY DROP LANDED  " : "SUPPLY DROP INBOUND  ") +
+                      GetDamageDirectionArrow(ecsSnapshot.SupplyDropDirectionX, ecsSnapshot.SupplyDropDirectionZ) +
+                      "  " + ecsSnapshot.SupplyDropDistance.ToString("0") + " m"
+                    : string.Empty;
                 aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
                 if (ecsSnapshot.MatchState == 1)
                     matchText.text = "MATCH STARTS IN  " + FormatTime(ecsSnapshot.WarmupRemaining);
@@ -664,6 +674,7 @@ namespace RECON
                 WeaponController weapon = weaponInventory != null ? weaponInventory.CurrentWeapon : null;
                 ammoText.text = weapon != null ? weapon.WeaponName + "   " + weapon.CurrentAmmo + " / " + weapon.ReserveAmmo + (weapon.IsReloading ? "   RELOADING" : "") : "NO WEAPON";
                 combatText.text = "KILLS  --   DAMAGE  --";
+                supplyDropText.text = string.Empty;
             }
 
             if (!hasEcsSnapshot && battleRoyaleController != null &&
