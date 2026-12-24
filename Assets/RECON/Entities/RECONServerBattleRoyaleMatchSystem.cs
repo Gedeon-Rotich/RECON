@@ -1,0 +1,113 @@
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Netcode;
+
+namespace RECON.Entities
+{
+    /// <summary>
+    /// Server-authoritative Battle Royale lifecycle.
+    /// Match state is mirrored onto player Ghosts so each client receives the same
+    /// lifecycle snapshot through ordinary Ghost replication.
+    /// </summary>
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+    [UpdateAfter(typeof(RECONServerWeaponSystem))]
+    public partial struct RECONServerBattleRoyaleMatchSystem : ISystem
+    {
+        private const int Waiting = 0;
+        private const int Warmup = 1;
+        private const int InProgress = 2;
+        private const int Completed = 3;
+
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<NetworkStreamInGame>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var query = SystemAPI.QueryBuilder()
+                .WithAll<RECONPlayerTag, RECONPlayerVitals, RECONMatchRuntime,
+                    RECONMatchConfig, GhostOwner>()
+                .Build();
+
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            if (entities.Length == 0)
+                return;
+
+            var vitalsLookup = SystemAPI.GetComponentLookup<RECONPlayerVitals>(true);
+            var ownerLookup = SystemAPI.GetComponentLookup<GhostOwner>(true);
+            var runtimeLookup = SystemAPI.GetComponentLookup<RECONMatchRuntime>(false);
+            var configLookup = SystemAPI.GetComponentLookup<RECONMatchConfig>(true);
+
+            Entity canonicalEntity = entities[0];
+            RECONMatchRuntime runtime = runtimeLookup[canonicalEntity];
+            RECONMatchConfig config = configLookup[canonicalEntity];
+
+            int registered = 0;
+            int alive = 0;
+            int lastAliveNetworkId = 0;
+
+            for (int i = 0; i < entities.Length; i++)
+            {
+                Entity player = entities[i];
+                registered++;
+
+                var vitals = vitalsLookup[player];
+                if (!vitals.IsEliminated && vitals.Health > 0)
+                {
+                    alive++;
+                    lastAliveNetworkId = ownerLookup[player].NetworkId;
+                }
+            }
+
+            float deltaTime = SystemAPI.Time.DeltaTime;
+            runtime.AlivePlayers = alive;
+
+            if (runtime.State == Waiting && registered > 0)
+            {
+                runtime.State = Warmup;
+                runtime.WarmupRemaining = config.WarmupDuration;
+                runtime.RemainingTime = config.MatchDuration;
+            }
+
+            if (runtime.State == Warmup)
+            {
+                runtime.WarmupRemaining = Unity.Mathematics.math.max(
+                    0f, runtime.WarmupRemaining - deltaTime);
+
+                if (runtime.WarmupRemaining <= 0f &&
+                    alive >= config.MinimumPlayers &&
+                    registered <= config.MaximumPlayers)
+                {
+                    runtime.State = InProgress;
+                    runtime.ParticipantsAtStart = alive;
+                    runtime.RemainingTime = config.MatchDuration;
+                    runtime.WinnerNetworkId = 0;
+                    runtime.MatchSequence++;
+                }
+            }
+            else if (runtime.State == InProgress)
+            {
+                runtime.RemainingTime = Unity.Mathematics.math.max(
+                    0f, runtime.RemainingTime - deltaTime);
+
+                if (runtime.ParticipantsAtStart >= config.MinimumPlayers &&
+                    alive <= 1)
+                {
+                    runtime.State = Completed;
+                    runtime.WinnerNetworkId = alive == 1 ? lastAliveNetworkId : 0;
+                }
+                else if (runtime.RemainingTime <= 0f)
+                {
+                    runtime.State = Completed;
+                    runtime.WinnerNetworkId = alive == 1 ? lastAliveNetworkId : 0;
+                }
+            }
+
+            // Every connected player Ghost carries the same replicated match snapshot.
+            for (int i = 0; i < entities.Length; i++)
+                runtimeLookup[entities[i]] = runtime;
+        }
+    }
+}
