@@ -201,6 +201,7 @@ namespace RECON.Entities
             RECONLootItem loot, ref RECONWeaponInventory inventory,
             ref RECONWeaponState weapon, ref RECONWeaponConfig config)
         {
+            if (weapon.IsReloading) return false;
             int slot = math.clamp(inventory.SelectedSlot, 0, 2);
             if (GetSlotType(inventory, slot) < 1 || GetSlotType(inventory, slot) > 5 ||
                 loot.AttachmentCategory < 1 || loot.AttachmentCategory > 4 ||
