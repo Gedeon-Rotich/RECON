@@ -108,3 +108,19 @@ Ghost variants are registered for the character controller's internal body, inte
 - Unity's Standard Characters networking tutorial: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters.md
 - Third-person Ghost prefab setup: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters-ghostprefab-thirdperson.md
 - Third-person prediction setup: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters-prediction-thirdperson.md
+
+
+## Player head hitbox (ECS weapon raycasts)
+
+For authoritative headshots, create a child GameObject beneath the ECS player Ghost root:
+
+1. Name it `HeadHitbox` and position it over the character's head in local space.
+2. Add **Physics Shape Authoring** and choose a compact sphere or capsule sized only around the head.
+3. Add `RECONPlayerHitboxAuthoring` to the same child object. The default damage multiplier is 2.0.
+4. Ensure the child collider is represented by a distinct Physics collider entity in the baked Entities hierarchy. The authoring Baker attaches server-only owner/region metadata to that collider entity.
+5. Re-bake the player Ghost and shared SubScene, then inspect the collider entity in the Entities Hierarchy / Physics Debugger. Confirm it carries `RECONPlayerHitbox` and that the collider follows the player during movement and animation.
+6. Test standing, crouched, jumping and moving targets, plus shots grazing the head and shots blocked by walls.
+
+Do not assume that merely adding a child Physics Shape produces a separately queryable entity: Unity Physics may combine child shapes into a compound collider depending on hierarchy and body authoring. If the collider is combined, adjust the prefab so the head collider is independently represented before enabling headshot gameplay. A missing hitbox is treated as an ordinary body hit; no client can claim a headshot.
+
+The server applies headshot multiplier before armor absorption. The current default multiplier is 2.0 and is a provisional balance value, not a final weapon-balance decision.
