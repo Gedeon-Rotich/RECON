@@ -357,12 +357,12 @@ namespace RECON
             grenadeImage.color = new Color(0.24f, 0.12f, 0.06f, 0.92f);
             Button grenadeButton = grenadeButtonObject.GetComponent<Button>();
             grenadeButton.targetGraphic = grenadeImage;
-            grenadeButton.onClick.AddListener(() => MobileInput.PressThrowGrenade());
+            grenadeButtonObject.AddComponent<MobileControlButton>().Configure(MobileControlAction.Grenade);
             grenadeButtonText = CreateText("GrenadeButtonLabel", grenadeRect, new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
             grenadeButtonText.fontSize = Mathf.Max(16, textSize - 5);
             grenadeButtonText.raycastTarget = false;
-            grenadeButtonText.text = "GRENADE  [T]";
+            grenadeButtonText.text = "HOLD TO COOK  [T]";
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
             flashObject.transform.SetAsFirstSibling();
@@ -460,7 +460,9 @@ namespace RECON
                 healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                 lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                 healButtonText.text = "HEAL  B:" + ecsSnapshot.Bandages + "  M:" + ecsSnapshot.Medkits;
-                grenadeButtonText.text = "GRENADE  x" + ecsSnapshot.Grenades;
+                grenadeButtonText.text = MobileInput.GrenadeHeld
+                    ? "COOKING · RELEASE TO THROW  x" + ecsSnapshot.Grenades
+                    : "GRENADE  x" + ecsSnapshot.Grenades;
                 healingStatusText.text = ecsSnapshot.IsHealing
                     ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
