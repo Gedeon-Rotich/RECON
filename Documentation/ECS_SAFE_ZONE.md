@@ -61,3 +61,8 @@ The first phase contracts from 1500 m to 1100 m. Remaining phases interpolate ev
 The client navigation HUD now draws the replicated safe-zone boundary over the minimap using a segmented circular outline. Its centre is mapped from the server-replicated world X/Z centre, and its radius is scaled against the configured `mapWorldSize`. The ring is cyan while waiting and orange while shrinking. When `rotateMapWithPlayer` is enabled, the boundary rotates with the map content; otherwise it remains north-up.
 
 The map texture/world bounds must represent the same world coordinate space as the safe-zone centre. If the playable map is not centred at world origin, set the Ghost author's safe-zone centre and the navigation HUD's map world centre consistently. The minimap remains a UI approximation, not a tactical full-screen map.
+
+
+## Shared damage feedback
+
+Safe-zone damage updates the same replicated damage-feedback fields used by weapon hits. The source category is `2`, allowing the HUD to prefix the message with `ZONE`. Damage is split armor-first and health-second, clamped to the victim's remaining values; `DamageReceived` increases by actual damage rather than configured overkill. Armor-break events are raised when the zone consumes the final armor points. The safe zone does not generate an incoming directional arrow because it has no attacker.
