@@ -23,6 +23,12 @@ namespace RECON
         public float WarmupRemaining;
         public int MatchState;
         public int WinnerNetworkId;
+        public bool SafeZoneActive;
+        public bool SafeZoneShrinking;
+        public int SafeZonePhase;
+        public float SafeZoneRadius;
+        public float SafeZoneWaitRemaining;
+        public float SafeZoneShrinkRemaining;
     }
 
     /// <summary>
@@ -83,7 +89,13 @@ namespace RECON.Entities
                     MatchRemainingTime = matchState.RemainingTime,
                     WarmupRemaining = matchState.WarmupRemaining,
                     MatchState = matchState.State,
-                    WinnerNetworkId = matchState.WinnerNetworkId
+                    WinnerNetworkId = matchState.WinnerNetworkId,
+                    SafeZoneActive = matchState.SafeZoneActive,
+                    SafeZoneShrinking = matchState.SafeZoneShrinking,
+                    SafeZonePhase = matchState.SafeZonePhase,
+                    SafeZoneRadius = matchState.SafeZoneRadius,
+                    SafeZoneWaitRemaining = matchState.SafeZoneWaitRemaining,
+                    SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining
                 });
 
                 // There should be exactly one locally owned player Ghost.
