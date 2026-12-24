@@ -159,3 +159,8 @@ When a living player receives server-authoritative weapon damage, the server com
 The local HUD converts the direction into one of eight arrows and briefly displays `INCOMING ↗` (example). This is a directional warning only, not a target marker: it does not reveal exact distance, elevation, identity, or position. The direction is horizontal and relative to the player Ghost root rotation, not the camera's independent orbit yaw.
 
 The indicator updates on subsequent damage events and clears after its configured duration. The initial snapshot establishes the event baseline so old hits are not replayed on join. Directional hit replication, root rotation alignment, and HUD placement require multiplayer/Android validation.
+
+
+## Replicated damage feedback fields
+
+`RECONPlayerVitals` includes server-written Ghost fields for a damage-feedback sequence, the latest armor and health damage amounts, a source category (`1` weapon, `2` safe zone/environment), and an armor-break sequence. The client HUD snapshot forwards these fields without granting client write authority. Sequences advance only when positive damage is applied. Armor break advances only on a transition from positive armor to zero. Low-health warning is derived locally from replicated health at 25% of maximum and is not a separate server event.
