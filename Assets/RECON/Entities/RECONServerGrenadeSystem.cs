@@ -127,6 +127,44 @@ namespace RECON.Entities
 
             foreach (var v in SystemAPI.Query<RefRW<RECONPlayerVitals>>().WithAll<RECONPlayerTag>()) v.ValueRW.FlashRemaining = math.max(0f, v.ValueRO.FlashRemaining - dt);
 
+            // Disarm at most one nearby armed mine per input event. The server chooses the target.
+            using (var disarmPlayers = playerQuery.ToEntityArray(Allocator.Temp))
+            using (var allGrenades = grenadeQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int p = 0; p < disarmPlayers.Length; p++)
+                {
+                    Entity player = disarmPlayers[p];
+                    if (!state.EntityManager.Exists(player) || !state.EntityManager.HasComponent<RECONPlayerInput>(player))
+                        continue;
+                    var request = state.EntityManager.GetComponentData<RECONPlayerInput>(player);
+                    var vitals = state.EntityManager.GetComponentData<RECONPlayerVitals>(player);
+                    if (!request.DisarmMine.IsSet || vitals.IsEliminated || vitals.Health <= 0)
+                        continue;
+
+                    float3 playerPosition = state.EntityManager.GetComponentData<LocalTransform>(player).Position;
+                    Entity nearestMine = Entity.Null;
+                    float nearestDistanceSq = 2.25f * 2.25f;
+                    for (int g = 0; g < allGrenades.Length; g++)
+                    {
+                        Entity candidate = allGrenades[g];
+                        if (candidate == Entity.Null || !state.EntityManager.Exists(candidate))
+                            continue;
+                        var mine = state.EntityManager.GetComponentData<RECONGrenade>(candidate);
+                        if (mine.GrenadeType != 4 || !mine.MineArmed || mine.Exploded)
+                            continue;
+                        float3 minePosition = state.EntityManager.GetComponentData<LocalTransform>(candidate).Position;
+                        float distanceSq = math.distancesq(playerPosition, minePosition);
+                        if (distanceSq < nearestDistanceSq)
+                        {
+                            nearestDistanceSq = distanceSq;
+                            nearestMine = candidate;
+                        }
+                    }
+                    if (nearestMine != Entity.Null && state.EntityManager.Exists(nearestMine))
+                        state.EntityManager.DestroyEntity(nearestMine);
+                }
+            }
+
             // Simulate all server-owned projectiles and resolve explosions against server player Ghosts.
             using var grenades = grenadeQuery.ToEntityArray(Allocator.Temp);
 
