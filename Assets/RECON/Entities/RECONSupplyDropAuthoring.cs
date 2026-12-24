@@ -18,6 +18,7 @@ namespace RECON.Entities
         [GhostField] public float OpenProgress;
         public float LandingY;
         public Entity OpeningPlayer;
+        public float3 OpeningStartPosition;
         public float OpeningStartedAt;
         public float ContestUntil;
         public int OpeningDamageSequence;
