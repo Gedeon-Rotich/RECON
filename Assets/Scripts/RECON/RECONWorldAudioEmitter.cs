@@ -20,6 +20,11 @@ namespace RECON
         [SerializeField] private GameObject explosionVfxPrefab;
         [SerializeField, Min(0.1f)] private float explosionVfxLifetime = 4f;
         [SerializeField] private AudioClip smokeDeployClip;
+        [Header("Supply Drop Presentation")]
+        [SerializeField] private AudioClip supplyAircraftFlyoverClip;
+        [SerializeField] private GameObject supplyBeaconVfxPrefab;
+        [SerializeField, Min(5f)] private float supplyBeaconLifetime = 90f;
+        [SerializeField, Min(50f)] private float supplyAircraftAudioDistance = 900f;
         [SerializeField] private AudioClip flashbangClip;
         [SerializeField] private GameObject flashbangVfxPrefab;
         [SerializeField] private GameObject smokeCloudVfxPrefab;
@@ -122,6 +127,32 @@ namespace RECON
             float diameter = Mathf.Max(1f, radius * 2f);
             effect.transform.localScale = Vector3.one * diameter;
             Destroy(effect, Mathf.Max(0.5f, duration));
+        }
+
+        /// <summary>Plays a distant 3D aircraft flyover cue for a newly observed supply aircraft.</summary>
+        public static void PlaySupplyAircraftAt(Vector3 worldPosition)
+        {
+            if (instance == null || instance.supplyAircraftFlyoverClip == null) return;
+            var audioObject = new GameObject("RECON Supply Aircraft Audio");
+            audioObject.transform.position = worldPosition;
+            var source = audioObject.AddComponent<AudioSource>();
+            source.clip = instance.supplyAircraftFlyoverClip;
+            source.spatialBlend = 1f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 35f;
+            source.maxDistance = Mathf.Max(100f, instance.supplyAircraftAudioDistance);
+            source.dopplerLevel = 0f;
+            source.volume = instance.volume;
+            source.Play();
+            Destroy(audioObject, source.clip.length + 0.25f);
+        }
+
+        /// <summary>Creates a local persistent smoke beacon when a replicated supply crate lands.</summary>
+        public static void PlaySupplyBeaconAt(Vector3 worldPosition)
+        {
+            if (instance == null || instance.supplyBeaconVfxPrefab == null) return;
+            GameObject effect = Instantiate(instance.supplyBeaconVfxPrefab, worldPosition, Quaternion.identity);
+            Destroy(effect, Mathf.Max(5f, instance.supplyBeaconLifetime));
         }
 
         /// <summary>Plays replicated break audio/VFX for a destroyed window or structure.</summary>
