@@ -53,6 +53,7 @@ namespace RECON
         public int ProximityMines;
         public int Tripwires;
         public int Barricades;
+        public int KeycardMask;
         public int TripwireEventSequence;
         public int LastTripwireDamage;
         public bool LastTripwireElimination;
@@ -218,6 +219,7 @@ namespace RECON.Entities
                     ProximityMines = health.ProximityMines,
                     Tripwires = health.Tripwires,
                     Barricades = health.Barricades,
+                    KeycardMask = health.KeycardMask,
                     TripwireEventSequence = health.TripwireEventSequence,
                     LastTripwireDamage = health.LastTripwireDamage,
                     LastTripwireElimination = health.LastTripwireElimination,
