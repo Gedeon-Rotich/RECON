@@ -208,8 +208,19 @@ namespace RECON.Entities
                                 int hitRegion = 0;
                                 float damageMultiplier = 1f;
 
+                                // Barricades absorb weapon hits and are removed at zero durability.
+                                if (hitEntity != Entity.Null && SystemAPI.HasComponent<RECONDeployable>(hitEntity))
+                                {
+                                    var barricade = SystemAPI.GetComponent<RECONDeployable>(hitEntity);
+                                    if (barricade.Kind == 2)
+                                    {
+                                        barricade.Health = math.max(0, barricade.Health - math.max(1, (int)math.round(weaponConfig.Damage)));
+                                        if (barricade.Health == 0) state.EntityManager.DestroyEntity(hitEntity);
+                                        else SystemAPI.SetComponent(hitEntity, barricade);
+                                    }
+                                }
                                 // A separately baked child hitbox points back to its owning player Ghost.
-                                if (hitEntity != Entity.Null &&
+                                else if (hitEntity != Entity.Null &&
                                     SystemAPI.HasComponent<RECONPlayerHitbox>(hitEntity))
                                 {
                                     var hitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(hitEntity);
