@@ -76,6 +76,8 @@ namespace RECON.Entities
                 if (RECON.MobileInput.DeployBarricadePressed || Input.GetKeyDown(KeyCode.P)) input.ValueRW.DeployBarricade.Set();
                 input.ValueRW.InteractDoor = default;
                 if (RECON.MobileInput.DoorInteractPressed || Input.GetKeyDown(KeyCode.K)) input.ValueRW.InteractDoor.Set();
+                input.ValueRW.OpenSupplyDrop = default;
+                if (RECON.MobileInput.OpenSupplyDropPressed || Input.GetKeyDown(KeyCode.B)) input.ValueRW.OpenSupplyDrop.Set();
                 input.ValueRW.GrenadeHeld =
                     RECON.MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
                 input.ValueRW.SmokeGrenadeHeld =
