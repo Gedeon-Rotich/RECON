@@ -22,6 +22,7 @@ namespace RECON
         public int SelectedMagazineAttachment;
         public int SelectedGrip;
         public bool IsReloading;
+        public bool IsAiming;
         public bool IsEliminated;
         public int Kills;
         public float DamageDealt;
@@ -101,6 +102,7 @@ namespace RECON.Entities
                     SelectedMagazineAttachment = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 3),
                     SelectedGrip = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 4),
                     IsReloading = ammo.IsReloading,
+                    IsAiming = ammo.IsAiming,
                     IsEliminated = health.IsEliminated,
                     Kills = stats.Kills,
                     DamageDealt = stats.DamageDealt,
