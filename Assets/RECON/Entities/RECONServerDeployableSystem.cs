@@ -63,7 +63,6 @@ namespace RECON.Entities
                     continue;
 
                 int count = kind == 1 ? vitals.Tripwires : vitals.Barricades;
-                int cap = kind == 1 ? config.MaximumTripwires : config.MaximumBarricades;
                 Entity prefab = kind == 1 ? config.TripwirePrefab : config.BarricadePrefab;
                 if (count <= 0 || prefab == Entity.Null || !state.EntityManager.Exists(prefab))
                     continue;
