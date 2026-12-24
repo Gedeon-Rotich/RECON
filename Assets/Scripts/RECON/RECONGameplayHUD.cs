@@ -34,6 +34,9 @@ namespace RECON
         private bool hasEcsSnapshot;
         private Image healthFill;
         private Image armorFill;
+        private readonly Image[] crosshairSegments = new Image[4];
+        [SerializeField, Min(2f)] private float crosshairBaseGap = 7f;
+        [SerializeField, Min(1f)] private float crosshairBloomScale = 2.2f;
 
         private void OnEnable()
         {
@@ -114,6 +117,7 @@ namespace RECON
                 new Vector2(0f, -108f), new Vector2(520f, 40f), TextAnchor.MiddleCenter);
             combatText = CreateText("CombatStatsText", root, new Vector2(1f, 1f),
                 new Vector2(-28f, -325f), new Vector2(260f, 70f), TextAnchor.MiddleRight);
+            BuildCrosshair(root);
         }
 
         private Text CreateText(string objectName, Transform parent, Vector2 anchor,
@@ -190,7 +194,7 @@ namespace RECON
                 armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
-                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
+                UpdateCrosshair(ecsSnapshot.RecoilPitch, ecsSnapshot.IsAiming, ecsSnapshot.SelectedOptic);\n                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
                 combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt);
                 aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
                 if (ecsSnapshot.MatchState == 1)
@@ -223,7 +227,7 @@ namespace RECON
             }
             else
             {
-                if (playerHealth != null)
+                UpdateCrosshair(0f, false, 0);\n                if (playerHealth != null)
                 {
                     healthText.text = "HEALTH  " + Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " + Mathf.CeilToInt(playerHealth.MaxHealth);
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
@@ -273,6 +277,45 @@ namespace RECON
             {
                 zoneText.text = "SAFE ZONE  INACTIVE";
             }
+        }
+
+        private void BuildCrosshair(RectTransform root)
+        {
+            for (int i = 0; i < crosshairSegments.Length; i++)
+            {
+                GameObject segment = new GameObject("CrosshairSegment" + i,
+                    typeof(RectTransform), typeof(Image));
+                segment.transform.SetParent(root, false);
+                RectTransform rect = segment.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0.5f, 0.5f);
+                rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(i < 2 ? 3f : 2f, i < 2 ? 2f : 3f);
+                Image image = segment.GetComponent<Image>();
+                image.color = new Color(1f, 1f, 1f, 0.9f);
+                image.raycastTarget = false;
+                crosshairSegments[i] = image;
+            }
+        }
+
+        private void UpdateCrosshair(float recoilPitch, bool aiming, int optic)
+        {
+            if (crosshairSegments[0] == null) return;
+            float bloom = Mathf.Clamp(recoilPitch * crosshairBloomScale, 0f, 34f);
+            float gap = crosshairBaseGap + bloom;
+            if (aiming && optic == 2) gap = Mathf.Max(2f, gap * 0.28f);
+            else if (aiming && optic == 1) gap *= 0.55f;
+
+            SetCrosshairSegment(0, new Vector2(0f, gap));
+            SetCrosshairSegment(1, new Vector2(0f, -gap));
+            SetCrosshairSegment(2, new Vector2(-gap, 0f));
+            SetCrosshairSegment(3, new Vector2(gap, 0f));
+        }
+
+        private void SetCrosshairSegment(int index, Vector2 position)
+        {
+            RectTransform rect = crosshairSegments[index].rectTransform;
+            rect.anchoredPosition = position;
         }
 
         private static int GetSelectedWeaponType(RECONClientHudSnapshot snapshot)
