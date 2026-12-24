@@ -66,3 +66,13 @@ Game mode values are `0` (Battle Royale) and `1` (Team Deathmatch). Squad size v
 The lobby writes the selected operator index as a string in the member-visible player property `recon_operator`. A selection change also writes `recon_ready=false`, forcing the player to confirm readiness again after changing character. The bridge refreshes the party roster from the session's player snapshot, and the HUD displays the operator name when that index exists in the local operator catalog.
 
 This is display/coordination data, not an entitlement check. The dedicated match server must validate that the selected operator is allowed for that account and game mode before spawning the player. Operator indices must refer to a consistent catalog/version across clients; production should use stable operator IDs rather than relying on array positions.
+
+
+## Party invitations and host moderation
+
+- The lobby displays the service-generated party join code and provides a copy-to-clipboard action. Share the copied code with friends; they enter it in the join-code field and select **JOIN BY CODE**.
+- The host sees a member selector and **REMOVE MEMBER** action. The bridge checks `ISession.IsHost`, obtains `AsHost()`, and calls `RemovePlayerAsync(playerId)`. Unity's service enforces the host permission.
+- A host cannot remove their own account through this control; they must use **LEAVE ONLINE PARTY**. If the host leaves, Unity may assign another member as host.
+- Non-host clients do not receive an active removal control. Roster refresh follows the session membership events after removal.
+- This invite flow uses join codes rather than an operating-system share sheet. A native Android share intent can be added later.
+- This is party-session administration only; reports, bans, block lists, matchmaking, and dedicated-server moderation are not implemented.
