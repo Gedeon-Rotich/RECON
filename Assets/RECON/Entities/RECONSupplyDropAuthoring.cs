@@ -28,6 +28,7 @@ namespace RECON.Entities
         public bool ClientPresentedOpening;
         public bool ClientPresentedOpened;
         public bool ClientPresentedContest;
+        public bool ClientPresentationInitialized;
     }
 
     public struct RECONSupplyDropConfig : IComponentData
