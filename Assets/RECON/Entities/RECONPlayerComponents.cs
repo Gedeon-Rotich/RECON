@@ -66,6 +66,15 @@ namespace RECON.Entities
         [GhostField] public int WinnerNetworkId;
         [GhostField] public int MatchSequence;
         public int ParticipantsAtStart;
+        [GhostField] public bool SafeZoneActive;
+        [GhostField] public bool SafeZoneShrinking;
+        [GhostField] public int SafeZonePhase;
+        [GhostField] public float SafeZoneRadius;
+        [GhostField] public float SafeZoneTargetRadius;
+        [GhostField] public float SafeZoneWaitRemaining;
+        [GhostField] public float SafeZoneShrinkRemaining;
+        [GhostField] public float2 SafeZoneCenter;
+        public float SafeZoneDamageTimer;
     }
 
     /// <summary>Server-side match rules baked onto player Ghosts.</summary>
@@ -118,6 +127,22 @@ namespace RECON.Entities
         public float LookSensitivity;
     }
 
+    /// <summary>Server-owned safe-zone tuning shared by all player Ghosts.</summary>
+    public struct RECONSafeZoneConfig : IComponentData
+    {
+        public float InitialRadius;
+        public float FirstTargetRadius;
+        public float FinalRadius;
+        public float InitialDelay;
+        public float InterPhaseWait;
+        public float ShrinkDuration;
+        public float CountdownDuration;
+        public float DamagePerTick;
+        public float DamageInterval;
+        public int TotalPhases;
+        public float2 Center;
+    }
+
     [DisallowMultipleComponent]
     public sealed class RECONPlayerAuthoring : MonoBehaviour
     {
@@ -149,6 +174,19 @@ namespace RECON.Entities
         [SerializeField, Min(0f)] private float matchWarmupDuration = 30f;
         [SerializeField, Min(1f)] private float matchDuration = 900f;
 
+        [Header("Battle Royale Safe Zone")]
+        [SerializeField, Min(1f)] private float safeZoneInitialRadius = 1500f;
+        [SerializeField, Min(1f)] private float safeZoneFirstTargetRadius = 1100f;
+        [SerializeField, Min(1f)] private float safeZoneFinalRadius = 50f;
+        [SerializeField, Min(0f)] private float safeZoneInitialDelay = 90f;
+        [SerializeField, Min(0f)] private float safeZoneInterPhaseWait = 60f;
+        [SerializeField, Min(1f)] private float safeZoneShrinkDuration = 120f;
+        [SerializeField, Min(0f)] private float safeZoneCountdownDuration = 10f;
+        [SerializeField, Min(0f)] private float safeZoneDamagePerTick = 5f;
+        [SerializeField, Min(0.1f)] private float safeZoneDamageInterval = 1f;
+        [SerializeField, Range(1, 8)] private int safeZoneTotalPhases = 5;
+        [SerializeField] private Vector2 safeZoneCenter = Vector2.zero;
+
         private sealed class Baker : Unity.Entities.Baker<RECONPlayerAuthoring>
         {
             public override void Bake(RECONPlayerAuthoring authoring)
@@ -171,6 +209,20 @@ namespace RECON.Entities
                     MinimumPlayers = Mathf.Clamp(authoring.minimumPlayers, 2, Mathf.Clamp(authoring.maximumPlayers, 2, 100)),
                     WarmupDuration = Mathf.Max(0f, authoring.matchWarmupDuration),
                     MatchDuration = Mathf.Max(1f, authoring.matchDuration)
+                });
+                AddComponent(entity, new RECONSafeZoneConfig
+                {
+                    InitialRadius = Mathf.Max(1f, authoring.safeZoneInitialRadius),
+                    FirstTargetRadius = Mathf.Clamp(authoring.safeZoneFirstTargetRadius, 1f, authoring.safeZoneInitialRadius),
+                    FinalRadius = Mathf.Clamp(authoring.safeZoneFinalRadius, 1f, authoring.safeZoneFirstTargetRadius),
+                    InitialDelay = Mathf.Max(0f, authoring.safeZoneInitialDelay),
+                    InterPhaseWait = Mathf.Max(0f, authoring.safeZoneInterPhaseWait),
+                    ShrinkDuration = Mathf.Max(1f, authoring.safeZoneShrinkDuration),
+                    CountdownDuration = Mathf.Clamp(authoring.safeZoneCountdownDuration, 0f, authoring.safeZoneInitialDelay),
+                    DamagePerTick = Mathf.Max(0f, authoring.safeZoneDamagePerTick),
+                    DamageInterval = Mathf.Max(0.1f, authoring.safeZoneDamageInterval),
+                    TotalPhases = Mathf.Max(1, authoring.safeZoneTotalPhases),
+                    Center = authoring.safeZoneCenter
                 });
                 AddComponent<RECONPlayerInput>(entity);
                 AddComponent<RECONCombatStats>(entity);
