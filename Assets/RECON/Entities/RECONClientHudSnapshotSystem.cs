@@ -53,6 +53,9 @@ namespace RECON
         public int ProximityMines;
         public int Tripwires;
         public int Barricades;
+        public int TripwireEventSequence;
+        public int LastTripwireDamage;
+        public bool LastTripwireElimination;
         public float FlashRemaining;
         public bool IsHealing;
         public float HealProgress;
@@ -215,6 +218,9 @@ namespace RECON.Entities
                     ProximityMines = health.ProximityMines,
                     Tripwires = health.Tripwires,
                     Barricades = health.Barricades,
+                    TripwireEventSequence = health.TripwireEventSequence,
+                    LastTripwireDamage = health.LastTripwireDamage,
+                    LastTripwireElimination = health.LastTripwireElimination,
                     FlashRemaining = health.FlashRemaining,
                     IsHealing = health.IsHealing,
                     HealProgress = health.HealProgress,
