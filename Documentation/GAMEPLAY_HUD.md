@@ -34,3 +34,10 @@ The status layer is created by `RECONGameplayHUD` when the HUD prefab is instant
 ## Validation status
 
 The scripts and generator have been committed to the `recon-code-completion` branch. They have **not** yet been opened, compiled or tested in Unity Editor or on an Android device. Verify the built-in Arial font resource and UI layout in the pinned Editor before treating the HUD as validated.
+
+
+## ECS hit markers and combat feedback
+
+In ECS matches, the dedicated server increments a replicated hit-confirm sequence only when a shot applies damage to a living player. The local HUD displays `HIT +N` using the actual damage applied (including armor absorption), and a separate server-confirmed elimination sequence displays `ELIMINATION`. Optional 2D hit/elimination AudioClips can be assigned to the `RECONGameplayHUD` component; leaving them empty is supported. The first replicated snapshot establishes a baseline and does not replay previous events.
+
+Ordinary hit feedback does not reveal the target's identity. Headshot indicators are intentionally absent until server-side hit-region metadata exists; the current capsule collision cannot reliably distinguish head from body. Verify the HUD component's audio references and safe-area placement in the generated mobile HUD prefab after opening the project in Unity.
