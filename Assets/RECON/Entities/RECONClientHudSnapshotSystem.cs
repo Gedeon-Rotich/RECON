@@ -86,6 +86,10 @@ namespace RECON
         public float SupplyDropDistance;
         public float SupplyDropDirectionX;
         public float SupplyDropDirectionZ;
+        public float PlayerWorldX;
+        public float PlayerWorldZ;
+        public float SupplyDropWorldX;
+        public float SupplyDropWorldZ;
     }
 
     /// <summary>
@@ -149,6 +153,8 @@ namespace RECON.Entities
                 float supplyDropDistance = float.MaxValue;
                 float supplyDropDirectionX = 0f;
                 float supplyDropDirectionZ = 0f;
+                float supplyDropWorldX = 0f;
+                float supplyDropWorldZ = 0f;
                 using (var deployables = deployableQuery.ToEntityArray(Allocator.Temp))
                 {
                     for (int i = 0; i < deployables.Length; i++)
@@ -202,6 +208,8 @@ namespace RECON.Entities
                         supplyDropDistance = distance;
                         supplyDropDirectionX = localDirection.x;
                         supplyDropDirectionZ = localDirection.z;
+                        supplyDropWorldX = state.EntityManager.GetComponentData<LocalTransform>(dropEntity).Position.x;
+                        supplyDropWorldZ = state.EntityManager.GetComponentData<LocalTransform>(dropEntity).Position.z;
                     }
                 }
 
@@ -282,7 +290,11 @@ namespace RECON.Entities
                     SupplyDropLanded = supplyDropLanded,
                     SupplyDropDistance = supplyDropVisible ? supplyDropDistance : 0f,
                     SupplyDropDirectionX = supplyDropDirectionX,
-                    SupplyDropDirectionZ = supplyDropDirectionZ
+                    SupplyDropDirectionZ = supplyDropDirectionZ,
+                    PlayerWorldX = playerPosition.x,
+                    PlayerWorldZ = playerPosition.z,
+                    SupplyDropWorldX = supplyDropWorldX,
+                    SupplyDropWorldZ = supplyDropWorldZ
                 });
 
                 // There should be exactly one locally owned player Ghost.
