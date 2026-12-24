@@ -4,7 +4,15 @@ using UnityEngine;
 
 namespace RECON.Entities
 {
-    public struct RECONLootSpawner : IComponentData { public uint RandomSeed; }
+    public struct RECONLootSpawner : IComponentData
+    {
+        public uint RandomSeed;
+        public float CommonWeight;
+        public float UncommonWeight;
+        public float RareWeight;
+        public float EpicWeight;
+        public float LegendaryWeight;
+    }
     public struct RECONLootSpawnPoint : IBufferElementData { public float3 Position; }
     public struct RECONLootTableEntry : IBufferElementData { public Entity Prefab; public float Weight; }
     public struct RECONWeaponDropPrefab : IBufferElementData { public int WeaponClass; public Entity Prefab; }
@@ -20,12 +28,26 @@ namespace RECON.Entities
         [SerializeField] private LootEntry[] lootTable;
         [SerializeField] private WeaponDropEntry[] weaponDropPrefabs;
         [SerializeField, Min(1)] private uint randomSeed = 73421;
+        [Header("Rarity Spawn Multipliers (relative weights)")]
+        [SerializeField, Min(0f)] private float commonWeight = 1f;
+        [SerializeField, Min(0f)] private float uncommonWeight = 0.55f;
+        [SerializeField, Min(0f)] private float rareWeight = 0.22f;
+        [SerializeField, Min(0f)] private float epicWeight = 0.08f;
+        [SerializeField, Min(0f)] private float legendaryWeight = 0.025f;
         private sealed class Baker : Baker<RECONLootSpawnerAuthoring>
         {
             public override void Bake(RECONLootSpawnerAuthoring authoring)
             {
                 var entity = GetEntity(TransformUsageFlags.None);
-                AddComponent(entity, new RECONLootSpawner { RandomSeed = math.max(1u, authoring.randomSeed) });
+                AddComponent(entity, new RECONLootSpawner
+                {
+                    RandomSeed = math.max(1u, authoring.randomSeed),
+                    CommonWeight = math.max(0f, authoring.commonWeight),
+                    UncommonWeight = math.max(0f, authoring.uncommonWeight),
+                    RareWeight = math.max(0f, authoring.rareWeight),
+                    EpicWeight = math.max(0f, authoring.epicWeight),
+                    LegendaryWeight = math.max(0f, authoring.legendaryWeight)
+                });
                 var points = AddBuffer<RECONLootSpawnPoint>(entity);
                 if (authoring.spawnPoints != null)
                     foreach (var point in authoring.spawnPoints)
