@@ -108,6 +108,9 @@ namespace RECON.Entities
                     ExplosionSequence = 0,
                     GrenadeType = thrownType,
                     SmokeDuration = thrownType == 2 ? config.SmokeCloudDuration : 0f,
+                    FragmentCount = config.FragmentCount,
+                    FragmentRange = config.FragmentRange,
+                    FragmentDamage = config.FragmentDamage,
                     Velocity = direction * config.LaunchSpeed + new float3(0f, 1.5f, 0f),
                     Gravity = config.Gravity,
                     BlastRadius = thrownType == 2 ? config.SmokeCloudRadius : config.BlastRadius,
@@ -272,11 +275,10 @@ namespace RECON.Entities
             EntityManager entityManager, CollisionWorld collisionWorld, float3 origin,
             RECONGrenade grenade, NativeArray<Entity> players)
         {
-            int count = math.clamp(12, 4, 48);
-            float range = 20f;
-            int damage = 8;
-            // Values are read from the server singleton in OnUpdate and copied into each projectile.
-            // Defaults are also held on the projectile so the Ghost remains self-contained.
+            int count = math.clamp(grenade.FragmentCount, 4, 48);
+            float range = math.max(1f, grenade.FragmentRange);
+            int damage = math.clamp(grenade.FragmentDamage, 1, 25);
+            // Projectile carries the server-baked tuning values for deterministic simulation.
             const float goldenAngle = 2.39996323f;
 
             for (int i = 0; i < count; i++)
