@@ -2,6 +2,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace RECON.Entities
@@ -22,6 +23,7 @@ namespace RECON.Entities
         {
             state.RequireForUpdate<NetworkStreamInGame>();
             state.RequireForUpdate<RECONDeployableConfig>();
+            state.RequireForUpdate<PhysicsWorldSingleton>();
             playerQuery = state.GetEntityQuery(
                 ComponentType.ReadOnly<RECONPlayerInput>(),
                 ComponentType.ReadWrite<RECONPlayerVitals>(),
@@ -38,6 +40,7 @@ namespace RECON.Entities
         public void OnUpdate(ref SystemState state)
         {
             var config = SystemAPI.GetSingleton<RECONDeployableConfig>();
+            var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
             float now = (float)SystemAPI.Time.ElapsedTime;
             using var players = playerQuery.ToEntityArray(Allocator.Temp);
 
@@ -68,10 +71,112 @@ namespace RECON.Entities
                     continue;
 
                 float3 forward = math.normalizesafe(math.mul(playerTransform.Rotation, new float3(0f, 0f, 1f)));
-                float3 position = playerTransform.Position + forward * config.PlacementDistance;
+                float3 desired = playerTransform.Position + forward * config.PlacementDistance;
+
+                // Ground snap: require a walkable surface rather than placing into mid-air
+                // or on a wall. Ignore the requesting player's own collider.
+                var groundRay = new RaycastInput
+                {
+                    Start = desired + new float3(0f, 3f, 0f),
+                    End = desired - new float3(0f, 6f, 0f),
+                    Filter = CollisionFilter.Default
+                };
+                using var groundHits = new NativeList<RaycastHit>(8, Allocator.Temp);
+                if (!collisionWorld.CastRay(groundRay, ref groundHits))
+                    continue;
+
+                int groundIndex = -1;
+                float groundFraction = float.MaxValue;
+                for (int hitIndex = 0; hitIndex < groundHits.Length; hitIndex++)
+                {
+                    var hit = groundHits[hitIndex];
+                    if (hit.Entity == player || hit.Fraction >= groundFraction)
+                        continue;
+                    groundIndex = hitIndex;
+                    groundFraction = hit.Fraction;
+                }
+                if (groundIndex < 0)
+                    continue;
+
+                var groundHit = groundHits[groundIndex];
+                float3 groundNormal = math.normalizesafe(groundHit.SurfaceNormal);
+                if (groundNormal.y < 0.75f)
+                    continue;
+
+                float3 position = groundHit.Position;
+                float3 forwardOnGround = math.normalizesafe(forward -
+                    groundNormal * math.dot(forward, groundNormal));
+                if (math.lengthsq(forwardOnGround) < 0.5f)
+                    continue;
+
+                // Check the approach corridor for walls/objects. Start just beyond
+                // the player's capsule so the player's own body is not treated as a wall.
+                var obstructionRay = new RaycastInput
+                {
+                    Start = playerTransform.Position + forward * 0.7f + new float3(0f, 0.8f, 0f),
+                    End = position + new float3(0f, 0.8f, 0f),
+                    Filter = CollisionFilter.Default
+                };
+                using var obstructionHits = new NativeList<RaycastHit>(8, Allocator.Temp);
+                if (collisionWorld.CastRay(obstructionRay, ref obstructionHits))
+                {
+                    bool blocked = false;
+                    for (int hitIndex = 0; hitIndex < obstructionHits.Length; hitIndex++)
+                    {
+                        var hit = obstructionHits[hitIndex];
+                        if (hit.Entity == player)
+                            continue;
+                        blocked = true;
+                        break;
+                    }
+                    if (blocked)
+                        continue;
+                }
+
+                // Keep deployables from stacking on top of one another.
+                bool overlapsDeployable = false;
+                using (var existing = deployableQuery.ToEntityArray(Allocator.Temp))
+                {
+                    float minimumSpacing = kind == 1 ? 1.25f : 1.8f;
+                    for (int existingIndex = 0; existingIndex < existing.Length; existingIndex++)
+                    {
+                        Entity other = existing[existingIndex];
+                        if (other == Entity.Null || !state.EntityManager.Exists(other))
+                            continue;
+                        float3 otherPosition = state.EntityManager.GetComponentData<LocalTransform>(other).Position;
+                        float2 delta = new float2(position.x - otherPosition.x, position.z - otherPosition.z);
+                        if (math.lengthsq(delta) < minimumSpacing * minimumSpacing)
+                        {
+                            overlapsDeployable = true;
+                            break;
+                        }
+                    }
+                }
+                if (overlapsDeployable)
+                    continue;
+
+                // Do not spawn a solid object directly inside another player's body.
+                bool overlapsPlayer = false;
+                for (int otherIndex = 0; otherIndex < players.Length; otherIndex++)
+                {
+                    Entity otherPlayer = players[otherIndex];
+                    if (otherPlayer == player || !state.EntityManager.Exists(otherPlayer))
+                        continue;
+                    float3 otherPosition = state.EntityManager.GetComponentData<LocalTransform>(otherPlayer).Position;
+                    float2 delta = new float2(position.x - otherPosition.x, position.z - otherPosition.z);
+                    if (math.lengthsq(delta) < 0.9f * 0.9f)
+                    {
+                        overlapsPlayer = true;
+                        break;
+                    }
+                }
+                if (overlapsPlayer)
+                    continue;
+
+                quaternion placementRotation = quaternion.LookRotationSafe(forwardOnGround, groundNormal);
                 Entity placed = state.EntityManager.Instantiate(prefab);
                 state.EntityManager.SetComponentData(placed,
-                    LocalTransform.FromPositionRotationScale(position, playerTransform.Rotation, 1f));
+                    LocalTransform.FromPositionRotationScale(position, placementRotation, 1f));
                 state.EntityManager.SetComponentData(placed, new RECONDeployable
                 {
                     OwnerNetworkId = owner.NetworkId,
