@@ -133,6 +133,7 @@ namespace RECON
             FlashbangHeld = false;
             ProximityMineHeld = false;
             ThrowGrenadePressed = false;
+            OpenSupplyDropPressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
