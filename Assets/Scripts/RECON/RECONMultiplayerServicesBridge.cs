@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using Unity.Services.Core;
@@ -7,6 +8,19 @@ using Unity.Services.Multiplayer;
 
 namespace RECON
 {
+    [Serializable]
+    public sealed class RECONOnlinePartyMember
+    {
+        public string PlayerId;
+        public string DisplayName;
+
+        public RECONOnlinePartyMember(string playerId, string displayName)
+        {
+            PlayerId = playerId;
+            DisplayName = displayName;
+        }
+    }
+
     /// <summary>
     /// First Unity Multiplayer Services integration layer for RECON.
     /// Creates and joins party sessions without starting gameplay networking.
@@ -34,6 +48,7 @@ namespace RECON
         public event Action<string> OnStatusChanged;
         public event Action<string> OnJoinCodeAvailable;
         public event Action<bool, string> OnOperationCompleted;
+        public event Action<IReadOnlyList<RECONOnlinePartyMember>, string, string, string> OnPartyRosterChanged;
 
         private async void Start()
         {
@@ -96,9 +111,11 @@ namespace RECON
                     MaxPlayers = Mathf.Clamp(maximumPartyPlayers, 1, 4),
                     Name = sessionName,
                     Type = PartySessionType
-                };
+                }.WithPlayerName(VisibilityPropertyOptions.Member);
 
                 currentSession = await MultiplayerService.Instance.CreateSessionAsync(options);
+                SubscribeToSession();
+                PublishPartyRoster();
                 string message = "Party created. Share join code: " + currentSession.Code;
                 SetStatus(message);
                 OnJoinCodeAvailable?.Invoke(currentSession.Code);
@@ -136,10 +153,12 @@ namespace RECON
                 JoinSessionOptions options = new JoinSessionOptions
                 {
                     Type = PartySessionType
-                };
+                }.WithPlayerName(VisibilityPropertyOptions.Member);
 
                 currentSession = await MultiplayerService.Instance.JoinSessionByCodeAsync(
                     joinCode.Trim(), options);
+                SubscribeToSession();
+                PublishPartyRoster();
 
                 string message = "Joined party session " + currentSession.Id;
                 SetStatus(message);
@@ -170,8 +189,10 @@ namespace RECON
             SetStatus("Leaving party session...");
             try
             {
+                UnsubscribeFromSession();
                 await currentSession.LeaveAsync();
                 currentSession = null;
+                PublishEmptyPartyRoster();
                 SetStatus("You left the online party.");
                 OnJoinCodeAvailable?.Invoke(string.Empty);
                 OnOperationCompleted?.Invoke(true, "Party session left.");
@@ -189,6 +210,79 @@ namespace RECON
             {
                 isBusy = false;
             }
+        }
+
+
+        private void SubscribeToSession()
+        {
+            if (currentSession == null)
+                return;
+
+            currentSession.PlayerJoined += OnSessionPlayerChanged;
+            currentSession.PlayerHasLeft += OnSessionPlayerChanged;
+            currentSession.PlayerPropertiesChanged += OnSessionPlayerPropertiesChanged;
+            currentSession.RemovedFromSession += OnRemovedFromSession;
+        }
+
+        private void UnsubscribeFromSession()
+        {
+            if (currentSession == null)
+                return;
+
+            currentSession.PlayerJoined -= OnSessionPlayerChanged;
+            currentSession.PlayerHasLeft -= OnSessionPlayerChanged;
+            currentSession.PlayerPropertiesChanged -= OnSessionPlayerPropertiesChanged;
+            currentSession.RemovedFromSession -= OnRemovedFromSession;
+        }
+
+        private void OnSessionPlayerChanged(string playerId)
+        {
+            PublishPartyRoster();
+        }
+
+        private void OnSessionPlayerPropertiesChanged()
+        {
+            PublishPartyRoster();
+        }
+
+        private void OnRemovedFromSession()
+        {
+            UnsubscribeFromSession();
+            currentSession = null;
+            PublishEmptyPartyRoster();
+            OnJoinCodeAvailable?.Invoke(string.Empty);
+            SetStatus("You were removed from the online party.");
+        }
+
+        private void PublishPartyRoster()
+        {
+            if (currentSession == null)
+            {
+                PublishEmptyPartyRoster();
+                return;
+            }
+
+            List<RECONOnlinePartyMember> members = new List<RECONOnlinePartyMember>();
+            foreach (var player in currentSession.Players)
+            {
+                string displayName = player.GetPlayerName();
+                if (string.IsNullOrWhiteSpace(displayName))
+                    displayName = "Player " + player.Id.Substring(0, Math.Min(6, player.Id.Length));
+
+                members.Add(new RECONOnlinePartyMember(player.Id, displayName));
+            }
+
+            string localId = AuthenticationService.Instance.PlayerId;
+            OnPartyRosterChanged?.Invoke(members, currentSession.Host, localId, currentSession.Id);
+        }
+
+        private void PublishEmptyPartyRoster()
+        {
+            OnPartyRosterChanged?.Invoke(
+                new List<RECONOnlinePartyMember>(), string.Empty,
+                AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn
+                    ? AuthenticationService.Instance.PlayerId : string.Empty,
+                string.Empty);
         }
 
         private async Task<bool> EnsureReadyAsync()
@@ -216,6 +310,8 @@ namespace RECON
             OnStatusChanged = null;
             OnJoinCodeAvailable = null;
             OnOperationCompleted = null;
+            OnPartyRosterChanged = null;
+            UnsubscribeFromSession();
         }
     }
 }
