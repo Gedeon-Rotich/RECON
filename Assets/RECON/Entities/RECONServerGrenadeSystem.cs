@@ -44,37 +44,56 @@ namespace RECON.Entities
             float dt = math.max(0f, SystemAPI.Time.DeltaTime);
             var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
 
-            // Throw requests are validated and consumed only by the server.
-            foreach (var (input, vitals, transform, owner, throwState, entity) in
+            // Hold begins fuse cooking on the server; release launches with the remaining fuse.
+            foreach (var (input, vitals, playerTransform, owner, throwState, entity) in
                      SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONPlayerVitals>,
                          RefRO<LocalTransform>, RefRO<GhostOwner>, RefRW<RECONGrenadeThrowState>>()
                          .WithAll<Simulate, RECONPlayerTag>().WithEntityAccess())
             {
-                if (!input.ValueRO.ThrowGrenade.IsSet)
-                    continue;
-
                 var health = vitals.ValueRW;
                 var cooldown = throwState.ValueRW;
                 var match = state.EntityManager.GetComponentData<RECONMatchRuntime>(entity);
-                if (match.State != 2 || health.IsEliminated || health.Health <= 0 ||
-                    health.Grenades <= 0 || now < cooldown.NextAllowedThrowTime)
+                bool canCook = match.State == 2 && !health.IsEliminated && health.Health > 0 &&
+                    health.Grenades > 0 && now >= cooldown.NextAllowedThrowTime;
+
+                if (input.ValueRO.GrenadeHeld)
+                {
+                    if (!cooldown.IsCooking && canCook)
+                    {
+                        cooldown.IsCooking = true;
+                        cooldown.CookStartTime = now;
+                    }
+                    throwState.ValueRW = cooldown;
+                }
+
+                if (!cooldown.IsCooking)
+                    continue;
+
+                float cookedFor = math.max(0f, now - cooldown.CookStartTime);
+                bool autoRelease = cookedFor >= math.max(0.25f, config.FuseSeconds - 0.15f);
+                if (input.ValueRO.GrenadeHeld && !autoRelease)
+                    continue;
+
+                cooldown.IsCooking = false;
+                throwState.ValueRW = cooldown;
+                if (!canCook)
                     continue;
 
                 float pitch = math.radians(math.clamp(input.ValueRO.AimPitchDegrees, -45f, 55f));
                 quaternion pitchRotation = quaternion.RotateX(pitch);
                 float3 direction = math.normalizesafe(math.mul(
-                    transform.ValueRO.Rotation,
+                    playerTransform.ValueRO.Rotation,
                     math.mul(pitchRotation, new float3(0f, 0f, 1f))));
-                float3 spawnPosition = transform.ValueRO.Position +
+                float3 spawnPosition = playerTransform.ValueRO.Position +
                     new float3(0f, 1.35f, 0f) + direction * 0.55f;
 
                 Entity grenadeEntity = state.EntityManager.Instantiate(config.Prefab);
                 state.EntityManager.SetComponentData(grenadeEntity,
-                    LocalTransform.FromPositionRotationScale(spawnPosition, transform.ValueRO.Rotation, 1f));
+                    LocalTransform.FromPositionRotationScale(spawnPosition, playerTransform.ValueRO.Rotation, 1f));
                 state.EntityManager.SetComponentData(grenadeEntity, new RECONGrenade
                 {
                     OwnerNetworkId = owner.ValueRO.NetworkId,
-                    FuseRemaining = config.FuseSeconds,
+                    FuseRemaining = math.max(0f, config.FuseSeconds - cookedFor),
                     Exploded = false,
                     ExplosionSequence = 0,
                     Velocity = direction * config.LaunchSpeed + new float3(0f, 1.5f, 0f),
