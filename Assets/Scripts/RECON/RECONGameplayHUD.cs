@@ -151,7 +151,8 @@ namespace RECON
                             snapshot.LastDamageSource == 3 ? "GRENADE  " :
                             snapshot.LastDamageSource == 4 ? "SHRAPNEL  " :
                             snapshot.LastDamageSource == 5 ? "PROXIMITY MINE  " :
-                            snapshot.LastDamageSource == 6 ? "TRIPWIRE  " : "";
+                            snapshot.LastDamageSource == 6 ? "TRIPWIRE  " :
+                            snapshot.LastDamageSource == 7 ? "EXPLOSIVE PROP  " : "";
                         if (snapshot.LastArmorDamage > 0 && snapshot.LastHealthDamage > 0)
                             damageTakenText.text = source + "ARMOR -" + snapshot.LastArmorDamage + "   HEALTH -" + snapshot.LastHealthDamage;
                         else if (snapshot.LastHealthDamage > 0)
