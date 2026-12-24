@@ -45,6 +45,7 @@ namespace RECON
         public int Bandages;
         public int Medkits;
         public int Grenades;
+        public int SmokeGrenades;
         public bool IsHealing;
         public float HealProgress;
         public int HealItemKind;
@@ -148,6 +149,7 @@ namespace RECON.Entities
                     Bandages = health.Bandages,
                     Medkits = health.Medkits,
                     Grenades = health.Grenades,
+                    SmokeGrenades = health.SmokeGrenades,
                     IsHealing = health.IsHealing,
                     HealProgress = health.HealProgress,
                     HealItemKind = health.HealItemKind,
