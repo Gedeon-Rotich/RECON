@@ -8,6 +8,7 @@ Working branch: `recon-code-completion`
 - Unity Editor: 6000.7.0f1 (Unity 6.7 LTS baseline)
 - Multiplayer package: `com.unity.netcode` 7.1.0
 - UI package: `com.unity.ugui` 2.0.0
+- Multiplayer Services SDK: `com.unity.services.multiplayer` 2.4.0
 - Primary platform: Android
 - Rendering direction: Universal Render Pipeline (URP)
 - Existing MonoBehaviour scripts remain the prototype while the ECS migration is built alongside them.
@@ -25,13 +26,17 @@ Keep the Editor version consistent across development machines.
 
 Netcode for Entities 7.x is the Unity 6.7 generation of Unity Netcode. It has breaking API changes compared with the older Netcode for Entities 1.x line. Do not copy older 1.x examples into this project without checking the 7.x documentation.
 
-The manifest includes Netcode for Entities and Unity UI (uGUI), used by the mobile HUD generator. Entities, Entities Graphics, Collections, Mathematics, URP and the Input System are delivered as Editor core packages in this Unity generation. Use the versions supplied by the selected Editor unless Unity's package documentation explicitly directs otherwise. Create the URP pipeline and renderer assets inside the Editor; installing the core package alone does not assign a render pipeline asset.
+The manifest includes Netcode for Entities, Unity UI (uGUI), and Unity Multiplayer Services SDK. The Multiplayer Services package provides session management for online parties and future matchmaking. Entities, Entities Graphics, Collections, Mathematics, URP and the Input System are delivered as Editor core packages in this Unity generation. Use the versions supplied by the selected Editor unless Unity's package documentation explicitly directs otherwise. Create the URP pipeline and renderer assets inside the Editor; installing the core package alone does not assign a render pipeline asset.
 
 The existing scripts use the legacy `UnityEngine.Input` API. During the initial compatibility phase, configure Active Input Handling to **Both** so the existing prototype continues to accept input. Do not remove or rewrite the legacy input code until the replacement has been tested.
 
 ## Current project state
 
 The repository contains project baseline files, gameplay prototype scripts, documentation and Editor utilities. The Editor utilities generate the starter scene/player prefab and mobile HUD, but the generated assets still need to be created and validated inside Unity. The project does not yet contain verified URP renderer assets, production scenes/prefabs, Android Player Settings, ECS gameplay systems or network Ghost prefabs.
+
+## Configure Unity Multiplayer Services
+
+Link the project to a Unity Dashboard project in **Edit → Project Settings → Services** before testing online sessions. See [MULTIPLAYER_SERVICES_SETUP.md](MULTIPLAYER_SERVICES_SETUP.md) for authentication, party session setup, limitations, and validation steps.
 
 ## Generate the prototype bootstrap scene
 
