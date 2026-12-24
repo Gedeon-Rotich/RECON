@@ -209,11 +209,18 @@ namespace RECON.Entities
                         if (!state.EntityManager.Exists(attacker)) continue;
                         if (state.EntityManager.GetComponentData<GhostOwner>(attacker).NetworkId != grenade.OwnerNetworkId)
                             continue;
-                        if (state.EntityManager.HasComponent<RECONCombatStats>(attacker))
+                        if (attacker != victim && state.EntityManager.HasComponent<RECONCombatStats>(attacker))
                         {
                             var stats = state.EntityManager.GetComponentData<RECONCombatStats>(attacker);
                             stats.DamageDealt += appliedDamage;
-                            if (victimVitals.IsEliminated) stats.Kills++;
+                            stats.HitConfirmSequence++;
+                            stats.LastHitDamage = appliedDamage;
+                            stats.LastHitWasHeadshot = false;
+                            if (victimVitals.IsEliminated)
+                            {
+                                stats.Kills++;
+                                stats.EliminationConfirmSequence++;
+                            }
                             state.EntityManager.SetComponentData(attacker, stats);
                         }
                         break;
