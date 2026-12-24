@@ -226,3 +226,10 @@ Assign separate weighted loot table entries and use the existing Ghost pickup pr
 - Press **F** or tap **DISARM** to request disarming. The server selects the nearest armed mine within 2.25 metres and despawns only that mine. A request cannot target a client-supplied entity or position; eliminated players cannot disarm.
 - The mobile DISARM button is always visible in this prototype HUD. It only succeeds when an armed mine is close enough. Mine warning visibility depends on the mine Ghost being relevant to the client.
 - No disarm progress/channel, enemy-only restriction, mine ownership/team filtering, warning beep, or anti-cheat telemetry is included yet. Unity Ghost replication and multi-client behavior still require runtime validation.
+
+### Tripwires and barricades
+
+- Pickup kind **11** grants tripwire charges (cap 3); kind **12** grants barricade charges (cap 2).
+- Press **O** or tap **WIRE** to place an alarm tripwire ahead of the player. It spans 3 metres and triggers once when a non-owner player crosses within 0.45 metres of its line. The triggered state replicates; this first version does not deal damage.
+- Press **P** or tap **COVER** to place a barricade ahead of the player. The barricade prefab needs a Ghost Authoring Component, `RECONDeployableGhostAuthoring`, and a baked Unity Physics collider. Weapon hits reduce its 250-point default durability until it despawns.
+- Add `RECONDeployableAuthoring` once to the shared multiplayer Entities SubScene and assign both prefabs. Register both in the Ghost Collection. Placement uses a fixed forward offset and cooldown; terrain snapping, overlap validation, team filtering and placement preview remain future work.
