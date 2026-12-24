@@ -132,3 +132,21 @@ The owning client's HUD snapshot forwards these values to `RECONGameplayHUD`. Th
 The event payload deliberately contains no victim network ID or display name for ordinary damage. Headshot feedback is not enabled: the current player collision representation does not identify head/body hit regions, so labeling a hit as a headshot would be fabricated. Add server-validated hitbox/body-region metadata before enabling headshot indicators.
 
 Validation: source-level changes only. Ghost serialization, reliable event observation under packet loss/low update rates, UI layout, audio import, and Android audio playback still require Unity Editor and multiplayer testing.
+
+
+## Server-authoritative headshot hitboxes
+
+Headshots use a dedicated child collider entity rather than inferring a headshot from a capsule impact height.
+
+- Add `RECONPlayerHitboxAuthoring` to a child GameObject under the player Ghost root.
+- Add a separate `Physics Shape Authoring` collider to that child and shape it to cover only the head. Keep it compact and avoid extending it through walls or the torso.
+- Set the serialized head damage multiplier (default 2.0; clamped 1.0–4.0).
+- The Baker maps the child collider entity back to the owning player Ghost entity. The server resolves the hitbox to that owner before applying damage.
+- If the root capsule and head collider both register at effectively the same impact depth, the server may prefer the head collider for that same player. A nearer world collider still blocks the shot.
+- The server applies the multiplier before armor absorption, then publishes a replicated headshot confirmation sequence and the actual damage applied. No client-provided hit region or damage value is trusted.
+
+Important baking check: the child collider must appear as its own raycast hit entity carrying `RECONPlayerHitbox`. If Unity Physics folds the child shape into a parent compound collider in the selected prefab hierarchy, this metadata will not be present on the raycast entity and headshots will safely fall back to ordinary body damage. Verify this in the baked Entities hierarchy and Physics Debugger before enabling the feature in production.
+
+The HUD displays `HEADSHOT +damage` on the owning client. Headshot audio reuses the optional hit-confirm clip; a dedicated headshot sound can be added after audio tuning.
+
+Validation remains pending: child collider baking, hit ordering, armor/headshot damage math, wall occlusion, Ghost replication, and multi-client tests must be run in Unity.
