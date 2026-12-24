@@ -57,6 +57,7 @@ namespace RECON.Entities
                         RECONServerLootPickupSystem.StoreActiveAmmo(ref inventoryState, weaponState);
                         inventoryState.SelectedSlot = requestedSlot;
                         weaponConfig = GetWeaponProfile(requestedType);
+                        RECONWeaponAttachmentUtility.Apply(ref weaponConfig, inventoryState, requestedSlot);
                         weaponState.MagazineAmmo = math.clamp(GetSlotMagazine(inventoryState, requestedSlot), 0, weaponConfig.MagazineCapacity);
                         weaponState.ReserveAmmo = math.clamp(GetSlotReserve(inventoryState, requestedSlot), 0, 300);
                         weaponState.NextAllowedShotTime = 0f;
@@ -226,6 +227,81 @@ namespace RECON.Entities
                 case 5: return new RECONWeaponConfig { Damage = 22f, Range = 80f, FireRate = 4f, ReloadDuration = 1.4f, MagazineCapacity = 15, StartingReserveAmmo = 60 };
                 default: return new RECONWeaponConfig { Damage = 25f, Range = 200f, FireRate = 8f, ReloadDuration = 2f, MagazineCapacity = 30, StartingReserveAmmo = 120 };
             }
+        }
+    }
+
+    /// <summary>Deterministic server-side attachment modifiers shared by weapon equip and pickup flows.</summary>
+    internal static class RECONWeaponAttachmentUtility
+    {
+        public static int Get(RECONWeaponInventory inventory, int slot, int category)
+        {
+            if (slot == 0)
+                return category == 1 ? inventory.Slot0Optic : category == 2 ? inventory.Slot0Barrel : category == 3 ? inventory.Slot0AttachmentMagazine : inventory.Slot0Grip;
+            if (slot == 1)
+                return category == 1 ? inventory.Slot1Optic : category == 2 ? inventory.Slot1Barrel : category == 3 ? inventory.Slot1AttachmentMagazine : inventory.Slot1Grip;
+            return category == 1 ? inventory.Slot2Optic : category == 2 ? inventory.Slot2Barrel : category == 3 ? inventory.Slot2AttachmentMagazine : inventory.Slot2Grip;
+        }
+
+        public static void Set(ref RECONWeaponInventory inventory, int slot, int category, int id)
+        {
+            if (slot == 0)
+            {
+                if (category == 1) inventory.Slot0Optic = id;
+                else if (category == 2) inventory.Slot0Barrel = id;
+                else if (category == 3) inventory.Slot0AttachmentMagazine = id;
+                else if (category == 4) inventory.Slot0Grip = id;
+            }
+            else if (slot == 1)
+            {
+                if (category == 1) inventory.Slot1Optic = id;
+                else if (category == 2) inventory.Slot1Barrel = id;
+                else if (category == 3) inventory.Slot1AttachmentMagazine = id;
+                else if (category == 4) inventory.Slot1Grip = id;
+            }
+            else
+            {
+                if (category == 1) inventory.Slot2Optic = id;
+                else if (category == 2) inventory.Slot2Barrel = id;
+                else if (category == 3) inventory.Slot2AttachmentMagazine = id;
+                else if (category == 4) inventory.Slot2Grip = id;
+            }
+        }
+
+        public static void Clear(ref RECONWeaponInventory inventory, int slot)
+        {
+            Set(ref inventory, slot, 1, 0);
+            Set(ref inventory, slot, 2, 0);
+            Set(ref inventory, slot, 3, 0);
+            Set(ref inventory, slot, 4, 0);
+        }
+
+        public static void CopyToLoot(RECONWeaponInventory inventory, int slot, ref RECONLootItem loot)
+        {
+            loot.OpticAttachment = Get(inventory, slot, 1);
+            loot.BarrelAttachment = Get(inventory, slot, 2);
+            loot.MagazineAttachment = Get(inventory, slot, 3);
+            loot.GripAttachment = Get(inventory, slot, 4);
+        }
+
+        public static void CopyFromLoot(ref RECONWeaponInventory inventory, int slot, RECONLootItem loot)
+        {
+            Set(ref inventory, slot, 1, loot.OpticAttachment);
+            Set(ref inventory, slot, 2, loot.BarrelAttachment);
+            Set(ref inventory, slot, 3, loot.MagazineAttachment);
+            Set(ref inventory, slot, 4, loot.GripAttachment);
+        }
+
+        public static void Apply(ref RECONWeaponConfig config, RECONWeaponInventory inventory, int slot)
+        {
+            int optic = Get(inventory, slot, 1);
+            int barrel = Get(inventory, slot, 2);
+            int magazine = Get(inventory, slot, 3);
+            int grip = Get(inventory, slot, 4);
+            if (optic == 1) config.Range *= 1.10f;
+            else if (optic == 2) config.Range *= 1.20f;
+            if (barrel == 1) config.Range *= 1.10f;
+            if (magazine == 1) config.MagazineCapacity = math.max(1, (int)math.ceil(config.MagazineCapacity * 1.5f));
+            if (grip == 1) config.ReloadDuration *= 0.85f;
         }
     }
 }
