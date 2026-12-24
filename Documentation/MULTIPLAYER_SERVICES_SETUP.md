@@ -36,7 +36,9 @@ The party session uses the `recon-party` session type and a maximum of four play
 
 ## Current integration boundary
 
-The service bridge is not yet wired to the lobby screen's buttons or to the local `RECONLobbyManager` player roster. A successful online join therefore does not yet populate the four visual squad slots. That is the next integration task.
+The lobby HUD now exposes **Create Online Party**, **Join by Code**, **Copy Invite Code**, and **Leave Online Party** controls. It displays the service status and the current invite code. These controls call `RECONMultiplayerServicesBridge` directly.
+
+The online session roster is still not mapped into `RECONLobbyManager.PartyMembers`. The four visible squad slots therefore remain the local prototype roster and must not be interpreted as proof that remote members have synchronized. The next networking task is to inspect and implement supported session-member synchronization, then add server-controlled readiness and party leadership rules.
 
 Anonymous sign-in is suitable for development and testing. Before release, add an account-linking strategy so players can recover their identity across reinstalls and devices. Never treat a client-reported display name, operator unlock, ready state, or match result as authoritative.
 
@@ -58,3 +60,14 @@ Unity Gaming Services usage can incur costs depending on services and volume. Re
 - [ ] No gameplay Netcode connection is started by the party-session flow.
 
 No Unity Editor compile, Dashboard setup, live session test, or Android test has been completed by this repository change.
+
+## Lobby UI online controls
+
+The runtime lobby HUD discovers `RECONMultiplayerServicesBridge` in the scene and subscribes to its status and join-code events. Use the generated lobby scene/prefab created through **RECON → Lobby → Create Lobby UI**. If the bridge is missing, rerun the builder so it can attach the component to the lobby manager.
+
+- **Create Online Party** creates a service session with the configured maximum party size (currently capped at four).
+- **Join by Code** uses the entered service-generated code.
+- **Copy Invite Code** copies the current code through Unity's system clipboard API. Clipboard behavior must be verified on Android.
+- **Leave Online Party** leaves the current service session.
+
+These buttons do not create or leave a local `RECONLobbyManager` party, do not synchronize player names/operators/readiness, and do not start gameplay networking. Test with two separate authenticated clients after linking the project to Unity Dashboard.
