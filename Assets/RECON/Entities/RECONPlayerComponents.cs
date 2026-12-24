@@ -19,6 +19,7 @@ namespace RECON.Entities
     {
         [GhostField] public int Health;
         [GhostField] public int Armor;
+        [GhostField] public bool IsEliminated;
     }
 
     /// <summary>
@@ -48,6 +49,13 @@ namespace RECON.Entities
         public float ReloadDuration;
         public int MagazineCapacity;
         public int StartingReserveAmmo;
+    }
+
+    /// <summary>Replicated combat totals maintained only by the server.</summary>
+    public struct RECONCombatStats : IComponentData
+    {
+        [GhostField] public int Kills;
+        [GhostField] public float DamageDealt;
     }
 
     /// <summary>Ammo and reload state replicated from the authoritative server.</summary>
@@ -118,9 +126,11 @@ namespace RECON.Entities
                 AddComponent(entity, new RECONPlayerVitals
                 {
                     Health = Mathf.Max(1, authoring.startingHealth),
-                    Armor = Mathf.Max(0, authoring.startingArmor)
+                    Armor = Mathf.Max(0, authoring.startingArmor),
+                    IsEliminated = false
                 });
                 AddComponent<RECONPlayerInput>(entity);
+                AddComponent<RECONCombatStats>(entity);
                 AddComponent(entity, new RECONWeaponConfig
                 {
                     Damage = Mathf.Max(0f, authoring.weaponDamage),
