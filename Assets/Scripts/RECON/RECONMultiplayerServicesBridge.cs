@@ -323,6 +323,38 @@ namespace RECON
             }
         }
 
+        /// <summary>Removes another member using the SDK-enforced host-only session operation.</summary>
+        public async Task<bool> RemovePartyMemberAsync(string playerId)
+        {
+            if (currentSession == null)
+                return Complete(false, "There is no active online party.");
+            if (!currentSession.IsHost)
+                return Complete(false, "Only the current online party host can remove members.");
+            if (string.IsNullOrWhiteSpace(playerId))
+                return Complete(false, "Select a party member to remove.");
+            if (string.Equals(playerId, AuthenticationService.Instance.PlayerId, StringComparison.Ordinal))
+                return Complete(false, "You cannot remove yourself. Use Leave Party instead.");
+            bool targetExists = false;
+            foreach (var player in currentSession.Players)
+                if (player.Id == playerId) { targetExists = true; break; }
+            if (!targetExists)
+                return Complete(false, "That player is no longer in this party.");
+            isBusy = true;
+            SetStatus("Removing party member...");
+            try
+            {
+                await currentSession.AsHost().RemovePlayerAsync(playerId);
+                PublishPartyRoster();
+                return Complete(true, "Party member removed.");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                return Complete(false, "Could not remove party member: " + exception.Message);
+            }
+            finally { isBusy = false; }
+        }
+
         /// <summary>Only the actual Unity session host can change shared queue settings.</summary>
         public async Task<bool> SetPartySettingsAsync(int gameMode, int squadSize)
         {
