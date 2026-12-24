@@ -70,6 +70,7 @@ namespace RECON
                 multiplayerServices.OnStatusChanged += OnOnlineStatusChanged;
                 multiplayerServices.OnJoinCodeAvailable += OnJoinCodeAvailable;
                 multiplayerServices.OnPartyRosterChanged += OnPartyRosterChanged;
+                multiplayerServices.OnPartySettingsChanged += OnPartySettingsChanged;
             }
         }
 
@@ -84,6 +85,7 @@ namespace RECON
                 multiplayerServices.OnStatusChanged -= OnOnlineStatusChanged;
                 multiplayerServices.OnJoinCodeAvailable -= OnJoinCodeAvailable;
                 multiplayerServices.OnPartyRosterChanged -= OnPartyRosterChanged;
+                multiplayerServices.OnPartySettingsChanged -= OnPartySettingsChanged;
             }
         }
 
@@ -151,7 +153,7 @@ namespace RECON
             findMatchButton = CreateButton(actionRow.transform, "FIND MATCH", OnFindMatch);
             cancelButton = CreateButton(actionRow.transform, "CANCEL SEARCH", OnCancelSearch);
 
-            CreateText(root, "ONLINE MEMBERS SYNC FROM UNITY. Ready state, operator picks and matchmaking are still local prototype features.", 14, 48);
+            CreateText(root, "ONLINE: readiness and host queue settings sync through Unity sessions. Operator picks and matchmaking are still prototype features.", 14, 48);
         }
 
         private void Refresh()
@@ -291,6 +293,13 @@ namespace RECON
             Refresh();
         }
 
+        private void OnPartySettingsChanged(int gameMode, int squadSize)
+        {
+            if (lobbyManager != null)
+                lobbyManager.ApplyOnlinePartySettings(gameMode, squadSize);
+            Refresh();
+        }
+
         private void OnJoinCodeAvailable(string code)
         {
             if (joinCodeText != null)
@@ -327,7 +336,7 @@ namespace RECON
             return input;
         }
 
-        private void OnReady()
+        private async void OnReady()
         {
             if (lobbyManager == null)
                 return;
@@ -338,7 +347,13 @@ namespace RECON
                 local = lobbyManager.GetPlayer(lobbyManager.LocalPlayerId);
             }
             if (local != null)
-                lobbyManager.SetReady(local.PlayerId, !local.IsReady);
+            {
+                bool nextReady = !local.IsReady;
+                if (multiplayerServices != null && multiplayerServices.HasPartySession)
+                    await multiplayerServices.SetLocalReadyAsync(nextReady);
+                else
+                    lobbyManager.SetReady(local.PlayerId, nextReady);
+            }
             Refresh();
         }
 
@@ -356,21 +371,50 @@ namespace RECON
             Refresh();
         }
 
-        private void OnModeChanged(int index)
+        private async void OnModeChanged(int index)
         {
             if (lobbyManager == null || !lobbyManager.IsPartyLeader)
                 return;
-            lobbyManager.SetGameMode(index == 0 ? GameMode.BattleRoyale : GameMode.TeamDeathmatch);
+            GameMode mode = index == 0 ? GameMode.BattleRoyale : GameMode.TeamDeathmatch;
+            if (multiplayerServices != null && multiplayerServices.HasPartySession)
+            {
+                if (!multiplayerServices.IsCurrentPlayerSessionHost)
+                {
+                    OnOnlineStatusChanged("Only the online party host can change game mode.");
+                    Refresh();
+                    return;
+                }
+                int squadSize = mode == GameMode.TeamDeathmatch ? 4 : (int)lobbyManager.SelectedSquadSize;
+                await multiplayerServices.SetPartySettingsAsync((int)mode, squadSize);
+            }
+            else
+            {
+                lobbyManager.SetGameMode(mode);
+            }
             Refresh();
         }
 
-        private void OnSquadSizeChanged(int index)
+        private async void OnSquadSizeChanged(int index)
         {
             if (lobbyManager == null || !lobbyManager.IsPartyLeader)
                 return;
             RECONSquadSize size = index == 0 ? RECONSquadSize.Solo :
                 index == 1 ? RECONSquadSize.Duo : RECONSquadSize.Squad;
-            lobbyManager.SetSquadSize(size);
+            if (multiplayerServices != null && multiplayerServices.HasPartySession)
+            {
+                if (!multiplayerServices.IsCurrentPlayerSessionHost)
+                {
+                    OnOnlineStatusChanged("Only the online party host can change squad size.");
+                    Refresh();
+                    return;
+                }
+                await multiplayerServices.SetPartySettingsAsync(
+                    (int)lobbyManager.SelectedGameMode, (int)size);
+            }
+            else
+            {
+                lobbyManager.SetSquadSize(size);
+            }
             Refresh();
         }
 
