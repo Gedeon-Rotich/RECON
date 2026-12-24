@@ -40,6 +40,8 @@ namespace RECON
         private Text smokeGrenadeButtonText;
         private Text flashbangButtonText;
         private Text mineButtonText;
+        private Text mineWarningText;
+        private Text disarmMineButtonText;
         private Image flashbangOverlay;
         private readonly Image[] healingRingSegments = new Image[24];
         private Image screenFlash;
@@ -345,6 +347,11 @@ namespace RECON
             healingStatusText = CreateText("HealingStatus", root, new Vector2(0.5f, 0f),
                 new Vector2(0f, 205f), new Vector2(360f, 34f), TextAnchor.MiddleCenter);
             healingStatusText.text = string.Empty;
+            mineWarningText = CreateText("ArmedMineWarning", root, new Vector2(0.5f, 1f),
+                new Vector2(0f, -155f), new Vector2(420f, 38f), TextAnchor.MiddleCenter);
+            mineWarningText.fontSize = Mathf.Max(18, textSize - 3);
+            mineWarningText.color = new Color(1f, 0.28f, 0.12f, 1f);
+            mineWarningText.text = string.Empty;
             GameObject healButtonObject = new GameObject("UseHealingItemButton", typeof(RectTransform), typeof(Image), typeof(Button));
             healButtonObject.transform.SetParent(root, false);
             RectTransform healRect = healButtonObject.GetComponent<RectTransform>();
@@ -425,6 +432,18 @@ namespace RECON
             mineButtonText = CreateText("ProximityMineButtonLabel", mineRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
             mineButtonText.fontSize = Mathf.Max(16, textSize - 5); mineButtonText.raycastTarget = false;
             mineButtonText.text = "MINE  [I]";
+
+            GameObject disarmMineButtonObject = new GameObject("DisarmMineButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            disarmMineButtonObject.transform.SetParent(root, false);
+            RectTransform disarmMineRect = disarmMineButtonObject.GetComponent<RectTransform>();
+            disarmMineRect.anchorMin = new Vector2(0.5f, 0f); disarmMineRect.anchorMax = new Vector2(0.5f, 0f);
+            disarmMineRect.pivot = new Vector2(0.5f, 0f); disarmMineRect.anchoredPosition = new Vector2(0f, 285f);
+            disarmMineRect.sizeDelta = new Vector2(150f, 52f);
+            disarmMineButtonObject.GetComponent<Image>().color = new Color(0.12f, 0.28f, 0.16f, 0.92f);
+            disarmMineButtonObject.AddComponent<MobileControlButton>().Configure(MobileControlAction.DisarmMine);
+            disarmMineButtonText = CreateText("DisarmMineButtonLabel", disarmMineRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(145f, 46f), TextAnchor.MiddleCenter);
+            disarmMineButtonText.fontSize = Mathf.Max(16, textSize - 5); disarmMineButtonText.raycastTarget = false;
+            disarmMineButtonText.text = "DISARM [F]";
 
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
@@ -531,6 +550,10 @@ namespace RECON
                     : "SMOKE  x" + ecsSnapshot.SmokeGrenades;
                 flashbangButtonText.text = "FLASH  x" + ecsSnapshot.Flashbangs;
                 mineButtonText.text = "MINE  x" + ecsSnapshot.ProximityMines;
+                mineWarningText.text = ecsSnapshot.NearbyArmedMine
+                    ? "WARNING · ARMED MINE " + GetDamageDirectionArrow(ecsSnapshot.NearbyMineDirectionX, ecsSnapshot.NearbyMineDirectionZ) + "  " + ecsSnapshot.NearbyMineDistance.ToString("0.0") + "m"
+                    : string.Empty;
+                disarmMineButtonText.text = ecsSnapshot.NearbyArmedMine ? "DISARM MINE [F]" : "DISARM [F]";
                 healingStatusText.text = ecsSnapshot.IsHealing
                     ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
