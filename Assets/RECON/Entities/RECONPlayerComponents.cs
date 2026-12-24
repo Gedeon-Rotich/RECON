@@ -44,6 +44,7 @@ namespace RECON.Entities
         public float AimPitchDegrees;
         public InputEvent Reload;
         public InputEvent Pickup;
+        public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
     /// <summary>Server-owned weapon tuning baked onto each player Ghost.</summary>
@@ -55,6 +56,15 @@ namespace RECON.Entities
         public float ReloadDuration;
         public int MagazineCapacity;
         public int StartingReserveAmmo;
+    }
+
+    /// <summary>Three replicated weapon slots. Weapon types: 0 empty, 1 rifle, 2 SMG, 3 shotgun, 4 sniper, 5 pistol.</summary>
+    public struct RECONWeaponInventory : IComponentData
+    {
+        [GhostField] public int SelectedSlot;
+        [GhostField] public int Slot0Type; [GhostField] public int Slot0Magazine; [GhostField] public int Slot0Reserve;
+        [GhostField] public int Slot1Type; [GhostField] public int Slot1Magazine; [GhostField] public int Slot1Reserve;
+        [GhostField] public int Slot2Type; [GhostField] public int Slot2Magazine; [GhostField] public int Slot2Reserve;
     }
 
     /// <summary>Replicated match lifecycle snapshot, copied to each player Ghost by the server.</summary>
@@ -227,6 +237,13 @@ namespace RECON.Entities
                 });
                 AddComponent<RECONPlayerInput>(entity);
                 AddComponent<RECONCombatStats>(entity);
+                AddComponent(entity, new RECONWeaponInventory
+                {
+                    SelectedSlot = 0,
+                    Slot0Type = 1,
+                    Slot0Magazine = Mathf.Max(1, authoring.weaponMagazineCapacity),
+                    Slot0Reserve = Mathf.Max(0, authoring.weaponStartingReserveAmmo)
+                });
                 AddComponent(entity, new RECONWeaponConfig
                 {
                     Damage = Mathf.Max(0f, authoring.weaponDamage),
