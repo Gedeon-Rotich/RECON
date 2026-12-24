@@ -192,6 +192,17 @@ namespace RECON
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
                 ammoText.text = "RIFLE   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "");
                 combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt);
+                aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
+                if (ecsSnapshot.MatchState == 1)
+                    matchText.text = "MATCH STARTS IN  " + FormatTime(ecsSnapshot.WarmupRemaining);
+                else if (ecsSnapshot.MatchState == 2)
+                    matchText.text = "BATTLE ROYALE   IN PROGRESS   " + FormatTime(ecsSnapshot.MatchRemainingTime);
+                else if (ecsSnapshot.MatchState == 3)
+                    matchText.text = ecsSnapshot.WinnerNetworkId != 0
+                        ? "MATCH COMPLETE   WINNER ID " + ecsSnapshot.WinnerNetworkId
+                        : "MATCH COMPLETE   NO WINNER";
+                else
+                    matchText.text = "WAITING FOR PLAYERS";
                 if (ecsSnapshot.IsEliminated) ammoText.text = "ELIMINATED";
             }
             else
