@@ -42,7 +42,7 @@ The bridge now listens for Unity session player-join, player-left, and player-pr
 
 **Now synchronized in the party session:** each player writes their own member-visible `recon_ready` player property; the bridge reads it from every member and refreshes the roster. The session host writes member-visible `recon_game_mode` and `recon_squad_size` session properties. Only the actual SDK session host can save those settings, and the HUD refreshes all clients when session properties change. Battle Royale supports Solo/Duo/Squad; Team Deathmatch forces Squad (4). The host cannot select a squad size smaller than the current party.
 
-**Still prototype-only:** server-side operator unlock validation, matchmaking requests, and match allocation. Operator selections are synchronized as member-visible player properties for lobby display; they are not trusted as proof that an operator is unlocked. Ready status and queue settings are lobby coordination data, not proof of player eligibility or gameplay authority. The dedicated match server must independently validate the party and own all match decisions.
+**Still prototype-only:** server-side operator unlock validation, matchmaking requests, and match allocation. The party's Find Match button must not submit one independent matchmaking request per client. See [MATCHMAKING_ARCHITECTURE.md](MATCHMAKING_ARCHITECTURE.md) for the 100-player queue design and the required trusted backend flow. The current party session is retained while the group ticket is created; Unity's Sessions matchmaking convenience flow is not used as a substitute for a multi-player party ticket. Operator selections are synchronized as member-visible player properties for lobby display; they are not trusted as proof that an operator is unlocked. Ready status and queue settings are lobby coordination data, not proof of player eligibility or gameplay authority. The dedicated match server must independently validate the party and own all match decisions.
 
 Anonymous sign-in is suitable for development and testing. Before release, add an account-linking strategy so players can recover their identity across reinstalls and devices. Never treat a client-reported display name, operator unlock, ready state, or match result as authoritative.
 
@@ -101,3 +101,8 @@ Unity's session data permissions and APIs are documented in [Manage properties a
 
 
 Operator values currently use the configured operator array index. All clients need the same operator catalog ordering for names to match. Before release, replace array indices with stable operator IDs and validate unlock entitlements on the dedicated server.
+
+
+## Matchmaking implementation boundary
+
+The repository now defines the proposed Battle Royale queue as `recon-br-100`, with a maximum of four players per ticket and up to 100 players in a match. This is a design contract only: the queue is not deployed, no ticket endpoint is connected, and no dedicated hosting provider has been selected. A trusted backend must validate the party session and create one Matchmaker ticket containing all ready party members. Do not enable the Find Match button as a live queue until that backend and hosting allocation flow are deployed.
