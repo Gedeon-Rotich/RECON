@@ -42,6 +42,21 @@ namespace RECON.Entities
 
             Entity canonicalEntity = entities[0];
             RECONMatchRuntime runtime = runtimeLookup[canonicalEntity];
+
+            // A newly spawned Ghost begins with default baked state. Prefer the
+            // most advanced existing match snapshot so a late entity cannot reset it.
+            for (int i = 1; i < entities.Length; i++)
+            {
+                var candidate = runtimeLookup[entities[i]];
+                if (candidate.MatchSequence > runtime.MatchSequence ||
+                    (candidate.MatchSequence == runtime.MatchSequence &&
+                     candidate.State > runtime.State))
+                {
+                    canonicalEntity = entities[i];
+                    runtime = candidate;
+                }
+            }
+
             RECONMatchConfig config = configLookup[canonicalEntity];
 
             int registered = 0;
