@@ -28,13 +28,14 @@ namespace RECON.Entities
             float now = (float)SystemAPI.Time.ElapsedTime;
             var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
 
-            foreach (var (input, config, weapon, combat, shooterVitals, transform, shooterOwner, shooterEntity) in
+            foreach (var (input, config, weapon, combat, shooterVitals, matchRuntime, transform, shooterOwner, shooterEntity) in
                      SystemAPI.Query<
                              RefRO<RECONPlayerInput>,
                              RefRO<RECONWeaponConfig>,
                              RefRW<RECONWeaponState>,
                              RefRW<RECONCombatStats>,
                              RefRO<RECONPlayerVitals>,
+                             RefRO<RECONMatchRuntime>,
                              RefRO<LocalTransform>,
                              RefRO<GhostOwner>>()
                          .WithAll<Simulate, RECONPlayerTag>()
@@ -44,8 +45,9 @@ namespace RECON.Entities
                 var weaponConfig = config.ValueRO;
                 var command = input.ValueRO;
 
-                // An eliminated player cannot fire or reload into the active match.
-                if (shooterVitals.ValueRO.IsEliminated || shooterVitals.ValueRO.Health <= 0)
+                // Weapons are disabled until the server starts the match and after completion.
+                if (matchRuntime.ValueRO.State != 2 ||
+                    shooterVitals.ValueRO.IsEliminated || shooterVitals.ValueRO.Health <= 0)
                 {
                     weapon.ValueRW = weaponState;
                     continue;
