@@ -39,7 +39,7 @@ namespace RECON.Entities
         [GhostField] public int DamageFeedbackSequence;
         [GhostField] public int LastArmorDamage;
         [GhostField] public int LastHealthDamage;
-        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment, 3 = grenade pressure blast, 4 = grenade shrapnel, 5 = proximity mine
+        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment, 3 = grenade pressure blast, 4 = grenade shrapnel, 5 = proximity mine, 6 = tripwire
         [GhostField] public int ArmorBreakSequence;
         [GhostField] public int Bandages;
         [GhostField] public int Medkits;
@@ -49,6 +49,9 @@ namespace RECON.Entities
         [GhostField] public int ProximityMines;
         [GhostField] public int Tripwires;
         [GhostField] public int Barricades;
+        [GhostField] public int TripwireEventSequence;
+        [GhostField] public int LastTripwireDamage;
+        [GhostField] public bool LastTripwireElimination;
         [GhostField] public float FlashRemaining;
         [GhostField] public bool IsHealing;
         [GhostField] public float HealProgress;
