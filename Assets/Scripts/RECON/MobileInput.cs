@@ -23,6 +23,7 @@ namespace RECON
         public static bool JumpPressed { get; set; }
         public static bool ReloadPressed { get; private set; }
         public static bool PickupPressed { get; private set; }
+        public static bool DropWeaponPressed { get; private set; }
 
         /// <summary>Zero-based weapon slot request; -1 means none this frame.</summary>
         public static int WeaponSlotPressed { get; private set; } = -1;
@@ -60,6 +61,7 @@ namespace RECON
         public static void PressJump() => JumpPressed = true;
         public static void PressReload() => ReloadPressed = true;
         public static void PressPickup() => PickupPressed = true;
+        public static void PressDropWeapon() => DropWeaponPressed = true;
 
         public static void PressWeaponSlot(int slotIndex)
         {
@@ -76,6 +78,7 @@ namespace RECON
             JumpPressed = false;
             ReloadPressed = false;
             PickupPressed = false;
+            DropWeaponPressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
@@ -91,6 +94,7 @@ namespace RECON
             JumpPressed = false;
             ReloadPressed = false;
             PickupPressed = false;
+            DropWeaponPressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
