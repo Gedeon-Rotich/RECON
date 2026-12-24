@@ -14,6 +14,7 @@ namespace RECON.Entities
         [GhostField] public int DestructionSequence;
         [GhostField] public float BlastRadius;
         [GhostField] public int BlastDamage;
+        [GhostField] public float ChainReactionRadius;
     }
 
     /// <summary>
@@ -27,6 +28,7 @@ namespace RECON.Entities
         [SerializeField, Min(1)] private int health = 150;
         [SerializeField, Min(1f)] private float blastRadius = 8f;
         [SerializeField, Min(1)] private int blastDamage = 100;
+        [SerializeField, Min(0f)] private float chainReactionRadius = 5f;
 
         private sealed class Baker : Baker<RECONDestructibleAuthoring>
         {
@@ -39,7 +41,8 @@ namespace RECON.Entities
                     Health = Mathf.Max(1, authoring.health),
                     MaxHealth = Mathf.Max(1, authoring.health),
                     BlastRadius = Mathf.Max(1f, authoring.blastRadius),
-                    BlastDamage = Mathf.Max(1, authoring.blastDamage)
+                    BlastDamage = Mathf.Max(1, authoring.blastDamage),
+                    ChainReactionRadius = Mathf.Max(0f, authoring.chainReactionRadius)
                 });
             }
         }
