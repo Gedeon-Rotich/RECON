@@ -28,7 +28,7 @@ namespace RECON.Entities
             float now = (float)SystemAPI.Time.ElapsedTime;
             var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
 
-            foreach (var (input, config, weapon, combat, shooterVitals, matchRuntime, transform, shooterOwner, shooterEntity) in
+            foreach (var (input, config, weapon, inventory, combat, shooterVitals, matchRuntime, transform, shooterOwner, shooterEntity) in
                      SystemAPI.Query<
                              RefRO<RECONPlayerInput>,
                              RefRW<RECONWeaponConfig>,
@@ -56,14 +56,13 @@ namespace RECON.Entities
                     {
                         RECONServerLootPickupSystem.StoreActiveAmmo(ref inventoryState, weaponState);
                         inventoryState.SelectedSlot = requestedSlot;
-                        SetSlotSelection(ref inventoryState, requestedSlot);
                         weaponState.MagazineAmmo = GetSlotMagazine(inventoryState, requestedSlot);
                         weaponState.ReserveAmmo = GetSlotReserve(inventoryState, requestedSlot);
                         weaponState.NextAllowedShotTime = 0f;
                         weaponState.IsReloading = false;
                         weaponState.ReloadEndTime = 0f;
-                        weaponConfig.ValueRW = GetWeaponProfile(requestedType);
-                        weaponConfig = weaponConfig.ValueRO;
+                        weaponConfig = GetWeaponProfile(requestedType);
+                        config.ValueRW = weaponConfig;
                     }
                 }
                 inventory.ValueRW = inventoryState;
@@ -216,7 +215,6 @@ namespace RECON.Entities
         private static int GetSlotType(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Type : slot == 1 ? inv.Slot1Type : inv.Slot2Type;
         private static int GetSlotMagazine(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Magazine : slot == 1 ? inv.Slot1Magazine : inv.Slot2Magazine;
         private static int GetSlotReserve(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Reserve : slot == 1 ? inv.Slot1Reserve : inv.Slot2Reserve;
-        private static void SetSlotSelection(ref RECONWeaponInventory inv, int slot) { inv.SelectedSlot = slot; }
 
         private static RECONWeaponConfig GetWeaponProfile(int weaponType)
         {
