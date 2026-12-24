@@ -17,6 +17,10 @@ namespace RECON
         public int Slot0WeaponType;
         public int Slot1WeaponType;
         public int Slot2WeaponType;
+        public int SelectedOptic;
+        public int SelectedBarrel;
+        public int SelectedMagazineAttachment;
+        public int SelectedGrip;
         public bool IsReloading;
         public bool IsEliminated;
         public int Kills;
@@ -92,6 +96,10 @@ namespace RECON.Entities
                     Slot0WeaponType = loadout.Slot0Type,
                     Slot1WeaponType = loadout.Slot1Type,
                     Slot2WeaponType = loadout.Slot2Type,
+                    SelectedOptic = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 1),
+                    SelectedBarrel = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 2),
+                    SelectedMagazineAttachment = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 3),
+                    SelectedGrip = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 4),
                     IsReloading = ammo.IsReloading,
                     IsEliminated = health.IsEliminated,
                     Kills = stats.Kills,
