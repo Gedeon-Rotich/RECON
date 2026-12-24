@@ -12,7 +12,15 @@ namespace RECON.Entities
         [GhostField] public bool IsLanded;
         [GhostField] public int DropSequence;
         [GhostField] public bool ParachuteDeployed;
+        [GhostField] public bool IsOpening;
+        [GhostField] public bool IsOpened;
+        [GhostField] public bool IsContested;
+        [GhostField] public float OpenProgress;
         public float LandingY;
+        public Entity OpeningPlayer;
+        public float OpeningStartedAt;
+        public float ContestUntil;
+        public int OpeningDamageSequence;
         public bool RewardsSpawned;
         public bool ClientPresentedBeacon;
     }
