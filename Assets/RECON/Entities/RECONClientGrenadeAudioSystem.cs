@@ -46,9 +46,9 @@ namespace RECON.Entities
                 {
                     var p = transform.ValueRO.Position;
                     if (grenade.ValueRO.GrenadeType == 2)
-                        RECON.PlaySmokeAt(new Vector3(p.x, p.y, p.z), grenade.ValueRO.BlastRadius, grenade.ValueRO.SmokeDuration);
+                        RECONWorldAudioEmitter.PlaySmokeAt(new Vector3(p.x, p.y, p.z), grenade.ValueRO.BlastRadius, grenade.ValueRO.SmokeDuration);
                     else
-                        RECON.PlayExplosionAt(new Vector3(p.x, p.y, p.z));
+                        RECONWorldAudioEmitter.PlayExplosionAt(new Vector3(p.x, p.y, p.z));
                 }
                 observedSequences[entity] = sequence;
             }
