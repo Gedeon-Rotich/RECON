@@ -33,13 +33,17 @@ namespace RECON
         [SerializeField] private string displayName;
         [SerializeField] private int selectedOperatorIndex = -1;
         [SerializeField] private bool isReady;
-        [SerializeField] private bool isPartyLeader;\n        [SerializeField] private int squadNumber = 1;\n        [SerializeField] private int squadSlot = 1;
+        [SerializeField] private bool isPartyLeader;
+        [SerializeField] private int squadNumber = 1;
+        [SerializeField] private int squadSlot = 1;
 
         public string PlayerId => playerId;
         public string DisplayName => displayName;
         public int SelectedOperatorIndex => selectedOperatorIndex;
         public bool IsReady => isReady;
-        public bool IsPartyLeader => isPartyLeader;\n        public int SquadNumber => squadNumber;\n        public int SquadSlot => squadSlot;
+        public bool IsPartyLeader => isPartyLeader;
+        public int SquadNumber => squadNumber;
+        public int SquadSlot => squadSlot;
 
         public RECONLobbyPlayer(string id, string name, bool partyLeader)
         {
@@ -56,7 +60,12 @@ namespace RECON
             selectedOperatorIndex = index;
             isReady = false;
         }
-        internal void SetPartyLeader(bool leader) => isPartyLeader = leader;\n        internal void SetSquadPosition(int number, int slot)\n        {\n            squadNumber = number;\n            squadSlot = slot;\n        }
+        internal void SetPartyLeader(bool leader) => isPartyLeader = leader;
+        internal void SetSquadPosition(int number, int slot)
+        {
+            squadNumber = number;
+            squadSlot = slot;
+        }
     }
 
     /// <summary>
@@ -68,7 +77,8 @@ namespace RECON
     {
         [Header("Party Rules")]
         [SerializeField, Min(1)] private int partyCapacity = 4;
-        [SerializeField] private GameMode selectedGameMode = GameMode.BattleRoyale;\n        [SerializeField] private RECONSquadSize selectedSquadSize = RECONSquadSize.Squad;
+        [SerializeField] private GameMode selectedGameMode = GameMode.BattleRoyale;
+        [SerializeField] private RECONSquadSize selectedSquadSize = RECONSquadSize.Squad;
         [SerializeField] private string localPlayerId = "local-player";
         [SerializeField] private string localDisplayName = "Player";
 
@@ -80,7 +90,9 @@ namespace RECON
         private string lastError = string.Empty;
 
         public RECONLobbyState State => lobbyState;
-        public GameMode SelectedGameMode => selectedGameMode;\n        public RECONSquadSize SelectedSquadSize => selectedSquadSize;\n        public int CurrentSquadCapacity => (int)selectedSquadSize;
+        public GameMode SelectedGameMode => selectedGameMode;
+        public RECONSquadSize SelectedSquadSize => selectedSquadSize;
+        public int CurrentSquadCapacity => (int)selectedSquadSize;
         public string PartyId => partyId;
         public string LastError => lastError;
         public int PartyCapacity => partyCapacity;
