@@ -72,6 +72,13 @@ namespace RECON.Entities
                 var selected = state.EntityManager.GetComponentData<RECONSupplyDrop>(nearestCrate);
                 if (selected.IsOpening && selected.OpeningPlayer != playerEntity)
                 {
+                    int challengerSquad = state.EntityManager.HasComponent<RECONSquadMembership>(playerEntity)
+                        ? state.EntityManager.GetComponentData<RECONSquadMembership>(playerEntity).SquadId : 0;
+                    // Teammates can approach/help defend without cancelling their own opener.
+                    // A zero/unknown squad never grants friendly status.
+                    if (challengerSquad != 0 && challengerSquad == selected.OpeningSquadId)
+                        continue;
+
                     selected.IsOpening = false;
                     selected.IsContested = true;
                     selected.OpenProgress = 0f;
