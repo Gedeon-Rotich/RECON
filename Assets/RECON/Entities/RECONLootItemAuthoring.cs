@@ -35,5 +35,7 @@ namespace RECON.Entities
         [GhostField] public int Amount;
         [GhostField] public float PickupRadius;
         [GhostField] public int WeaponClass;
+        [GhostField] public int MagazineAmmo;
+        [GhostField] public int ReserveAmmo;
     }
 }
