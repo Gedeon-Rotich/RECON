@@ -33,6 +33,9 @@ namespace RECON.Entities
         [GhostField] public float DamageReceived;
         [GhostField] public int LastKillerNetworkId;
         [GhostField] public int EliminationSequence;
+        [GhostField] public int DamageDirectionSequence;
+        [GhostField] public float DamageDirectionX;
+        [GhostField] public float DamageDirectionZ;
     }
 
     /// <summary>
