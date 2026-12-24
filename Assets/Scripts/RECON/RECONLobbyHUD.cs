@@ -210,7 +210,7 @@ namespace RECON
             readyButton.interactable = lobbyManager.State == RECONLobbyState.MainMenu ||
                 (lobbyManager.State == RECONLobbyState.InParty && local != null);
             findMatchButton.interactable = lobbyManager.State == RECONLobbyState.InParty &&
-                lobbyManager.IsPartyLeader && lobbyManager.PartyCount > 0;
+                lobbyManager.IsPartyLeader && lobbyManager.AreAllPartyMembersReady;
             cancelButton.interactable = lobbyManager.State == RECONLobbyState.Searching;
 
             bool leader = lobbyManager.IsPartyLeader;
