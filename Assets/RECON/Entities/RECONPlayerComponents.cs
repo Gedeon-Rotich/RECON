@@ -12,6 +12,14 @@ namespace RECON.Entities
     {
     }
 
+    /// <summary>Server-only metadata attached to a separately baked player hitbox collider entity.</summary>
+    public struct RECONPlayerHitbox : IComponentData
+    {
+        public Entity PlayerEntity;
+        public int Region; // 1 = head
+        public float DamageMultiplier;
+    }
+
     /// <summary>
     /// Replicated vitals. Only server gameplay systems should modify these values.
     /// </summary>
@@ -110,6 +118,8 @@ namespace RECON.Entities
         [GhostField] public int HitConfirmSequence;
         [GhostField] public int EliminationConfirmSequence;
         [GhostField] public int LastHitDamage;
+        [GhostField] public int HeadshotConfirmSequence;
+        [GhostField] public bool LastHitWasHeadshot;
     }
 
     /// <summary>Ammo and reload state replicated from the authoritative server.</summary>
