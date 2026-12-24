@@ -14,7 +14,8 @@ Status: Initial server-authoritative pickup path committed. Unity import, Ghost 
 |---|---:|---|
 | Health | 0 | Restores health up to MaxHealth |
 | Armor | 1 | Restores armor up to MaxArmor |
-| Ammunition | 2 | Adds reserve ammo to the active weapon |\n| Weapon | 3 | Adds a weapon to the first free inventory slot |
+| Ammunition | 2 | Adds reserve ammo to the active weapon |
+| Weapon | 3 | Adds a weapon to the first free inventory slot |
 
 The ECS player now has three replicated weapon slots. Slot 1 starts with an assault rifle; slots 2 and 3 begin empty. Weapon pickup Ghosts can grant an SMG, shotgun, sniper rifle, pistol or another rifle. The server inserts the pickup into the first free slot and leaves it in the world if both extra slots are occupied.
 
