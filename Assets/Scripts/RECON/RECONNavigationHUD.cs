@@ -27,6 +27,27 @@ namespace RECON
         private RectTransform playerMarker;
         private Text compassText;
         private Text mapLabel;
+        private RectTransform safeZoneRing;
+        private Image[] safeZoneSegments;
+        private RECONClientHudSnapshot ecsSnapshot;
+        private bool hasEcsSnapshot;
+        private const int SafeZoneSegmentCount = 48;
+
+        private void OnEnable()
+        {
+            RECONClientHudEvents.SnapshotUpdated += OnEcsSnapshotUpdated;
+        }
+
+        private void OnDisable()
+        {
+            RECONClientHudEvents.SnapshotUpdated -= OnEcsSnapshotUpdated;
+        }
+
+        private void OnEcsSnapshotUpdated(RECONClientHudSnapshot snapshot)
+        {
+            ecsSnapshot = snapshot;
+            hasEcsSnapshot = true;
+        }
 
         private void Awake()
         {
@@ -40,6 +61,7 @@ namespace RECON
                 ResolvePlayer();
 
             UpdateMap();
+            UpdateSafeZoneRing();
             UpdateCompass();
         }
 
@@ -103,6 +125,8 @@ namespace RECON
                 new Vector2(1f, 0.33f), new Vector2(0f, 1f));
             CreateGridLine(mapContent, new Vector2(0f, 0.66f),
                 new Vector2(1f, 0.66f), new Vector2(0f, 1f));
+
+            BuildSafeZoneRing();
 
             GameObject marker = new GameObject("PlayerMarker",
                 typeof(RectTransform), typeof(Image));
@@ -210,6 +234,77 @@ namespace RECON
 
             playerMarker.localRotation = Quaternion.Euler(
                 0f, 0f, rotateMapWithPlayer ? 0f : -heading);
+        }
+
+
+        private void BuildSafeZoneRing()
+        {
+            GameObject ring = new GameObject("SafeZoneBoundary",
+                typeof(RectTransform));
+            ring.transform.SetParent(mapContent, false);
+            safeZoneRing = ring.GetComponent<RectTransform>();
+            safeZoneRing.anchorMin = new Vector2(0.5f, 0.5f);
+            safeZoneRing.anchorMax = new Vector2(0.5f, 0.5f);
+            safeZoneRing.pivot = new Vector2(0.5f, 0.5f);
+            safeZoneRing.anchoredPosition = Vector2.zero;
+            safeZoneSegments = new Image[SafeZoneSegmentCount];
+
+            for (int i = 0; i < SafeZoneSegmentCount; i++)
+            {
+                GameObject segment = new GameObject("Segment_" + i,
+                    typeof(RectTransform), typeof(Image));
+                segment.transform.SetParent(safeZoneRing, false);
+                Image image = segment.GetComponent<Image>();
+                image.color = new Color(0.25f, 0.9f, 1f, 0.95f);
+                image.raycastTarget = false;
+                safeZoneSegments[i] = image;
+            }
+
+            safeZoneRing.gameObject.SetActive(false);
+        }
+
+        private void UpdateSafeZoneRing()
+        {
+            if (safeZoneRing == null || safeZoneSegments == null)
+                return;
+
+            if (!hasEcsSnapshot || !ecsSnapshot.SafeZoneActive ||
+                ecsSnapshot.SafeZoneRadius <= 0f || mapContent.rect.width <= 0f)
+            {
+                safeZoneRing.gameObject.SetActive(false);
+                return;
+            }
+
+            safeZoneRing.gameObject.SetActive(true);
+            float halfMap = Mathf.Max(1f, mapWorldSize) * 0.5f;
+            float centerX = (ecsSnapshot.SafeZoneCenterX - mapWorldCenter.x) / halfMap;
+            float centerY = (ecsSnapshot.SafeZoneCenterY - mapWorldCenter.y) / halfMap;
+            safeZoneRing.anchoredPosition = new Vector2(
+                centerX * mapContent.rect.width * 0.5f,
+                centerY * mapContent.rect.height * 0.5f);
+
+            float radiusPixels = ecsSnapshot.SafeZoneRadius /
+                Mathf.Max(1f, mapWorldSize) * mapContent.rect.width;
+            float circumference = 2f * Mathf.PI * radiusPixels;
+            float segmentLength = circumference / SafeZoneSegmentCount + 1f;
+
+            for (int i = 0; i < SafeZoneSegmentCount; i++)
+            {
+                RectTransform segment = safeZoneSegments[i].rectTransform;
+                float angle = i * (360f / SafeZoneSegmentCount);
+                float radians = angle * Mathf.Deg2Rad;
+                segment.anchorMin = new Vector2(0.5f, 0.5f);
+                segment.anchorMax = new Vector2(0.5f, 0.5f);
+                segment.pivot = new Vector2(0.5f, 0.5f);
+                segment.anchoredPosition = new Vector2(
+                    Mathf.Cos(radians) * radiusPixels,
+                    Mathf.Sin(radians) * radiusPixels);
+                segment.sizeDelta = new Vector2(segmentLength, 2.5f);
+                segment.localRotation = Quaternion.Euler(0f, 0f, angle + 90f);
+                safeZoneSegments[i].color = ecsSnapshot.SafeZoneShrinking
+                    ? new Color(1f, 0.55f, 0.2f, 1f)
+                    : new Color(0.25f, 0.9f, 1f, 0.95f);
+            }
         }
 
         private void UpdateCompass()
