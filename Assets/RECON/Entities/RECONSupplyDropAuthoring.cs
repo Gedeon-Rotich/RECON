@@ -24,6 +24,10 @@ namespace RECON.Entities
         public int OpeningDamageSequence;
         public bool RewardsSpawned;
         public bool ClientPresentedBeacon;
+        // Client-only edge guards: these never influence server gameplay.
+        public bool ClientPresentedOpening;
+        public bool ClientPresentedOpened;
+        public bool ClientPresentedContest;
     }
 
     public struct RECONSupplyDropConfig : IComponentData
