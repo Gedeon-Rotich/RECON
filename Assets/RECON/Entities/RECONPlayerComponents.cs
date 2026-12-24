@@ -18,7 +18,9 @@ namespace RECON.Entities
     public struct RECONPlayerVitals : IComponentData
     {
         [GhostField] public int Health;
+        [GhostField] public int MaxHealth;
         [GhostField] public int Armor;
+        [GhostField] public int MaxArmor;
         [GhostField] public bool IsEliminated;
         [GhostField] public float DamageReceived;
         [GhostField] public int LastKillerNetworkId;
@@ -129,7 +131,9 @@ namespace RECON.Entities
                 AddComponent(entity, new RECONPlayerVitals
                 {
                     Health = Mathf.Max(1, authoring.startingHealth),
+                    MaxHealth = Mathf.Max(1, authoring.startingHealth),
                     Armor = Mathf.Max(0, authoring.startingArmor),
+                    MaxArmor = Mathf.Max(0, authoring.startingArmor),
                     IsEliminated = false
                 });
                 AddComponent<RECONPlayerInput>(entity);
