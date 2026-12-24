@@ -22,8 +22,8 @@ namespace RECON.Entities
         {
             if (lootQuery.IsEmptyIgnoreFilter) return;
             using var lootEntities = lootQuery.ToEntityArray(Allocator.Temp);
-            foreach (var (input, vitals, weapon, playerTransform, match) in
-                     SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONPlayerVitals>, RefRW<RECONWeaponState>, RefRO<LocalTransform>, RefRO<RECONMatchRuntime>>()
+            foreach (var (input, vitals, weapon, inventory, playerTransform, match) in
+                     SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONPlayerVitals>, RefRW<RECONWeaponState>, RefRW<RECONWeaponInventory>, RefRO<LocalTransform>, RefRO<RECONMatchRuntime>>()
                          .WithAll<Simulate, RECONPlayerTag>())
             {
                 if (!input.ValueRO.Pickup.IsSet || match.ValueRO.State != 2 || vitals.ValueRO.IsEliminated || vitals.ValueRO.Health <= 0) continue;
@@ -47,12 +47,33 @@ namespace RECON.Entities
                 {
                     case 0: { int before = playerVitals.Health; playerVitals.Health = math.min(playerVitals.MaxHealth, playerVitals.Health + loot.Amount); accepted = playerVitals.Health > before; break; }
                     case 1: { int before = playerVitals.Armor; playerVitals.Armor = math.min(playerVitals.MaxArmor, playerVitals.Armor + loot.Amount); accepted = playerVitals.Armor > before; break; }
-                    case 2: { var ws = weapon.ValueRW; int before = ws.ReserveAmmo; ws.ReserveAmmo = math.min(300, ws.ReserveAmmo + loot.Amount); accepted = ws.ReserveAmmo > before; weapon.ValueRW = ws; break; }
+                    case 2: { var ws = weapon.ValueRW; int before = ws.ReserveAmmo; ws.ReserveAmmo = math.min(300, ws.ReserveAmmo + loot.Amount); accepted = ws.ReserveAmmo > before; weapon.ValueRW = ws; if (accepted) StoreActiveAmmo(ref inventory.ValueRW, ws); break; }
+                    case 3:
+                    {
+                        int slot = inventory.ValueRO.Slot1Type == 0 ? 1 : inventory.ValueRO.Slot2Type == 0 ? 2 : -1;
+                        if (slot < 0 || loot.WeaponClass < 1 || loot.WeaponClass > 5) break;
+                        var inv = inventory.ValueRW;
+                        if (slot == 1) { inv.Slot1Type = loot.WeaponClass; inv.Slot1Magazine = 30; inv.Slot1Reserve = 90; }
+                        else { inv.Slot2Type = loot.WeaponClass; inv.Slot2Magazine = 30; inv.Slot2Reserve = 90; }
+                        inventory.ValueRW = inv;
+                        accepted = true;
+                        break;
+                    }
                 }
                 if (!accepted) continue;
                 vitals.ValueRW = playerVitals;
                 state.EntityManager.DestroyEntity(nearest); // server despawn replicates through Netcode
             }
+        }
+    }
+
+    internal static void StoreActiveAmmo(ref RECONWeaponInventory inventory, RECONWeaponState weapon)
+    {
+        switch (inventory.SelectedSlot)
+        {
+            case 0: inventory.Slot0Magazine = weapon.MagazineAmmo; inventory.Slot0Reserve = weapon.ReserveAmmo; break;
+            case 1: inventory.Slot1Magazine = weapon.MagazineAmmo; inventory.Slot1Reserve = weapon.ReserveAmmo; break;
+            case 2: inventory.Slot2Magazine = weapon.MagazineAmmo; inventory.Slot2Reserve = weapon.ReserveAmmo; break;
         }
     }
 }
