@@ -34,6 +34,10 @@ namespace RECON.Entities
         [SerializeField, Range(0f, 1f)] private float bounceDamping = 0.55f;
         [SerializeField, Min(0.25f)] private float postExplosionLifetime = 1.5f;
         [SerializeField, Range(1, 8)] private int maximumInventory = 4;
+        [Header("Smoke Grenade")]
+        [SerializeField, Min(1f)] private float smokeCloudDuration = 14f;
+        [SerializeField, Min(1f)] private float smokeCloudRadius = 6f;
+        [SerializeField, Range(1, 8)] private int maximumSmokeInventory = 3;
 
         private sealed class Baker : Baker<RECONGrenadeAuthoring>
         {
@@ -54,7 +58,10 @@ namespace RECON.Entities
                     ThrowCooldown = Mathf.Max(0.1f, authoring.throwCooldown),
                     BounceDamping = Mathf.Clamp01(authoring.bounceDamping),
                     PostExplosionLifetime = Mathf.Max(0.25f, authoring.postExplosionLifetime),
-                    MaximumInventory = Mathf.Clamp(authoring.maximumInventory, 1, 8)
+                    MaximumInventory = Mathf.Clamp(authoring.maximumInventory, 1, 8),
+                    SmokeCloudDuration = Mathf.Max(1f, authoring.smokeCloudDuration),
+                    SmokeCloudRadius = Mathf.Max(1f, authoring.smokeCloudRadius),
+                    MaximumSmokeInventory = Mathf.Clamp(authoring.maximumSmokeInventory, 1, 8)
                 });
             }
         }
