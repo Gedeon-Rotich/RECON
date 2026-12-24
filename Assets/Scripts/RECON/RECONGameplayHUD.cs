@@ -1,0 +1,312 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RECON
+{
+    /// <summary>
+    /// Runtime information HUD for the local gameplay prototype.
+    /// Values are read from local MonoBehaviour systems and are not network-authoritative.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public class RECONGameplayHUD : MonoBehaviour
+    {
+        [Header("Optional References")]
+        [SerializeField] private PlayerHealth playerHealth;
+        [SerializeField] private WeaponInventory weaponInventory;
+        [SerializeField] private MatchManager matchManager;
+        [SerializeField] private BattleRoyaleController battleRoyaleController;
+        [SerializeField] private SafeZoneController safeZoneController;
+
+        [Header("Appearance")]
+        [SerializeField] private int textSize = 24;
+        [SerializeField] private Color panelColor = new Color(0.025f, 0.045f, 0.07f, 0.78f);
+        [SerializeField] private Color healthColor = new Color(0.2f, 0.85f, 0.35f, 0.95f);
+        [SerializeField] private Color armorColor = new Color(0.2f, 0.6f, 1f, 0.95f);
+
+        private Text healthText;
+        private Text armorText;
+        private Text ammoText;
+        private Text aliveText;
+        private Text matchText;
+        private Text zoneText;
+        private Text combatText;
+        private RECONClientHudSnapshot ecsSnapshot;
+        private bool hasEcsSnapshot;
+        private Image healthFill;
+        private Image armorFill;
+
+        private void OnEnable()
+        {
+            RECONClientHudEvents.SnapshotUpdated += OnEcsSnapshotUpdated;
+        }
+
+        private void OnDisable()
+        {
+            RECONClientHudEvents.SnapshotUpdated -= OnEcsSnapshotUpdated;
+        }
+
+        private void OnEcsSnapshotUpdated(RECONClientHudSnapshot snapshot)
+        {
+            ecsSnapshot = snapshot;
+            hasEcsSnapshot = true;
+        }
+
+        private void Awake()
+        {
+            ResolveReferences();
+            BuildHud();
+            RefreshHud();
+        }
+
+        private void Update()
+        {
+            ResolveMissingReferences();
+            RefreshHud();
+        }
+
+        private void ResolveReferences()
+        {
+            if (playerHealth == null)
+                playerHealth = FindFirstObjectByType<PlayerHealth>();
+            if (weaponInventory == null && playerHealth != null)
+                weaponInventory = playerHealth.GetComponent<WeaponInventory>();
+            if (matchManager == null)
+                matchManager = FindFirstObjectByType<MatchManager>();
+            if (battleRoyaleController == null)
+                battleRoyaleController = FindFirstObjectByType<BattleRoyaleController>();
+            if (safeZoneController == null)
+                safeZoneController = FindFirstObjectByType<SafeZoneController>();
+        }
+
+        private void ResolveMissingReferences()
+        {
+            if (playerHealth == null || matchManager == null ||
+                battleRoyaleController == null || safeZoneController == null)
+                ResolveReferences();
+
+            if (weaponInventory == null && playerHealth != null)
+                weaponInventory = playerHealth.GetComponent<WeaponInventory>();
+        }
+
+        private void BuildHud()
+        {
+            RectTransform root = transform as RectTransform;
+            if (root == null)
+                return;
+
+            healthText = CreateText("HealthText", root, new Vector2(0f, 1f),
+                new Vector2(35f, -35f), new Vector2(300f, 42f), TextAnchor.MiddleLeft);
+            healthFill = CreateBar("HealthBar", root, new Vector2(0f, 1f),
+                new Vector2(35f, -82f), healthColor);
+
+            armorText = CreateText("ArmorText", root, new Vector2(0f, 1f),
+                new Vector2(35f, -115f), new Vector2(300f, 38f), TextAnchor.MiddleLeft);
+            armorFill = CreateBar("ArmorBar", root, new Vector2(0f, 1f),
+                new Vector2(35f, -158f), armorColor);
+
+            ammoText = CreateText("AmmoText", root, new Vector2(1f, 0f),
+                new Vector2(-35f, 45f), new Vector2(360f, 58f), TextAnchor.MiddleRight);
+            aliveText = CreateText("AliveText", root, new Vector2(1f, 1f),
+                new Vector2(-28f, -275f), new Vector2(230f, 42f), TextAnchor.MiddleRight);
+            matchText = CreateText("MatchText", root, new Vector2(0.5f, 1f),
+                new Vector2(0f, -58f), new Vector2(440f, 42f), TextAnchor.MiddleCenter);
+            zoneText = CreateText("ZoneText", root, new Vector2(0.5f, 1f),
+                new Vector2(0f, -108f), new Vector2(520f, 40f), TextAnchor.MiddleCenter);
+            combatText = CreateText("CombatStatsText", root, new Vector2(1f, 1f),
+                new Vector2(-28f, -325f), new Vector2(260f, 70f), TextAnchor.MiddleRight);
+        }
+
+        private Text CreateText(string objectName, Transform parent, Vector2 anchor,
+            Vector2 position, Vector2 size, TextAnchor alignment)
+        {
+            GameObject go = new GameObject(objectName, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = new Vector2(anchor.x, anchor.y);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+
+            Text text = go.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.fontSize = textSize;
+            text.fontStyle = FontStyle.Bold;
+            text.color = Color.white;
+            text.alignment = alignment;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private Image CreateBar(string objectName, Transform parent, Vector2 anchor,
+            Vector2 position, Color fillColor)
+        {
+            GameObject background = new GameObject(objectName + "Background",
+                typeof(RectTransform), typeof(Image));
+            background.transform.SetParent(parent, false);
+
+            RectTransform rect = background.GetComponent<RectTransform>();
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = new Vector2(anchor.x, anchor.y);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(270f, 18f);
+
+            Image backgroundImage = background.GetComponent<Image>();
+            backgroundImage.color = panelColor;
+            backgroundImage.raycastTarget = false;
+
+            GameObject fill = new GameObject(objectName + "Fill",
+                typeof(RectTransform), typeof(Image));
+            fill.transform.SetParent(background.transform, false);
+
+            RectTransform fillRect = fill.GetComponent<RectTransform>();
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = new Vector2(2f, 2f);
+            fillRect.offsetMax = new Vector2(-2f, -2f);
+
+            Image image = fill.GetComponent<Image>();
+            image.color = fillColor;
+            image.type = Image.Type.Filled;
+            image.fillMethod = Image.FillMethod.Horizontal;
+            image.fillOrigin = (int)Image.OriginHorizontal.Left;
+            image.fillAmount = 1f;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        private void RefreshHud()
+        {
+            if (healthText == null)
+                return;
+
+            if (hasEcsSnapshot)
+            {
+                healthText.text = "HEALTH  " + ecsSnapshot.Health + " / " + ecsSnapshot.MaxHealth;
+                armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
+                healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
+                armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
+                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + "\n" + BuildSlotLine(ecsSnapshot);
+                combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt);
+                aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
+                if (ecsSnapshot.MatchState == 1)
+                    matchText.text = "MATCH STARTS IN  " + FormatTime(ecsSnapshot.WarmupRemaining);
+                else if (ecsSnapshot.MatchState == 2)
+                    matchText.text = "BATTLE ROYALE   IN PROGRESS   " + FormatTime(ecsSnapshot.MatchRemainingTime);
+                else if (ecsSnapshot.MatchState == 3)
+                    matchText.text = ecsSnapshot.WinnerNetworkId != 0
+                        ? "MATCH COMPLETE   WINNER ID " + ecsSnapshot.WinnerNetworkId
+                        : "MATCH COMPLETE   NO WINNER";
+                else
+                    matchText.text = "WAITING FOR PLAYERS";
+                if (ecsSnapshot.IsEliminated) ammoText.text = "ELIMINATED";
+
+                if (ecsSnapshot.SafeZoneActive)
+                {
+                    string phase = "PHASE " + (ecsSnapshot.SafeZonePhase + 1);
+                    string radius = Mathf.RoundToInt(ecsSnapshot.SafeZoneRadius) + " m";
+                    string timing = ecsSnapshot.SafeZoneShrinking
+                        ? "   SHRINKING " + FormatTime(ecsSnapshot.SafeZoneShrinkRemaining)
+                        : ecsSnapshot.SafeZoneWaitRemaining <= 10f
+                            ? "   SHRINK IN " + FormatTime(ecsSnapshot.SafeZoneWaitRemaining)
+                            : "   NEXT SHRINK";
+                    zoneText.text = "SAFE ZONE  " + phase + "   " + radius + timing;
+                }
+                else
+                {
+                    zoneText.text = "SAFE ZONE  INACTIVE";
+                }
+            }
+            else
+            {
+                if (playerHealth != null)
+                {
+                    healthText.text = "HEALTH  " + Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " + Mathf.CeilToInt(playerHealth.MaxHealth);
+                    armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
+                    healthFill.fillAmount = playerHealth.MaxHealth > 0f ? Mathf.Clamp01(playerHealth.CurrentHealth / playerHealth.MaxHealth) : 0f;
+                    armorFill.fillAmount = playerHealth.MaxArmor > 0f ? Mathf.Clamp01(playerHealth.CurrentArmor / playerHealth.MaxArmor) : 0f;
+                }
+                else
+                {
+                    healthText.text = "HEALTH  --";
+                    armorText.text = "ARMOR  --";
+                    healthFill.fillAmount = 0f;
+                    armorFill.fillAmount = 0f;
+                }
+                WeaponController weapon = weaponInventory != null ? weaponInventory.CurrentWeapon : null;
+                ammoText.text = weapon != null ? weapon.WeaponName + "   " + weapon.CurrentAmmo + " / " + weapon.ReserveAmmo + (weapon.IsReloading ? "   RELOADING" : "") : "NO WEAPON";
+                combatText.text = "KILLS  --   DAMAGE  --";
+            }
+
+            if (!hasEcsSnapshot && battleRoyaleController != null &&
+                (matchManager == null || matchManager.CurrentGameMode == GameMode.BattleRoyale))
+                aliveText.text = "ALIVE  " + battleRoyaleController.AlivePlayerCount;
+            else
+                aliveText.text = "ALIVE  --";
+
+            if (!hasEcsSnapshot && matchManager != null)
+            {
+                matchText.text = matchManager.CurrentGameMode.ToString().ToUpper() +
+                    "   " + matchManager.CurrentMatchState.ToString().ToUpper() +
+                    "   " + FormatTime(matchManager.RemainingTime);
+            }
+            else if (!hasEcsSnapshot)
+            {
+                matchText.text = "MATCH --";
+            }
+
+            if (!hasEcsSnapshot && safeZoneController != null && safeZoneController.ZoneActive)
+            {
+                string phase = "PHASE " + safeZoneController.CurrentPhase +
+                    "/" + safeZoneController.TotalPhases;
+                string radius = Mathf.RoundToInt(safeZoneController.CurrentRadius) + " m";
+                string wait = safeZoneController.RemainingWaitTime > 0f
+                    ? "   SHRINK IN " + FormatTime(safeZoneController.RemainingWaitTime)
+                    : "   SHRINKING / STABLE";
+                zoneText.text = "SAFE ZONE  " + phase + "   " + radius + wait;
+            }
+            else if (!hasEcsSnapshot)
+            {
+                zoneText.text = "SAFE ZONE  INACTIVE";
+            }
+        }
+
+        private static int GetSelectedWeaponType(RECONClientHudSnapshot snapshot)
+        {
+            switch (snapshot.SelectedWeaponSlot)
+            {
+                case 1: return snapshot.Slot1WeaponType;
+                case 2: return snapshot.Slot2WeaponType;
+                default: return snapshot.Slot0WeaponType;
+            }
+        }
+
+        private static string BuildSlotLine(RECONClientHudSnapshot snapshot)
+        {
+            return "[1] " + WeaponLabel(snapshot.Slot0WeaponType) + "   [2] " + WeaponLabel(snapshot.Slot1WeaponType) + "   [3] " + WeaponLabel(snapshot.Slot2WeaponType);
+        }
+
+        private static string WeaponLabel(int weaponType)
+        {
+            switch (weaponType)
+            {
+                case 1: return "AR";
+                case 2: return "SMG";
+                case 3: return "SHOTGUN";
+                case 4: return "SNIPER";
+                case 5: return "PISTOL";
+                default: return "EMPTY";
+            }
+        }
+
+        private static string FormatTime(float seconds)
+        {
+            int total = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            return (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
+        }
+    }
+}
