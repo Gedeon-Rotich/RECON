@@ -31,12 +31,16 @@ namespace RECON
         private Text zoneText;
         private Text combatText;
         private Text hitFeedbackText;
+        private Text damageDirectionText;
         [Header("Combat Feedback")]
         [SerializeField, Min(0.1f)] private float hitFeedbackDuration = 0.65f;
         [SerializeField] private AudioClip hitConfirmClip;
         [SerializeField] private AudioClip eliminationConfirmClip;
         private AudioSource feedbackAudio;
         private float hitFeedbackRemaining;
+        [SerializeField, Min(0.1f)] private float damageDirectionDuration = 1.1f;
+        private float damageDirectionRemaining;
+        private int lastDamageDirectionSequence;
         private int lastHitConfirmSequence;
         private int lastHeadshotConfirmSequence;
         private int lastEliminationConfirmSequence;
@@ -66,6 +70,7 @@ namespace RECON
                 lastHitConfirmSequence = snapshot.HitConfirmSequence;
                 lastHeadshotConfirmSequence = snapshot.HeadshotConfirmSequence;
                 lastEliminationConfirmSequence = snapshot.EliminationConfirmSequence;
+                lastDamageDirectionSequence = snapshot.DamageDirectionSequence;
                 hasCombatEventBaseline = true;
             }
             else
@@ -102,6 +107,17 @@ namespace RECON
                         feedbackAudio.PlayOneShot(eliminationConfirmClip);
                 }
             }
+            if (snapshot.DamageDirectionSequence != lastDamageDirectionSequence)
+            {
+                lastDamageDirectionSequence = snapshot.DamageDirectionSequence;
+                damageDirectionRemaining = damageDirectionDuration;
+                if (damageDirectionText != null)
+                {
+                    damageDirectionText.text = "INCOMING  " +
+                        GetDamageDirectionArrow(snapshot.DamageDirectionX, snapshot.DamageDirectionZ);
+                    damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
+                }
+            }
             ecsSnapshot = snapshot;
             hasEcsSnapshot = true;
         }
@@ -117,11 +133,35 @@ namespace RECON
         {
             ResolveMissingReferences();
             RefreshHud();
+            if (damageDirectionRemaining > 0f)
+            {
+                damageDirectionRemaining -= Time.unscaledDeltaTime;
+                if (damageDirectionRemaining <= 0f && damageDirectionText != null)
+                    damageDirectionText.text = string.Empty;
+            }
             if (hitFeedbackRemaining > 0f)
             {
                 hitFeedbackRemaining -= Time.unscaledDeltaTime;
                 if (hitFeedbackRemaining <= 0f && hitFeedbackText != null)
                     hitFeedbackText.text = string.Empty;
+            }
+        }
+
+
+        private static string GetDamageDirectionArrow(float x, float z)
+        {
+            float angle = Mathf.Atan2(x, z) * Mathf.Rad2Deg;
+            int sector = Mathf.RoundToInt(angle / 45f);
+            switch ((sector % 8 + 8) % 8)
+            {
+                case 0: return "↑";
+                case 1: return "↗";
+                case 2: return "→";
+                case 3: return "↘";
+                case 4: return "↓";
+                case 5: return "↙";
+                case 6: return "←";
+                default: return "↖";
             }
         }
 
@@ -179,6 +219,12 @@ namespace RECON
             hitFeedbackText = CreateText("CombatHitFeedback", root, new Vector2(0.5f, 0.5f),
                 new Vector2(0f, -62f), new Vector2(300f, 42f), TextAnchor.MiddleCenter);
             hitFeedbackText.fontSize = Mathf.Max(18, textSize - 2);
+            damageDirectionText = CreateText("IncomingDamageDirection", root,
+                new Vector2(0.5f, 0.5f), new Vector2(0f, 118f),
+                new Vector2(320f, 44f), TextAnchor.MiddleCenter);
+            damageDirectionText.fontSize = Mathf.Max(20, textSize);
+            damageDirectionText.color = new Color(1f, 0.35f, 0.25f, 1f);
+            damageDirectionText.text = string.Empty;
             hitFeedbackText.color = new Color(1f, 0.9f, 0.35f, 1f);
             hitFeedbackText.text = string.Empty;
             feedbackAudio = GetComponent<AudioSource>();
