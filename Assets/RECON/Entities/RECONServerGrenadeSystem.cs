@@ -8,7 +8,7 @@ using Unity.Transforms;
 namespace RECON.Entities
 {
     /// <summary>
-    /// Server-authoritative grenade launch, ballistic movement, bounce, fuse and radial damage.
+    /// Server-authoritative fragmentation and smoke throwable launch, cooking, ballistic movement, and effects.
     /// The client sends only a one-shot throw request; it never supplies a projectile or damage result.
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
