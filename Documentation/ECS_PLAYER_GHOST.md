@@ -85,3 +85,17 @@ This is an initial hitscan foundation, not a production anti-cheat or lag-compen
 **Editor setup:** ensure the player Ghost root has its baked Physics Shape / PhysicsCollider and RECON authoring components, and ensure the shared Entities SubScene includes the static level Physics Shape colliders. The system requires a `PhysicsWorldSingleton` and a server world with `NetworkStreamInGame`.
 
 **Validation status:** source committed only. Unity compilation, Ghost serialization/baking, dedicated-server execution, client fire-input delivery, raycast filtering, and multiplayer damage tests have not yet been run. Verify the physics query ordering against the exact editor-managed Unity Physics package version supplied by Unity 6000.7.0f1.
+
+
+## Replicated elimination presentation bridge
+
+The server weapon system now records these Ghost fields on the eliminated player:
+- `DamageReceived`: cumulative damage received.
+- `LastKillerNetworkId`: the server-authenticated connection ID of the player who delivered the final hit; zero means unattributed/environmental.
+- `EliminationSequence`: incremented once when the player is eliminated.
+
+The client presentation system observes replicated sequence changes and emits a local presentation event. The kill feed uses generic `YOU` / `PLAYER` labels until a persistent display-name/profile mapping is integrated. The elimination overlay opens only when the local player's Ghost is eliminated and shows the replicated damage total. This does not expose identity on ordinary damage events.
+
+Spectator cycling remains available only for the legacy local prototype; networked spectator target authorization and camera switching are not included in this bridge.
+
+Validation remains pending: Ghost serialization/baking, client event delivery, reconnect/late-join behavior, UI scene wiring, and two-client tests must be checked in Unity.
