@@ -148,6 +148,20 @@ namespace RECON.Entities
                     case 12:
                         if (playerVitals.Barricades < 2) { playerVitals.Barricades = math.min(2, playerVitals.Barricades + loot.Amount); accepted = true; }
                         break;
+                    case 13:
+                    {
+                        int cardType = loot.KeycardType;
+                        if (cardType >= 1 && cardType <= 3)
+                        {
+                            int cardBit = 1 << (cardType - 1);
+                            if ((playerVitals.KeycardMask & cardBit) == 0)
+                            {
+                                playerVitals.KeycardMask |= cardBit;
+                                accepted = true;
+                            }
+                        }
+                        break;
+                    }
                 }
 
                 if (!accepted) continue;
