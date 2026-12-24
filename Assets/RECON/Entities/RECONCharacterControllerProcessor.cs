@@ -196,11 +196,7 @@ public struct RECONCharacterControllerProcessor : IKinematicCharacterProcessor<R
         // (this is for allowing a rotating moving platform to rotate your character as well, and handle interpolation properly)
         KinematicCharacterUtilities.AddVariableRateRotationFromFixedRateRotation(ref characterRotation, characterBody.RotationFromParent, baseContext.Time.DeltaTime, characterBody.LastPhysicsUpdateDeltaTime);
 
-        // Rotate towards move direction
-        if (math.lengthsq(characterControl.MoveVector) > 0f)
-        {
-            CharacterControlUtilities.SlerpRotationTowardsDirectionAroundUp(ref characterRotation, baseContext.Time.DeltaTime, math.normalizesafe(characterControl.MoveVector), MathUtilities.GetUpFromRotation(characterRotation), characterComponent.RotationSharpness);
-        }
+        // RECON keeps body yaw driven by look input so players can strafe while aiming.
     }
 
     #region Character Processor Callbacks
