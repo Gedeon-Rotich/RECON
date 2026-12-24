@@ -47,6 +47,8 @@ namespace RECON.Entities
                     var p = transform.ValueRO.Position;
                     if (grenade.ValueRO.GrenadeType == 2)
                         RECONWorldAudioEmitter.PlaySmokeAt(new Vector3(p.x, p.y, p.z), grenade.ValueRO.BlastRadius, grenade.ValueRO.SmokeDuration);
+                    else if (grenade.ValueRO.GrenadeType == 3)
+                        RECONWorldAudioEmitter.PlayFlashbangAt(new Vector3(p.x, p.y, p.z));
                     else
                         RECONWorldAudioEmitter.PlayExplosionAt(new Vector3(p.x, p.y, p.z));
                 }
