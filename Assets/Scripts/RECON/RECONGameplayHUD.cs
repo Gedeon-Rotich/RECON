@@ -562,9 +562,11 @@ namespace RECON
                     : "SMOKE  x" + ecsSnapshot.SmokeGrenades;
                 flashbangButtonText.text = "FLASH  x" + ecsSnapshot.Flashbangs;
                 mineButtonText.text = "MINE  x" + ecsSnapshot.ProximityMines;
-                mineWarningText.text = ecsSnapshot.NearbyArmedMine
-                    ? "WARNING · ARMED MINE " + GetDamageDirectionArrow(ecsSnapshot.NearbyMineDirectionX, ecsSnapshot.NearbyMineDirectionZ) + "  " + ecsSnapshot.NearbyMineDistance.ToString("0.0") + "m"
-                    : string.Empty;
+                mineWarningText.text = ecsSnapshot.NearbyTriggeredTripwire
+                    ? "WARNING · TRIPWIRE TRIGGERED NEARBY"
+                    : ecsSnapshot.NearbyArmedMine
+                        ? "WARNING · ARMED MINE " + GetDamageDirectionArrow(ecsSnapshot.NearbyMineDirectionX, ecsSnapshot.NearbyMineDirectionZ) + "  " + ecsSnapshot.NearbyMineDistance.ToString("0.0") + "m"
+                        : string.Empty;
                 disarmMineButtonText.text = ecsSnapshot.NearbyArmedMine ? "DISARM MINE [F]" : "DISARM [F]";
                 tripwireButtonText.text = "WIRE x" + ecsSnapshot.Tripwires + " [O]";
                 barricadeButtonText.text = "COVER x" + ecsSnapshot.Barricades + " [P]";
