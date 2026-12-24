@@ -42,6 +42,13 @@ namespace RECON
         public int LastHealthDamage;
         public int LastDamageSource;
         public int ArmorBreakSequence;
+        public int Bandages;
+        public int Medkits;
+        public bool IsHealing;
+        public float HealProgress;
+        public int HealItemKind;
+        public int HealSequence;
+        public int LastHealAmount;
         public int AlivePlayers;
         public float MatchRemainingTime;
         public float WarmupRemaining;
@@ -137,6 +144,13 @@ namespace RECON.Entities
                     LastHealthDamage = health.LastHealthDamage,
                     LastDamageSource = health.LastDamageSource,
                     ArmorBreakSequence = health.ArmorBreakSequence,
+                    Bandages = health.Bandages,
+                    Medkits = health.Medkits,
+                    IsHealing = health.IsHealing,
+                    HealProgress = health.HealProgress,
+                    HealItemKind = health.HealItemKind,
+                    HealSequence = health.HealSequence,
+                    LastHealAmount = health.LastHealAmount,
                     AlivePlayers = matchState.AlivePlayers,
                     MatchRemainingTime = matchState.RemainingTime,
                     WarmupRemaining = matchState.WarmupRemaining,
