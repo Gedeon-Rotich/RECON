@@ -41,6 +41,15 @@ namespace RECON.Entities
         [GhostField] public int LastHealthDamage;
         [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment
         [GhostField] public int ArmorBreakSequence;
+        [GhostField] public int Bandages;
+        [GhostField] public int Medkits;
+        [GhostField] public bool IsHealing;
+        [GhostField] public float HealProgress;
+        [GhostField] public int HealItemKind; // 1 bandage, 2 medkit
+        [GhostField] public int HealSequence;
+        [GhostField] public int LastHealAmount;
+        public float HealEndTime;
+        public int HealStartDamageSequence;
     }
 
     /// <summary>
@@ -61,6 +70,7 @@ namespace RECON.Entities
         public InputEvent Reload;
         public InputEvent Pickup;
         public InputEvent DropWeapon;
+        public InputEvent UseHeal;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
