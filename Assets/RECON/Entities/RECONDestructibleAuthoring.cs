@@ -1,0 +1,47 @@
+using Unity.Entities;
+using Unity.NetCode;
+using UnityEngine;
+
+namespace RECON.Entities
+{
+    /// <summary>Replicated health/state for a destructible level prop. Kind: 1 wall, 2 door, 3 window, 4 explosive barrel.</summary>
+    public struct RECONDestructible : IComponentData
+    {
+        [GhostField] public int Kind;
+        [GhostField] public int Health;
+        [GhostField] public int MaxHealth;
+        [GhostField] public bool IsDestroyed;
+        [GhostField] public int DestructionSequence;
+        [GhostField] public float BlastRadius;
+        [GhostField] public int BlastDamage;
+    }
+
+    /// <summary>
+    /// Add to the root of a replicated Ghost prop with a baked Unity Physics collider.
+    /// The collider entity hit by weapon raycasts must carry this component.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class RECONDestructibleAuthoring : MonoBehaviour
+    {
+        [SerializeField, Range(1, 4)] private int kind = 1;
+        [SerializeField, Min(1)] private int health = 150;
+        [SerializeField, Min(1f)] private float blastRadius = 8f;
+        [SerializeField, Min(1)] private int blastDamage = 100;
+
+        private sealed class Baker : Baker<RECONDestructibleAuthoring>
+        {
+            public override void Bake(RECONDestructibleAuthoring authoring)
+            {
+                var entity = GetEntity(TransformUsageFlags.Dynamic);
+                AddComponent(entity, new RECONDestructible
+                {
+                    Kind = Mathf.Clamp(authoring.kind, 1, 4),
+                    Health = Mathf.Max(1, authoring.health),
+                    MaxHealth = Mathf.Max(1, authoring.health),
+                    BlastRadius = Mathf.Max(1f, authoring.blastRadius),
+                    BlastDamage = Mathf.Max(1, authoring.blastDamage)
+                });
+            }
+        }
+    }
+}
