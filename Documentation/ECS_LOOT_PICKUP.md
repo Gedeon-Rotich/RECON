@@ -432,3 +432,33 @@ The configured flyover direction is normalized and kept horizontal. The aircraft
 - [ ] Unity compilation, Ghost baking, and Android rendering tests pass.
 
 Aircraft engine audio, smoke beacon, crate-opening interaction, minimap icon, team lock and supply-drop contest rules remain future work.
+
+
+## Supply-drop smoke beacon, aircraft audio and minimap marker
+
+The client presentation layer now adds three local cues without changing server authority:
+
+- **Aircraft audio:** When a client first observes a supply aircraft Ghost, it plays the configured 3D flyover audio cue at the aircraft's position. Set a suitable aircraft engine/flyover clip and tune the audio distance on `RECONWorldAudioEmitter`. The default audible range is 900 metres. The clip is a one-shot pass-by cue, not a continuously attached engine loop.
+- **Landing beacon:** When a replicated crate first reaches its landed state, the client spawns the configured smoke beacon VFX at the crate position. Assign a looping particle-system prefab to **Supply Beacon VFX Prefab** on `RECONWorldAudioEmitter`. The default local lifetime is 90 seconds; tune the prefab's emission, colour, size and particle lifetime to match the map's visibility and performance budget.
+- **Minimap marker:** The top-right minimap now plots the nearest replicated supply crate using its world X/Z coordinates and the configured map centre/size. The marker is orange-red while inbound and amber after landing. The existing HUD bearing/distance text remains available when the crate is outside the minimap bounds.
+
+### Scene setup and map calibration
+
+1. Ensure each client gameplay scene has one `RECONWorldAudioEmitter`.
+2. Assign **Supply Aircraft Flyover Clip** and **Supply Beacon VFX Prefab**. Missing optional references safely skip that presentation.
+3. Set **Supply Beacon Lifetime** to the desired duration. The beacon is cosmetic and local to each client; it is not a damage volume or authoritative smoke grenade.
+4. On `RECONNavigationHUD`, set **Map World Center** and **Map World Size** to match the actual level texture/world bounds. The marker uses the same X/Z-to-map conversion as the player and safe-zone ring.
+5. Keep the crate Ghost relevant to clients who should see the beacon and map marker. The snapshot selects the nearest replicated crate.
+
+The aircraft cue and beacon are each presented once per locally observed Ghost. A client joining while a crate is already landed can still create the beacon from the replicated landed state. This milestone does not add a continuous moving aircraft engine loop, minimap aircraft icon before crate release, world-space smoke replication as a gameplay obstruction, beacon damage, or supply-drop contest scoring.
+
+### Validation checklist
+
+- [ ] A client hears one aircraft flyover cue when the aircraft Ghost first becomes relevant.
+- [ ] Aircraft audio attenuates over the configured long distance and does not use the short-range combat pool.
+- [ ] A crate landing creates one smoke beacon on each observing client.
+- [ ] A late-joining client sees the landed crate beacon without replaying the aircraft cue if the aircraft is already gone.
+- [ ] The minimap marker tracks the nearest crate at the correct X/Z location.
+- [ ] The marker changes colour after landing and hides when outside the configured map bounds.
+- [ ] The existing player marker, compass and safe-zone ring continue to work.
+- [ ] Unity compilation, Ghost replication, audio attenuation, VFX lifetime and Android frame-time tests pass.
