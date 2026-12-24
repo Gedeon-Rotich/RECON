@@ -36,6 +36,11 @@ namespace RECON.Entities
         [GhostField] public int DamageDirectionSequence;
         [GhostField] public float DamageDirectionX;
         [GhostField] public float DamageDirectionZ;
+        [GhostField] public int DamageFeedbackSequence;
+        [GhostField] public int LastArmorDamage;
+        [GhostField] public int LastHealthDamage;
+        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment
+        [GhostField] public int ArmorBreakSequence;
     }
 
     /// <summary>
