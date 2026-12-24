@@ -16,6 +16,8 @@ namespace RECON.Entities
     public partial struct RECONServerSupplyDropSystem : ISystem
     {
         private EntityQuery dropQuery;
+        private EntityQuery aircraftQuery;
+        private EntityQuery parachuteQuery;
         private int activeMatchSequence;
         private int dropsSpawned;
 
@@ -25,6 +27,8 @@ namespace RECON.Entities
             dropQuery = state.GetEntityQuery(
                 ComponentType.ReadWrite<RECONSupplyDrop>(),
                 ComponentType.ReadWrite<LocalTransform>());
+            aircraftQuery = state.GetEntityQuery(ComponentType.ReadWrite<RECONSupplyAircraft>(), ComponentType.ReadWrite<LocalTransform>());
+            parachuteQuery = state.GetEntityQuery(ComponentType.ReadWrite<RECONSupplyParachute>(), ComponentType.ReadWrite<LocalTransform>());
         }
 
         public void OnUpdate(ref SystemState state)
@@ -32,7 +36,7 @@ namespace RECON.Entities
             if (!SystemAPI.TryGetSingletonEntity<RECONSupplyDropConfig>(out Entity configEntity))
                 return;
             var config = state.EntityManager.GetComponentData<RECONSupplyDropConfig>(configEntity);
-            if (config.CratePrefab == Entity.Null || !state.EntityManager.Exists(config.CratePrefab))
+            if (config.CratePrefab == Entity.Null || config.AircraftPrefab == Entity.Null || config.ParachutePrefab == Entity.Null || !state.EntityManager.Exists(config.CratePrefab) || !state.EntityManager.Exists(config.AircraftPrefab) || !state.EntityManager.Exists(config.ParachutePrefab))
                 return;
             if (!state.EntityManager.HasBuffer<RECONSupplyDropSpawnPoint>(configEntity) ||
                 !state.EntityManager.HasBuffer<RECONSupplyDropRewardPrefab>(configEntity))
@@ -71,18 +75,57 @@ namespace RECON.Entities
                         var random = new Unity.Mathematics.Random(seed);
                         int pointIndex = random.NextInt(0, points.Length);
                         float3 landing = points[pointIndex].Position;
-                        Entity crate = state.EntityManager.Instantiate(config.CratePrefab);
-                        state.EntityManager.SetComponentData(crate, LocalTransform.FromPosition(
-                            landing + new float3(0f, config.SpawnAltitude, 0f)));
-                        state.EntityManager.SetComponentData(crate, new RECONSupplyDrop
+                        float3 direction = math.normalizesafe(config.AircraftDirection, new float3(0f, 0f, 1f));
+                        Entity aircraft = state.EntityManager.Instantiate(config.AircraftPrefab);
+                        var aircraftTransform = LocalTransform.FromPosition(landing - direction * config.AircraftLeadDistance + new float3(0f, config.SpawnAltitude, 0f));
+                        aircraftTransform.Rotation = quaternion.LookRotationSafe(direction, math.up());
+                        state.EntityManager.SetComponentData(aircraft, aircraftTransform);
+                        state.EntityManager.SetComponentData(aircraft, new RECONSupplyAircraft
                         {
-                            IsLanded = false,
-                            DropSequence = dropsSpawned + 1,
-                            LandingY = landing.y,
-                            RewardsSpawned = false
+                            DropSequence = dropsSpawned + 1, LandingPosition = landing, Direction = direction,
+                            DistancePastTarget = 0f, HasReleasedCrate = false
                         });
                         dropsSpawned++;
                     }
+                }
+            }
+
+            using (var aircraftEntities = aircraftQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < aircraftEntities.Length; i++)
+                {
+                    Entity aircraftEntity = aircraftEntities[i];
+                    if (!state.EntityManager.Exists(aircraftEntity)) continue;
+                    var aircraft = state.EntityManager.GetComponentData<RECONSupplyAircraft>(aircraftEntity);
+                    var aircraftTransform = state.EntityManager.GetComponentData<LocalTransform>(aircraftEntity);
+                    float travel = config.AircraftSpeed * SystemAPI.Time.DeltaTime;
+                    if (!aircraft.HasReleasedCrate)
+                    {
+                        aircraftTransform.Position += aircraft.Direction * travel;
+                        if (math.dot(aircraft.LandingPosition - aircraftTransform.Position, aircraft.Direction) <= 0f)
+                        {
+                            Entity crate = state.EntityManager.Instantiate(config.CratePrefab);
+                            state.EntityManager.SetComponentData(crate, LocalTransform.FromPosition(aircraft.LandingPosition + new float3(0f, config.SpawnAltitude, 0f)));
+                            state.EntityManager.SetComponentData(crate, new RECONSupplyDrop
+                            {
+                                IsLanded = false, DropSequence = aircraft.DropSequence, ParachuteDeployed = false,
+                                LandingY = aircraft.LandingPosition.y, RewardsSpawned = false
+                            });
+                            aircraft.HasReleasedCrate = true;
+                        }
+                    }
+                    else
+                    {
+                        aircraftTransform.Position += aircraft.Direction * travel;
+                        aircraft.DistancePastTarget += travel;
+                    }
+                    if (aircraft.HasReleasedCrate && aircraft.DistancePastTarget >= config.AircraftExitDistance)
+                    {
+                        state.EntityManager.DestroyEntity(aircraftEntity);
+                        continue;
+                    }
+                    state.EntityManager.SetComponentData(aircraftEntity, aircraftTransform);
+                    state.EntityManager.SetComponentData(aircraftEntity, aircraft);
                 }
             }
 
@@ -97,8 +140,16 @@ namespace RECON.Entities
                 var transform = state.EntityManager.GetComponentData<LocalTransform>(crate);
                 if (!drop.IsLanded)
                 {
-                    transform.Position.y = math.max(drop.LandingY, transform.Position.y -
-                        config.DescentSpeed * SystemAPI.Time.DeltaTime);
+                    float height = transform.Position.y - drop.LandingY;
+                    if (!drop.ParachuteDeployed && height <= config.ParachuteDeployHeight)
+                    {
+                        drop.ParachuteDeployed = true;
+                        Entity canopy = state.EntityManager.Instantiate(config.ParachutePrefab);
+                        state.EntityManager.SetComponentData(canopy, LocalTransform.FromPosition(transform.Position + new float3(0f, 4f, 0f)));
+                        state.EntityManager.SetComponentData(canopy, new RECONSupplyParachute { Crate = crate });
+                    }
+                    float speed = drop.ParachuteDeployed ? config.DescentSpeed : config.FreefallSpeed;
+                    transform.Position.y = math.max(drop.LandingY, transform.Position.y - speed * SystemAPI.Time.DeltaTime);
                     if (transform.Position.y <= drop.LandingY + 0.001f)
                     {
                         transform.Position.y = drop.LandingY;
@@ -139,5 +190,27 @@ namespace RECON.Entities
                 state.EntityManager.SetComponentData(crate, drop);
             }
         }
+            using (var parachutes = parachuteQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < parachutes.Length; i++)
+                {
+                    Entity canopy = parachutes[i];
+                    if (!state.EntityManager.Exists(canopy)) continue;
+                    var link = state.EntityManager.GetComponentData<RECONSupplyParachute>(canopy);
+                    if (!state.EntityManager.Exists(link.Crate) || !state.EntityManager.HasComponent<RECONSupplyDrop>(link.Crate))
+                    {
+                        state.EntityManager.DestroyEntity(canopy);
+                        continue;
+                    }
+                    if (state.EntityManager.GetComponentData<RECONSupplyDrop>(link.Crate).IsLanded)
+                    {
+                        state.EntityManager.DestroyEntity(canopy);
+                        continue;
+                    }
+                    float3 position = state.EntityManager.GetComponentData<LocalTransform>(link.Crate).Position;
+                    state.EntityManager.SetComponentData(canopy, LocalTransform.FromPosition(position + new float3(0f, 4f, 0f)));
+                }
+            }
+
     }
 }
