@@ -17,6 +17,7 @@ Status: Initial server-authoritative pickup path committed. Unity import, Ghost 
 | Armor | 1 | Restores armor up to MaxArmor |
 | Ammunition | 2 | Adds reserve ammo to the active weapon |
 | Weapon | 3 | Adds a weapon to the first free inventory slot |
+| Attachment | 4 | Installs an attachment on the currently selected weapon |
 
 The ECS player now has three replicated weapon slots. Slot 1 starts with an assault rifle; slots 2 and 3 begin empty. Weapon pickup Ghosts can grant an SMG, shotgun, sniper rifle, pistol or another rifle. The server inserts the pickup into the first free slot. If all three slots are occupied, the currently selected slot becomes the replacement target; the server drops the outgoing weapon with its exact ammunition and equips the picked-up weapon in that slot.
 
@@ -91,8 +92,8 @@ These are prototype tuning values, not final balance. The current hitscan implem
 - Mobile numbered buttons 1–3 and keyboard keys 1–3 send a slot request through the player input command.
 - The dedicated server accepts only populated slot indices, saves the outgoing weapon's ammo, loads the selected slot's ammo and applies that weapon's server profile.
 - Switching is rejected while a reload is in progress.
-- The ECS HUD displays the active weapon and all three slot labels.
-- The player can hold up to three weapons. Weapon attachments, weapon-specific ammo pools and magazine pickup matching are not implemented yet.
+- The ECS HUD displays the active weapon, all three slot labels and the selected weapon's installed attachment categories.
+- The player can hold up to three weapons. Each weapon slot stores its own optic, barrel, magazine and grip attachment IDs. Attachment pickups are server-authoritative and replace an existing attachment in the same category.
 
 ### Weapon pickup prefab
 Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Class**. For ordinary world pickups, leave magazine/reserve overrides unset so the server uses that class's default profile. Dropped weapons carry exact ammunition overrides. The server inserts a pickup into the first free slot; with a full inventory, select the slot to replace using 1/2/3 and tap PICKUP. The outgoing weapon is spawned as a world pickup, then the new weapon is equipped.
@@ -103,7 +104,7 @@ Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Cla
 - [ ] Mobile buttons and keyboard keys 1–3 select only populated slots.
 - [ ] Ammo is preserved when switching away and back.
 - [ ] Each weapon uses the expected fire cadence, damage, range and magazine capacity.
-- [ ] Weapon pickups fill a free slot; when full, selecting a slot and picking up a weapon drops the outgoing weapon with exact ammo and equips the new one.
+- [ ] Weapon pickups fill a free slot; when full, selecting a slot and picking up a weapon drops the outgoing weapon with exact ammo and attachments and equips the new one.
 - [ ] Dedicated server rejects malformed or unpopulated slot requests.
 ## Server-authoritative weapon dropping
 
@@ -125,6 +126,45 @@ Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Cla
 
 ### Remaining limitations
 - The current implementation drops only the selected weapon; there is no inventory drag/drop or slot-specific drop selection.
-- No drop cooldown, world despawn timer, weapon collision settling, weapon-specific ammo pools or attachments yet. Full-inventory replacement uses the currently selected slot and requires a matching old-weapon Ghost in **Weapon Drop Prefabs**.
+- No drop cooldown, world despawn timer, weapon collision settling or weapon-specific ammo pools yet. Full-inventory replacement uses the currently selected slot and requires a matching old-weapon Ghost in **Weapon Drop Prefabs**.
 - The server does not yet enforce a minimum distance from walls or prevent drops inside inaccessible geometry.
 - Validate Ghost prefab registration, server spawning, replicated despawn/pickup, ammo preservation and simultaneous player drops in Unity.
+
+## Weapon attachments and customization
+
+The ECS inventory now stores four attachment categories independently for each of the three weapon slots. The server owns installation and the resulting weapon statistics. Attachment state is replicated with the player Ghost, survives weapon switching, and is copied into dropped weapon pickups. Replacing a weapon drops the old weapon with its attachments; collecting that dropped weapon restores them.
+
+### Attachment pickup setup
+
+1. Create a visible pickup prefab with a collider, RECONLootItemAuthoring, Ghost Authoring Component and Ghost collection registration.
+2. Set **Pickup Kind** to **Attachment**.
+3. Choose **Attachment Category** and **Attachment Id**.
+4. Add the prefab to the weighted **Loot Table** on RECONLootSpawnerAuthoring.
+5. Ensure the shared multiplayer SubScene is loaded on the server and clients.
+
+The pickup installs on the currently selected weapon. One attachment can occupy each category per weapon; a new pickup replaces the existing attachment in that category. Installation is rejected if the player has no weapon equipped or is reloading.
+
+### Prototype attachment effects
+
+| Category | ID | Effect |
+|---|---:|---|
+| Optic | 1 | +10% weapon range |
+| Optic | 2 | +20% weapon range |
+| Barrel | 1 | +10% weapon range |
+| Barrel | 2 | +15% weapon range |
+| Magazine | 1 | +50% magazine capacity |
+| Magazine | 2 | +25% magazine capacity |
+| Grip | 1 | 15% faster reload |
+| Grip | 2 | 25% faster reload |
+
+These are provisional gameplay modifiers, not final balance. Optics currently modify server weapon range only; visual scope zoom, ADS reticles, recoil, weapon meshes, attachment animations and sound suppression are not implemented. The HUD shows installed category IDs on the selected weapon.
+
+### Attachment validation checklist
+
+- [ ] Attachment Ghost prefabs bake and replicate their category and ID.
+- [ ] Server rejects invalid category/ID values and attachment pickups when no weapon is equipped.
+- [ ] Installing an attachment replaces only that category on the selected weapon.
+- [ ] Attachment effects apply to server weapon stats and persist after switching away and back.
+- [ ] Dropping, swapping and collecting a weapon preserves its attachment IDs.
+- [ ] Client HUD shows the replicated attachment state.
+- [ ] Unity compilation, Ghost serialization and dedicated-server/client tests pass.
