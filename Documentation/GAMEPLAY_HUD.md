@@ -48,3 +48,8 @@ Ordinary hit feedback does not reveal the target's identity. Headshot indicators
 When the server resolves a raycast against a separately baked player head hitbox, it applies the configured headshot multiplier before armor absorption and increments a replicated headshot event sequence. The local HUD displays `HEADSHOT +N` using actual damage applied. The existing optional hit-confirm AudioClip plays for headshots; there is no separate mandatory audio asset. Ordinary body hits continue to display `HIT +N`, and confirmed eliminations take precedence with `ELIMINATION`.
 
 Headshot indicators are only valid when the child collider entity is separately represented and carries `RECONPlayerHitbox`. Verify collider baking and wall occlusion in Unity before production use.
+
+
+## Incoming damage direction
+
+The ECS server records the horizontal direction from the damaged player toward the shooter in the victim's local facing space. The client HUD briefly displays an eight-way `INCOMING` arrow when the replicated damage-direction sequence changes. No attacker identity, distance, or exact location is disclosed. The direction uses the player Ghost root rotation; verify that the root's forward axis matches the character's facing convention and adjust after camera/character integration if required.
