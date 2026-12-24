@@ -27,11 +27,12 @@ namespace RECON.Entities
                 ComponentType.ReadWrite<LocalTransform>());
             var doors = doorsQuery.ToEntityArray(Allocator.Temp);
 
-            foreach (var (input, playerTransform, playerVitals) in
-                     SystemAPI.Query<RefRW<RECONPlayerInput>, RefRO<LocalTransform>, RefRO<RECONPlayerVitals>>()
+            foreach (var (input, playerTransform, playerVitals, match) in
+                     SystemAPI.Query<RefRW<RECONPlayerInput>, RefRO<LocalTransform>, RefRO<RECONPlayerVitals>, RefRO<RECONMatchRuntime>>()
                          .WithAll<RECONPlayerTag>())
             {
-                if (!input.ValueRO.InteractDoor.IsSet)
+                if (!input.ValueRO.InteractDoor.IsSet || match.ValueRO.State != 2 ||
+                    playerVitals.ValueRO.IsEliminated || playerVitals.ValueRO.Health <= 0)
                     continue;
 
                 float3 playerPosition = playerTransform.ValueRO.Position;
