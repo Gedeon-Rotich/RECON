@@ -53,28 +53,38 @@ namespace RECON.Entities
                 var health = vitals.ValueRW;
                 var cooldown = throwState.ValueRW;
                 var match = state.EntityManager.GetComponentData<RECONMatchRuntime>(entity);
+                int requestedType = input.ValueRO.GrenadeHeld ? 1 :
+                    input.ValueRO.SmokeGrenadeHeld ? 2 : 0;
                 bool canCook = match.State == 2 && !health.IsEliminated && health.Health > 0 &&
-                    health.Grenades > 0 && now >= cooldown.NextAllowedThrowTime;
+                    (cooldown.CookingType == 2 ? health.SmokeGrenades > 0 :
+                     cooldown.CookingType == 1 ? health.Grenades > 0 :
+                     requestedType == 2 ? health.SmokeGrenades > 0 : health.Grenades > 0) &&
+                    now >= cooldown.NextAllowedThrowTime;
 
-                if (input.ValueRO.GrenadeHeld)
+                if (!cooldown.IsCooking && requestedType != 0 && canCook)
                 {
-                    if (!cooldown.IsCooking && canCook)
-                    {
-                        cooldown.IsCooking = true;
-                        cooldown.CookStartTime = now;
-                    }
-                    throwState.ValueRW = cooldown;
+                    cooldown.IsCooking = true;
+                    cooldown.CookStartTime = now;
+                    cooldown.CookingType = requestedType;
                 }
 
                 if (!cooldown.IsCooking)
+                {
+                    throwState.ValueRW = cooldown;
                     continue;
+                }
 
                 float cookedFor = math.max(0f, now - cooldown.CookStartTime);
                 bool autoRelease = cookedFor >= math.max(0.25f, config.FuseSeconds - 0.15f);
-                if (input.ValueRO.GrenadeHeld && !autoRelease)
+                if (requestedType == cooldown.CookingType && !autoRelease && canCook)
+                {
+                    throwState.ValueRW = cooldown;
                     continue;
+                }
 
+                int thrownType = cooldown.CookingType;
                 cooldown.IsCooking = false;
+                cooldown.CookingType = 0;
                 throwState.ValueRW = cooldown;
                 if (!canCook)
                     continue;
@@ -96,14 +106,16 @@ namespace RECON.Entities
                     FuseRemaining = math.max(0f, config.FuseSeconds - cookedFor),
                     Exploded = false,
                     ExplosionSequence = 0,
+                    GrenadeType = thrownType,
                     Velocity = direction * config.LaunchSpeed + new float3(0f, 1.5f, 0f),
                     Gravity = config.Gravity,
-                    BlastRadius = config.BlastRadius,
-                    MaximumDamage = config.MaximumDamage,
+                    BlastRadius = thrownType == 2 ? config.SmokeCloudRadius : config.BlastRadius,
+                    MaximumDamage = thrownType == 2 ? 0f : config.MaximumDamage,
                     LifetimeRemaining = 0f
                 });
 
-                health.Grenades--;
+                if (thrownType == 2) health.SmokeGrenades--;
+                else health.Grenades--;
                 vitals.ValueRW = health;
                 cooldown.NextAllowedThrowTime = now + config.ThrowCooldown;
                 throwState.ValueRW = cooldown;
@@ -169,8 +181,12 @@ namespace RECON.Entities
 
                 grenade.Exploded = true;
                 grenade.ExplosionSequence++;
-                grenade.LifetimeRemaining = config.PostExplosionLifetime;
+                grenade.LifetimeRemaining = grenade.GrenadeType == 2
+                    ? config.SmokeCloudDuration : config.PostExplosionLifetime;
                 state.EntityManager.SetComponentData(grenadeEntity, grenade);
+
+                if (grenade.GrenadeType == 2)
+                    continue; // Smoke is an area-denial/visibility effect, never a damage event.
 
                 float radius = math.max(0.5f, grenade.BlastRadius);
                 float radiusSq = radius * radius;
