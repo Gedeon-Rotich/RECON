@@ -329,3 +329,41 @@ Validation checklist additions:
 - [ ] Smoke detonation deals no damage and spawns one client cloud.
 - [ ] Smoke cloud size/lifetime, particle performance and Android GPU cost are acceptable.
 - [ ] Confirm no duplicate detonation effects during Ghost relevancy changes.
+
+
+## Expanded throwable equipment: flashbangs and proximity mines
+
+Two additional server-validated throwable types are available:
+- **Flashbang** — hold **U** (mobile FLASH), release to throw. After its fuse, players within the configured radius receive a replicated flash impairment. Duration falls with distance and facing direction. A physics ray test checks cover; the target player's own hitbox does not count as cover. The local HUD displays a whiteout overlay while the server-replicated impairment remains active. This is a presentation-level whiteout; it does not yet disable firing, movement, camera input or audio.
+- **Proximity mine** — hold **I** (mobile MINE), release to throw. It lands, arms after the normal fuse, then triggers when a non-owner living player enters its trigger radius. The mine detonates with a server-authoritative radial damage event. The thrower is ignored by the trigger scan, but can still be hurt by the blast if standing nearby.
+
+### Loot pickup kinds
+
+- Kind **9** = flashbang; maximum inventory 3.
+- Kind **10** = proximity mine; maximum inventory 2.
+
+Both are server-validated; items are consumed on launch. The throwable prefab must be a Ghost registered in the Ghost Collection. The same prefab currently represents all throwable types, so use a generic grenade mesh or replace it with a type-aware visual presentation before release.
+
+### New tuning defaults
+
+- Flash radius: 14 m.
+- Maximum flash duration: 3 seconds.
+- Mine trigger radius: 4 m.
+- Mine maximum damage: 65, with linear radial falloff.
+- Both use the shared fuse, launch, gravity, bounce and cooldown settings.
+
+### Remaining limitations
+
+- Flashbang whiteout is not yet a full gameplay stun: movement, weapon firing, camera look and sound remain active.
+- Proximity mine trigger checks distance to the player Ghost root; it does not yet use a team/faction filter, line-of-sight or an interaction/disarm system.
+- Mine blast and fragmentation pressure damage are radial and currently do not account for cover; shrapnel and flash line-of-sight use physics raycasts.
+- Mine and flash VFX/audio currently reuse the general explosion presentation. Dedicated arming beep, warning indicator, disarm interaction and unique visual prefabs remain future work.
+- Validate all effects, hitbox filtering, Ghost replication, and UI safe areas on Android.
+
+Validation checklist additions:
+- [ ] Flashbang duration scales with range and facing; cover blocks the effect.
+- [ ] Whiteout fades to clear when server FlashRemaining reaches zero.
+- [ ] Proximity mine arms once, ignores its owner for triggering, and detonates only once.
+- [ ] Mine blast damage is authoritative and correctly attributed.
+- [ ] Inventory caps and pickups for kinds 9 and 10 work.
+- [ ] All four throwable buttons are usable on touch without blocking movement/look.
