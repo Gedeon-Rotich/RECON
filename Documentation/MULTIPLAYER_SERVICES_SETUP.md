@@ -38,7 +38,9 @@ The party session uses the `recon-party` session type and a maximum of four play
 
 The lobby HUD now exposes **Create Online Party**, **Join by Code**, **Copy Invite Code**, and **Leave Online Party** controls. It displays the service status and the current invite code. These controls call `RECONMultiplayerServicesBridge` directly.
 
-The online session roster is still not mapped into `RECONLobbyManager.PartyMembers`. The four visible squad slots therefore remain the local prototype roster and must not be interpreted as proof that remote members have synchronized. The next networking task is to inspect and implement supported session-member synchronization, then add server-controlled readiness and party leadership rules.
+The bridge now listens for Unity session player-join, player-left, and player-property-change events. It reads the session's current `Players` collection, obtains member-visible display names, and publishes a fresh roster snapshot to `RECONLobbyManager`. The lobby uses the session host ID to mark the current session leader. The roster is refreshed from the service's current session snapshot rather than trusting client-entered player IDs.
+
+**Still prototype-only:** ready state, selected operator, game mode, squad-size selection, and matchmaking requests are not yet synchronized or enforced by a dedicated server. The session host indicator reflects the service's current session host; it is not yet a production party-leader permissions system. Do not treat the local ready button as a synchronized ready check.
 
 Anonymous sign-in is suitable for development and testing. Before release, add an account-linking strategy so players can recover their identity across reinstalls and devices. Never treat a client-reported display name, operator unlock, ready state, or match result as authoritative.
 
@@ -71,3 +73,12 @@ The runtime lobby HUD discovers `RECONMultiplayerServicesBridge` in the scene an
 - **Leave Online Party** leaves the current service session.
 
 These buttons do not create or leave a local `RECONLobbyManager` party, do not synchronize player names/operators/readiness, and do not start gameplay networking. Test with two separate authenticated clients after linking the project to Unity Dashboard.
+
+
+## Online party roster synchronization
+
+The bridge subscribes to `ISession.PlayerJoined`, `PlayerHasLeft`, `PlayerPropertiesChanged`, and `RemovedFromSession`. On a membership or player-property update, it rebuilds the roster from `ISession.Players` and publishes the session host ID and authenticated local player ID. Player names use Unity's session player-name integration with member visibility; if a name is unavailable, the UI displays a shortened player-ID fallback.
+
+The local lobby manager replaces its displayed party roster with this authenticated session snapshot. Leaving or being removed from the session clears the online roster. This is party membership synchronization only; it does not create a Netcode for Entities gameplay connection.
+
+See [ONLINE_PARTY_ROSTER.md](ONLINE_PARTY_ROSTER.md) for implementation notes and validation steps.
