@@ -20,6 +20,9 @@ namespace RECON.Entities
         [GhostField] public int Health;
         [GhostField] public int Armor;
         [GhostField] public bool IsEliminated;
+        [GhostField] public float DamageReceived;
+        [GhostField] public int LastKillerNetworkId;
+        [GhostField] public int EliminationSequence;
     }
 
     /// <summary>
