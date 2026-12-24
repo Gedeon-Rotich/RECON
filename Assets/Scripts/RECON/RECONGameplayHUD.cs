@@ -290,7 +290,7 @@ namespace RECON
                 rect.anchorMin = new Vector2(0.5f, 0.5f);
                 rect.anchorMax = new Vector2(0.5f, 0.5f);
                 rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.sizeDelta = new Vector2(i < 2 ? 3f : 2f, i < 2 ? 2f : 3f);
+                rect.sizeDelta = new Vector2(i < 2 ? 2f : 3f, i < 2 ? 3f : 2f);
                 Image image = segment.GetComponent<Image>();
                 image.color = new Color(1f, 1f, 1f, 0.9f);
                 image.raycastTarget = false;
