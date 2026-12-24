@@ -1,0 +1,69 @@
+# ECS Battle Royale Match Lifecycle
+
+## Overview
+
+`RECONServerBattleRoyaleMatchSystem` is the first ECS-native Battle Royale match lifecycle. It runs in the dedicated server simulation and mirrors one authoritative match snapshot onto each connected player Ghost. Clients receive the snapshot through normal Ghost replication and display alive count, warmup, match state, and remaining match time in `RECONGameplayHUD`.
+
+## Match rules
+
+The player Ghost's `RECONPlayerAuthoring` component exposes:
+
+- Maximum players: default 100, clamped to 2–100.
+- Minimum players: default 2.
+- Warmup: default 30 seconds.
+- Match duration: default 900 seconds.
+
+The server lifecycle is:
+
+1. **Waiting** — no player Ghosts have registered.
+2. **Warmup** — starts when the first player Ghost exists; countdown runs on server time.
+3. **In progress** — starts when warmup expires and at least the configured minimum number of living players are registered, provided the configured player cap is not exceeded.
+4. **Completed** — occurs when at most one player remains, or the match timer expires. The remaining player is the winner only when exactly one remains; otherwise winner ID is zero.
+
+A player Ghost joining after the match has started receives the active match snapshot from the server's existing match state. Admission control for late joins and rejection of players beyond the match cap must be enforced by the server-side connection/matchmaking allocation flow; this system currently counts spawned player Ghosts and does not itself reject connections.
+
+## Data replication
+
+`RECONMatchRuntime` is attached to each player Ghost and its state fields are GhostFields:
+
+- lifecycle state
+- alive-player count
+- warmup and match remaining time
+- winner network ID
+- match sequence
+
+The server copies the canonical match snapshot to all registered player Ghosts every simulation update. The canonical selection prefers the most advanced match sequence/state so a newly spawned Ghost with default baked values cannot reset an active match.
+
+`RECONClientHudSnapshotSystem` reads the locally owned Ghost and passes a read-only snapshot to the uGUI HUD. The legacy `BattleRoyaleController` and `MatchManager` remain for prototype scenes and have not been removed.
+
+## Setup
+
+1. Open the shared Entities SubScene containing the player Ghost prefab and spawner authoring.
+2. Ensure the player Ghost has `RECONPlayerAuthoring`.
+3. Configure maximum players, minimum players, warmup duration, and match duration on the authoring component.
+4. Ensure the player Ghost is configured as a replicated Ghost with an owner.
+5. Keep `RECONGameplayHUD` on the client gameplay Canvas.
+6. Build and run a dedicated server and at least two clients.
+
+## Important limitations
+
+- This is Battle Royale lifecycle only; Team Deathmatch scoring and round rules are not implemented here.
+- The current match starts after a 30-second warmup once the minimum number of players is present. It does not yet use a Matchmaker "all expected players connected" signal or a ready-up gate.
+- The server spawn/connection flow does not yet enforce the 100-player cap or close admission after match start.
+- Winner is represented by a transient network connection ID, not a persistent account/player ID.
+- Placement ordering for eliminated players, reconnect handling, backfill, server migration, and post-match result publication remain outstanding.
+- A match that reaches the timer with more than one survivor ends without a winner; a future rules pass can add a placement/tiebreak policy.
+- The old MonoBehaviour match controllers remain in the project for the local prototype and should not be treated as authoritative in an ECS online match.
+
+## Validation checklist
+
+- Confirm C# compilation and Ghost baking in the target Unity Editor.
+- Confirm `RECONMatchRuntime` and `RECONMatchConfig` bake onto the player Ghost.
+- Connect two clients and verify both show the same warmup, alive count, match state, and timer.
+- Eliminate one player and verify both clients observe the reduced alive count.
+- Verify the final survivor produces a completed match with the correct winner connection ID.
+- Verify zero survivors and timer expiry produce completed state without a false winner.
+- Verify a new player Ghost cannot reset an active match snapshot.
+- Test disconnects and late join attempts before enabling public matchmaking.
+
+No Unity compilation, Ghost baking, dedicated-server run, or Android device validation has been performed by this source commit.
