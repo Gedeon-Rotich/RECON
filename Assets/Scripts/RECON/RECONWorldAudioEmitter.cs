@@ -16,6 +16,7 @@ namespace RECON
         [Header("Impact Audio")]
         [SerializeField] private AudioClip playerImpactClip;
         [SerializeField] private AudioClip worldImpactClip;
+        [SerializeField] private AudioClip explosionClip;
 
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
@@ -77,6 +78,12 @@ namespace RECON
             AudioClip clip = impactKind == 1 ? instance.playerImpactClip :
                 impactKind == 2 ? instance.worldImpactClip : null;
             instance.PlayAt(clip, worldPosition);
+        }
+
+        /// <summary>Presentation hook for future server-replicated explosive events.</summary>
+        public static void PlayExplosionAt(Vector3 worldPosition)
+        {
+            if (instance != null) instance.PlayAt(instance.explosionClip, worldPosition);
         }
 
         private static AudioClip GetWeaponClip(AudioClip[] clips, int weaponType)
