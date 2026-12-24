@@ -153,7 +153,7 @@ namespace RECON
             findMatchButton = CreateButton(actionRow.transform, "FIND MATCH", OnFindMatch);
             cancelButton = CreateButton(actionRow.transform, "CANCEL SEARCH", OnCancelSearch);
 
-            CreateText(root, "ONLINE: readiness and host queue settings sync through Unity sessions. Operator picks and matchmaking are still prototype features.", 14, 48);
+            CreateText(root, "ONLINE: roster, readiness, operator picks and host queue settings sync through Unity sessions. Matchmaking remains prototype-only.", 14, 48);
         }
 
         private void Refresh()
@@ -428,7 +428,7 @@ namespace RECON
             SelectOperator(1);
         }
 
-        private void SelectOperator(int direction)
+        private async void SelectOperator(int direction)
         {
             if (lobbyManager == null || characterSelectionManager == null ||
                 lobbyManager.State != RECONLobbyState.InParty ||
@@ -445,8 +445,18 @@ namespace RECON
                 if (!characterSelectionManager.CanSelectOperator(candidate))
                     continue;
 
-                if (lobbyManager.SetSelectedOperator(lobbyManager.LocalPlayerId, candidate))
+                if (multiplayerServices != null && multiplayerServices.HasPartySession)
+                {
+                    bool saved = await multiplayerServices.SetLocalOperatorAsync(candidate);
+                    if (!saved)
+                        OnOnlineStatusChanged("Operator selection could not be synchronized.");
+                    else
+                        selectedOperatorIndex = candidate;
+                }
+                else if (lobbyManager.SetSelectedOperator(lobbyManager.LocalPlayerId, candidate))
+                {
                     selectedOperatorIndex = candidate;
+                }
                 break;
             }
             Refresh();
