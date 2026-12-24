@@ -69,6 +69,7 @@ namespace RECON
             {
                 multiplayerServices.OnStatusChanged += OnOnlineStatusChanged;
                 multiplayerServices.OnJoinCodeAvailable += OnJoinCodeAvailable;
+                multiplayerServices.OnPartyRosterChanged += OnPartyRosterChanged;
             }
         }
 
@@ -82,6 +83,7 @@ namespace RECON
             {
                 multiplayerServices.OnStatusChanged -= OnOnlineStatusChanged;
                 multiplayerServices.OnJoinCodeAvailable -= OnJoinCodeAvailable;
+                multiplayerServices.OnPartyRosterChanged -= OnPartyRosterChanged;
             }
         }
 
@@ -272,6 +274,21 @@ namespace RECON
             onlineStatusMessage = message;
             if (onlineStatusText != null)
                 onlineStatusText.text = "ONLINE: " + message;
+        }
+
+
+        private void OnPartyRosterChanged(
+            System.Collections.Generic.IReadOnlyList<RECONOnlinePartyMember> members,
+            string sessionHostId,
+            string authenticatedLocalPlayerId,
+            string sessionId)
+        {
+            if (lobbyManager != null)
+            {
+                lobbyManager.ApplyOnlinePartyRoster(
+                    members, sessionHostId, authenticatedLocalPlayerId, sessionId);
+            }
+            Refresh();
         }
 
         private void OnJoinCodeAvailable(string code)
