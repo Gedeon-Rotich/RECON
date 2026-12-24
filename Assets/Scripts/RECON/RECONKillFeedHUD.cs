@@ -36,11 +36,14 @@ namespace RECON
         {
             PlayerHealth.OnAnyPlayerEliminated -= HandleElimination;
             PlayerHealth.OnAnyPlayerEliminated += HandleElimination;
+            RECONCombatPresentationEvents.Eliminated -= HandleNetworkElimination;
+            RECONCombatPresentationEvents.Eliminated += HandleNetworkElimination;
         }
 
         private void OnDisable()
         {
             PlayerHealth.OnAnyPlayerEliminated -= HandleElimination;
+            RECONCombatPresentationEvents.Eliminated -= HandleNetworkElimination;
         }
 
         private void ResolveLocalPlayer()
@@ -131,6 +134,27 @@ namespace RECON
                 entries.Dequeue();
 
             if (killer != null && IsLocalPlayer(killer))
+                localKillCount++;
+
+            RefreshFeed();
+        }
+
+        private void HandleNetworkElimination(bool victimIsLocal, bool killerIsLocal,
+            int killerNetworkId, int damageReceived, int sequence)
+        {
+            string victimName = victimIsLocal ? "YOU" : "PLAYER";
+            string killerName = killerNetworkId > 0
+                ? (killerIsLocal ? "YOU" : "PLAYER")
+                : "ZONE / ENVIRONMENT";
+            string entry = killerNetworkId > 0
+                ? killerName + "  >  " + victimName
+                : victimName + "  —  " + killerName;
+
+            entries.Enqueue(entry);
+            while (entries.Count > maximumVisibleEntries)
+                entries.Dequeue();
+
+            if (killerIsLocal)
                 localKillCount++;
 
             RefreshFeed();
