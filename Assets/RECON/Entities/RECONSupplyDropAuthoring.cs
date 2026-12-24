@@ -14,6 +14,7 @@ namespace RECON.Entities
         [GhostField] public bool ParachuteDeployed;
         public float LandingY;
         public bool RewardsSpawned;
+        public bool ClientPresentedBeacon;
     }
 
     public struct RECONSupplyDropConfig : IComponentData
@@ -46,6 +47,7 @@ namespace RECON.Entities
         public float3 Direction;
         public float DistancePastTarget;
         public bool HasReleasedCrate;
+        public bool ClientPresentedFlyoverAudio;
     }
 
     /// <summary>Server-side link from the parachute Ghost to the descending crate.</summary>
