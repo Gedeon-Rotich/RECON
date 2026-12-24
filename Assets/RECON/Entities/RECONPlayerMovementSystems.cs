@@ -70,6 +70,10 @@ namespace RECON.Entities
                 input.ValueRW.DisarmMine = default;
                 if (RECON.MobileInput.DisarmMinePressed || Input.GetKeyDown(KeyCode.F))
                     input.ValueRW.DisarmMine.Set();
+                input.ValueRW.DeployTripwire = default;
+                if (RECON.MobileInput.DeployTripwirePressed || Input.GetKeyDown(KeyCode.O)) input.ValueRW.DeployTripwire.Set();
+                input.ValueRW.DeployBarricade = default;
+                if (RECON.MobileInput.DeployBarricadePressed || Input.GetKeyDown(KeyCode.P)) input.ValueRW.DeployBarricade.Set();
                 input.ValueRW.GrenadeHeld =
                     RECON.MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
                 input.ValueRW.SmokeGrenadeHeld =
