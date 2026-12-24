@@ -107,6 +107,11 @@ The dedicated server now tracks player Ghosts, warmup, alive count, match durati
 The player Ghost now sends pickup requests through Netcode input, and the dedicated server validates and applies health, armor, and starter-ammunition pickups. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for Ghost prefab setup, server rules, limitations, and validation. Loot spawning and replicated multi-slot weapon pickups remain follow-up work.
 
 
+## ECS weapon inventory
+
+The player Ghost now has three replicated weapon slots, server-authoritative switching, weapon-class pickup support, and HUD slot labels. The mobile HUD's numbered buttons and keyboard keys 1–3 request slot changes. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for weapon classes, pickup setup, server profiles and validation requirements.
+
+
 ## ECS loot spawning
 
 The shared multiplayer SubScene can contain `RECONLootSpawnerAuthoring` with world-space spawn point transforms and a weighted list of pickup Ghost prefabs. When the match enters warmup, the dedicated server spawns one weighted pickup at each point. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for prefab registration, configuration and limitations.
