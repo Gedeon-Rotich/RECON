@@ -28,6 +28,21 @@ namespace RECON.Entities
                 ComponentType.ReadOnly<LocalTransform>());
             var propEntities = propsQuery.ToEntityArray(Allocator.Temp);
 
+            // Keep destroyed non-explosive Ghosts alive briefly so clients can render
+            // the destruction event before the server despawns them.
+            foreach (var (propRef, propEntity) in
+                     SystemAPI.Query<RefRW<RECONDestructible>>().WithEntityAccess())
+            {
+                var destroyedProp = propRef.ValueRO;
+                if (destroyedProp.Kind == 4 || !destroyedProp.IsDestroyed)
+                    continue;
+                destroyedProp.DespawnRemaining -= SystemAPI.Time.DeltaTime;
+                if (destroyedProp.DespawnRemaining <= 0f)
+                    ecb.DestroyEntity(propEntity);
+                else
+                    propRef.ValueRW = destroyedProp;
+            }
+
             foreach (var (prop, transform, entity) in
                      SystemAPI.Query<RefRO<RECONDestructible>, RefRO<LocalTransform>>()
                          .WithEntityAccess())
@@ -130,7 +145,10 @@ namespace RECON.Entities
                         if (other.Kind == 4)
                             state.EntityManager.SetComponentData(otherEntity, other);
                         else
-                            ecb.DestroyEntity(otherEntity);
+                        {
+                            other.DespawnRemaining = 0.65f;
+                            ecb.SetComponent(otherEntity, other);
+                        }
                     }
                     else
                     {
