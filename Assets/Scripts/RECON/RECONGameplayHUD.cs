@@ -638,7 +638,7 @@ namespace RECON
                     if (ecsSnapshot.SupplyDropContested)
                         supplyDropOpenButtonText.text = "CONTESTED · RETRY  [B]";
                     else if (ecsSnapshot.SupplyDropOpening)
-                        supplyDropOpenButtonText.text = "OPENING  " + Mathf.RoundToInt(ecsSnapshot.SupplyDropOpenProgress * 100f) + "%";
+                        supplyDropOpenButtonText.text = "OPENING · PLAYER #" + ecsSnapshot.SupplyDropOpeningPlayerNetworkId + "  " + Mathf.RoundToInt(ecsSnapshot.SupplyDropOpenProgress * 100f) + "%";
                     else
                         supplyDropOpenButtonText.text = "OPEN CRATE  [B]";
                 }
