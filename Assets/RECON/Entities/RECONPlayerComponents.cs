@@ -107,6 +107,9 @@ namespace RECON.Entities
     {
         [GhostField] public int Kills;
         [GhostField] public float DamageDealt;
+        [GhostField] public int HitConfirmSequence;
+        [GhostField] public int EliminationConfirmSequence;
+        [GhostField] public int LastHitDamage;
     }
 
     /// <summary>Ammo and reload state replicated from the authoritative server.</summary>
