@@ -203,6 +203,42 @@ namespace RECON.Entities
                             if (closestIndex >= 0)
                             {
                                 Entity hitEntity = hits[closestIndex].Entity;
+                                int hitRegion = 0;
+                                float damageMultiplier = 1f;
+
+                                // A separately baked child hitbox points back to its owning player Ghost.
+                                if (hitEntity != Entity.Null &&
+                                    SystemAPI.HasComponent<RECONPlayerHitbox>(hitEntity))
+                                {
+                                    var hitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(hitEntity);
+                                    hitEntity = hitbox.PlayerEntity;
+                                    hitRegion = hitbox.Region;
+                                    damageMultiplier = math.max(1f, hitbox.DamageMultiplier);
+                                }
+                                else if (hitEntity != Entity.Null &&
+                                         SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity))
+                                {
+                                    // Prefer a matching head collider only when it is effectively at the
+                                    // same impact depth as the root body collider. World geometry remains
+                                    // the nearest blocker and is never skipped.
+                                    float tolerance = 0.03f / math.max(1f, weaponConfig.Range);
+                                    for (int i = 0; i < hits.Length; i++)
+                                    {
+                                        var candidate = hits[i];
+                                        if (candidate.Fraction > closestFraction + tolerance ||
+                                            !SystemAPI.HasComponent<RECONPlayerHitbox>(candidate.Entity))
+                                            continue;
+
+                                        var candidateHitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(candidate.Entity);
+                                        if (candidateHitbox.PlayerEntity == hitEntity &&
+                                            candidateHitbox.Region == 1)
+                                        {
+                                            hitRegion = candidateHitbox.Region;
+                                            damageMultiplier = math.max(1f, candidateHitbox.DamageMultiplier);
+                                            break;
+                                        }
+                                    }
+                                }
 
                                 // Static level geometry blocks the ray but has no player vitals.
                                 if (hitEntity != Entity.Null &&
@@ -213,7 +249,8 @@ namespace RECON.Entities
 
                                     if (!vitals.IsEliminated && vitals.Health > 0)
                                     {
-                                        int incomingDamage = math.max(1, (int)math.round(weaponConfig.Damage));
+                                        int incomingDamage = math.max(1,
+                                            (int)math.round(weaponConfig.Damage * damageMultiplier));
                                         int absorbed = math.min(vitals.Armor, incomingDamage);
                                         vitals.Armor -= absorbed;
                                         int healthDamage = incomingDamage - absorbed;
@@ -225,6 +262,9 @@ namespace RECON.Entities
                                             combat.ValueRW.DamageDealt += actualDamage;
                                             combat.ValueRW.HitConfirmSequence++;
                                             combat.ValueRW.LastHitDamage = actualDamage;
+                                            combat.ValueRW.LastHitWasHeadshot = hitRegion == 1;
+                                            if (hitRegion == 1)
+                                                combat.ValueRW.HeadshotConfirmSequence++;
                                             vitals.DamageReceived += actualDamage;
                                         }
 
