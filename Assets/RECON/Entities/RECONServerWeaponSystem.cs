@@ -156,6 +156,7 @@ namespace RECON.Entities
                         up * (math.sin(angle) * radius));
 
                     weaponState.ShotSequence++;
+                    weaponState.ShotWeaponType = GetSlotType(inventoryState, inventoryState.SelectedSlot);
                     weaponState.LastShotTime = now;
                     float recoilMultiplier = command.AimHeld ? 0.75f : 1f;
                     weaponState.RecoilPitch = math.min(18f,
@@ -203,6 +204,7 @@ namespace RECON.Entities
                             if (closestIndex >= 0)
                             {
                                 Entity hitEntity = hits[closestIndex].Entity;
+                                float3 impactPosition = hits[closestIndex].Position;
                                 int hitRegion = 0;
                                 float damageMultiplier = 1f;
 
@@ -239,6 +241,14 @@ namespace RECON.Entities
                                         }
                                     }
                                 }
+
+                                // Publish the actual server ray impact for client-side positional audio.
+                                weaponState.ImpactSequence++;
+                                weaponState.ImpactX = impactPosition.x;
+                                weaponState.ImpactY = impactPosition.y;
+                                weaponState.ImpactZ = impactPosition.z;
+                                weaponState.ImpactKind = hitEntity != Entity.Null &&
+                                    SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity) ? 1 : 2;
 
                                 // Static level geometry blocks the ray but has no player vitals.
                                 if (hitEntity != Entity.Null &&
