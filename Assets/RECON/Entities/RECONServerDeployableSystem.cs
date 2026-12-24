@@ -8,7 +8,7 @@ namespace RECON.Entities
 {
     /// <summary>
     /// Server-authoritative placement, tripwire triggering and barricade lifecycle.
-    /// The tripwire is an alarm trigger in this first pass; it does not damage players.
+    /// Tripwires apply server-authoritative armor-first damage and report results to their owner.
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
@@ -130,6 +130,67 @@ namespace RECON.Entities
                         trap.Triggered = true;
                         trap.TriggerSequence++;
                         state.EntityManager.SetComponentData(trapEntity, trap);
+
+                        // Damage is calculated and applied only by the dedicated server.
+                        int damage = math.max(1, config.TripwireDamage);
+                        int armorBefore = candidateVitals.Armor;
+                        int armorDamage = math.min(candidateVitals.Armor, damage);
+                        candidateVitals.Armor -= armorDamage;
+                        int healthDamage = math.min(candidateVitals.Health, damage - armorDamage);
+                        candidateVitals.Health -= healthDamage;
+                        int actualDamage = armorDamage + healthDamage;
+                        candidateVitals.DamageReceived += actualDamage;
+                        candidateVitals.LastArmorDamage = armorDamage;
+                        candidateVitals.LastHealthDamage = healthDamage;
+                        candidateVitals.LastDamageSource = 6;
+                        candidateVitals.DamageFeedbackSequence++;
+                        if (armorBefore > 0 && candidateVitals.Armor <= 0)
+                            candidateVitals.ArmorBreakSequence++;
+
+                        float3 towardTrap = trapTransform.Position - point;
+                        towardTrap.y = 0f;
+                        towardTrap = math.normalizesafe(towardTrap);
+                        quaternion inverseFacing = math.inverse(state.EntityManager.GetComponentData<LocalTransform>(candidate).Rotation);
+                        float3 localDamageDirection = math.mul(inverseFacing, towardTrap);
+                        candidateVitals.DamageDirectionX = localDamageDirection.x;
+                        candidateVitals.DamageDirectionZ = localDamageDirection.z;
+                        candidateVitals.DamageDirectionSequence++;
+
+                        bool eliminated = candidateVitals.Health <= 0;
+                        if (eliminated && !candidateVitals.IsEliminated)
+                        {
+                            candidateVitals.IsEliminated = true;
+                            candidateVitals.LastKillerNetworkId = trap.OwnerNetworkId;
+                            candidateVitals.EliminationSequence++;
+                        }
+                        state.EntityManager.SetComponentData(candidate, candidateVitals);
+
+                        // Credit actual damage to the owner and publish an identity-free event.
+                        for (int ownerIndex = 0; ownerIndex < players.Length; ownerIndex++)
+                        {
+                            Entity trapOwner = players[ownerIndex];
+                            if (!state.EntityManager.Exists(trapOwner))
+                                continue;
+                            var owner = state.EntityManager.GetComponentData<GhostOwner>(trapOwner);
+                            if (owner.NetworkId != trap.OwnerNetworkId)
+                                continue;
+
+                            var ownerVitals = state.EntityManager.GetComponentData<RECONPlayerVitals>(trapOwner);
+                            ownerVitals.TripwireEventSequence++;
+                            ownerVitals.LastTripwireDamage = actualDamage;
+                            ownerVitals.LastTripwireElimination = eliminated;
+                            state.EntityManager.SetComponentData(trapOwner, ownerVitals);
+
+                            if (state.EntityManager.HasComponent<RECONCombatStats>(trapOwner))
+                            {
+                                var ownerStats = state.EntityManager.GetComponentData<RECONCombatStats>(trapOwner);
+                                ownerStats.DamageDealt += actualDamage;
+                                if (eliminated)
+                                    ownerStats.Kills++;
+                                state.EntityManager.SetComponentData(trapOwner, ownerStats);
+                            }
+                            break;
+                        }
                         break;
                     }
                 }
