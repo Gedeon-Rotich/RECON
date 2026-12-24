@@ -53,8 +53,10 @@ namespace RECON.Entities
                         int slot = inventory.ValueRO.Slot1Type == 0 ? 1 : inventory.ValueRO.Slot2Type == 0 ? 2 : -1;
                         if (slot < 0 || loot.WeaponClass < 1 || loot.WeaponClass > 5) break;
                         var inv = inventory.ValueRW;
-                        int magazine = loot.WeaponClass == 2 ? 35 : loot.WeaponClass == 3 ? 8 : loot.WeaponClass == 4 ? 5 : loot.WeaponClass == 5 ? 15 : 30;
-                        int reserve = loot.WeaponClass == 1 ? 120 : loot.WeaponClass == 2 ? 90 : loot.WeaponClass == 3 ? 40 : loot.WeaponClass == 4 ? 25 : 60;
+                        int capacity = loot.WeaponClass == 2 ? 35 : loot.WeaponClass == 3 ? 8 : loot.WeaponClass == 4 ? 5 : loot.WeaponClass == 5 ? 15 : 30;
+                        int defaultReserve = loot.WeaponClass == 1 ? 120 : loot.WeaponClass == 2 ? 90 : loot.WeaponClass == 3 ? 40 : loot.WeaponClass == 4 ? 25 : 60;
+                        int magazine = loot.MagazineAmmo >= 0 ? math.clamp(loot.MagazineAmmo, 0, capacity) : capacity;
+                        int reserve = loot.ReserveAmmo >= 0 ? math.clamp(loot.ReserveAmmo, 0, 300) : defaultReserve;
                         if (slot == 1) { inv.Slot1Type = loot.WeaponClass; inv.Slot1Magazine = magazine; inv.Slot1Reserve = reserve; }
                         else { inv.Slot2Type = loot.WeaponClass; inv.Slot2Magazine = magazine; inv.Slot2Reserve = reserve; }
                         inventory.ValueRW = inv;
