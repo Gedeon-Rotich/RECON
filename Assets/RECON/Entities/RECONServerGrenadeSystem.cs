@@ -17,12 +17,16 @@ namespace RECON.Entities
     public partial struct RECONServerGrenadeSystem : ISystem
     {
         private EntityQuery playerQuery;
+        private EntityQuery grenadeQuery;
 
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<NetworkStreamInGame>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
             state.RequireForUpdate<RECONGrenadeConfig>();
+            grenadeQuery = state.GetEntityQuery(
+                ComponentType.ReadWrite<RECONGrenade>(),
+                ComponentType.ReadWrite<LocalTransform>());
             playerQuery = state.GetEntityQuery(
                 ComponentType.ReadWrite<RECONPlayerVitals>(),
                 ComponentType.ReadOnly<RECONPlayerTag>(),
@@ -87,9 +91,7 @@ namespace RECON.Entities
             }
 
             // Simulate all server-owned projectiles and resolve explosions against server player Ghosts.
-            using var grenades = state.EntityManager.CreateEntityQuery(
-                ComponentType.ReadWrite<RECONGrenade>(),
-                ComponentType.ReadWrite<LocalTransform>()).ToEntityArray(Allocator.Temp);
+            using var grenades = grenadeQuery.ToEntityArray(Allocator.Temp);
 
             for (int i = 0; i < grenades.Length; i++)
             {
