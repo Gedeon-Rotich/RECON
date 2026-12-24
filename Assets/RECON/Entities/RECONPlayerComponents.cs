@@ -33,6 +33,31 @@ namespace RECON.Entities
         public InputEvent Jump;
         public bool Sprint;
         public bool Crouch;
+        public bool FireHeld;
+        public bool AimHeld;
+        public float AimPitchDegrees;
+        public InputEvent Reload;
+    }
+
+    /// <summary>Server-owned weapon tuning baked onto each player Ghost.</summary>
+    public struct RECONWeaponConfig : IComponentData
+    {
+        public float Damage;
+        public float Range;
+        public float FireRate;
+        public float ReloadDuration;
+        public int MagazineCapacity;
+        public int StartingReserveAmmo;
+    }
+
+    /// <summary>Ammo and reload state replicated from the authoritative server.</summary>
+    public struct RECONWeaponState : IComponentData
+    {
+        [GhostField] public int MagazineAmmo;
+        [GhostField] public int ReserveAmmo;
+        [GhostField] public bool IsReloading;
+        public float NextAllowedShotTime;
+        public float ReloadEndTime;
     }
 
     /// <summary>
@@ -66,6 +91,14 @@ namespace RECON.Entities
         [SerializeField, Min(1)] private int startingHealth = 200;
         [SerializeField, Min(0)] private int startingArmor = 0;
 
+        [Header("Starter Weapon")]
+        [SerializeField, Min(0f)] private float weaponDamage = 25f;
+        [SerializeField, Min(0.1f)] private float weaponRange = 200f;
+        [SerializeField, Min(0.1f)] private float weaponFireRate = 8f;
+        [SerializeField, Min(0f)] private float weaponReloadDuration = 2f;
+        [SerializeField, Min(1)] private int weaponMagazineCapacity = 30;
+        [SerializeField, Min(0)] private int weaponStartingReserveAmmo = 120;
+
         [Header("Movement")]
         [SerializeField, Min(0f)] private float walkSpeed = 4f;
         [SerializeField, Min(0f)] private float sprintSpeed = 7f;
@@ -88,6 +121,23 @@ namespace RECON.Entities
                     Armor = Mathf.Max(0, authoring.startingArmor)
                 });
                 AddComponent<RECONPlayerInput>(entity);
+                AddComponent(entity, new RECONWeaponConfig
+                {
+                    Damage = Mathf.Max(0f, authoring.weaponDamage),
+                    Range = Mathf.Max(0.1f, authoring.weaponRange),
+                    FireRate = Mathf.Max(0.1f, authoring.weaponFireRate),
+                    ReloadDuration = Mathf.Max(0f, authoring.weaponReloadDuration),
+                    MagazineCapacity = Mathf.Max(1, authoring.weaponMagazineCapacity),
+                    StartingReserveAmmo = Mathf.Max(0, authoring.weaponStartingReserveAmmo)
+                });
+                AddComponent(entity, new RECONWeaponState
+                {
+                    MagazineAmmo = Mathf.Max(1, authoring.weaponMagazineCapacity),
+                    ReserveAmmo = Mathf.Max(0, authoring.weaponStartingReserveAmmo),
+                    IsReloading = false,
+                    NextAllowedShotTime = 0f,
+                    ReloadEndTime = 0f
+                });
                 AddComponent(entity, new RECONPlayerMovementState
                 {
                     VerticalVelocity = 0f,
