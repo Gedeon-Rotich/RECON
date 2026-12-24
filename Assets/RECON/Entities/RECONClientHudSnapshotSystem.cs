@@ -29,6 +29,9 @@ namespace RECON
         public int Kills;
         public float DamageDealt;
         public float DamageReceived;
+        public int HitConfirmSequence;
+        public int EliminationConfirmSequence;
+        public int LastHitDamage;
         public int AlivePlayers;
         public float MatchRemainingTime;
         public float WarmupRemaining;
@@ -111,6 +114,9 @@ namespace RECON.Entities
                     Kills = stats.Kills,
                     DamageDealt = stats.DamageDealt,
                     DamageReceived = health.DamageReceived,
+                    HitConfirmSequence = stats.HitConfirmSequence,
+                    EliminationConfirmSequence = stats.EliminationConfirmSequence,
+                    LastHitDamage = stats.LastHitDamage,
                     AlivePlayers = matchState.AlivePlayers,
                     MatchRemainingTime = matchState.RemainingTime,
                     WarmupRemaining = matchState.WarmupRemaining,
