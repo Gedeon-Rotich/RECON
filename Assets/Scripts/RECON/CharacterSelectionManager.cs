@@ -23,7 +23,14 @@ namespace RECON
         private GameObject currentPreview;
         private int selectedIndex = -1;
 
-        public int SelectedIndex => selectedIndex;\n        public int OperatorCount => operators != null ? operators.Length : 0;\n\n        public bool CanSelectOperator(int index)\n        {\n            return TryGetOperator(index, out Operator candidate) &&\n                candidate.unlocked && candidate.characterPrefab != null;\n        }
+        public int SelectedIndex => selectedIndex;
+        public int OperatorCount => operators != null ? operators.Length : 0;
+
+        public bool CanSelectOperator(int index)
+        {
+            return TryGetOperator(index, out Operator candidate) &&
+                candidate.unlocked && candidate.characterPrefab != null;
+        }
 
         public string SelectedOperatorName =>
             operators != null && selectedIndex >= 0 &&
@@ -61,7 +68,13 @@ namespace RECON
             OnOperatorSelected?.Invoke(selectedIndex);
         }
 
-        public string GetOperatorName(int index)\n        {\n            return TryGetOperator(index, out Operator selected)\n                ? selected.operatorName : string.Empty;\n        }\n\n        public void UnlockOperator(int index)
+        public string GetOperatorName(int index)
+        {
+            return TryGetOperator(index, out Operator selected)
+                ? selected.operatorName : string.Empty;
+        }
+
+        public void UnlockOperator(int index)
         {
             if (TryGetOperator(index, out Operator selected))
                 selected.unlocked = true;
