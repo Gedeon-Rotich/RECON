@@ -111,6 +111,9 @@ namespace RECON.Entities
                     case 6:
                         if (playerVitals.Medkits < 3) { playerVitals.Medkits++; accepted = true; }
                         break;
+                    case 7:
+                        if (playerVitals.Grenades < 4) { playerVitals.Grenades = math.min(4, playerVitals.Grenades + loot.Amount); accepted = true; }
+                        break;
                 }
 
                 if (!accepted) continue;
