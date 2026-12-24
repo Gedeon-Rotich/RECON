@@ -56,6 +56,27 @@ namespace RECON.Entities
         public int StartingReserveAmmo;
     }
 
+    /// <summary>Replicated match lifecycle snapshot, copied to each player Ghost by the server.</summary>
+    public struct RECONMatchRuntime : IComponentData
+    {
+        [GhostField] public int State; // 0 Waiting, 1 Warmup, 2 InProgress, 3 Completed
+        [GhostField] public int AlivePlayers;
+        [GhostField] public float RemainingTime;
+        [GhostField] public float WarmupRemaining;
+        [GhostField] public int WinnerNetworkId;
+        [GhostField] public int MatchSequence;
+        public int ParticipantsAtStart;
+    }
+
+    /// <summary>Server-side match rules baked onto player Ghosts.</summary>
+    public struct RECONMatchConfig : IComponentData
+    {
+        public int MaximumPlayers;
+        public int MinimumPlayers;
+        public float WarmupDuration;
+        public float MatchDuration;
+    }
+
     /// <summary>Replicated combat totals maintained only by the server.</summary>
     public struct RECONCombatStats : IComponentData
     {
@@ -122,6 +143,12 @@ namespace RECON.Entities
         [SerializeField] private float groundHeight = 1f;
         [SerializeField, Min(0f)] private float lookSensitivity = 1f;
 
+        [Header("Battle Royale Match")]
+        [SerializeField, Range(2, 100)] private int maximumPlayers = 100;
+        [SerializeField, Range(2, 100)] private int minimumPlayers = 2;
+        [SerializeField, Min(0f)] private float matchWarmupDuration = 30f;
+        [SerializeField, Min(1f)] private float matchDuration = 900f;
+
         private sealed class Baker : Unity.Entities.Baker<RECONPlayerAuthoring>
         {
             public override void Bake(RECONPlayerAuthoring authoring)
@@ -136,6 +163,14 @@ namespace RECON.Entities
                     Armor = Mathf.Clamp(authoring.startingArmor, 0, Mathf.Max(0, authoring.maximumArmor)),
                     MaxArmor = Mathf.Max(0, authoring.maximumArmor),
                     IsEliminated = false
+                });
+                AddComponent<RECONMatchRuntime>(entity);
+                AddComponent(entity, new RECONMatchConfig
+                {
+                    MaximumPlayers = Mathf.Clamp(authoring.maximumPlayers, 2, 100),
+                    MinimumPlayers = Mathf.Clamp(authoring.minimumPlayers, 2, Mathf.Clamp(authoring.maximumPlayers, 2, 100)),
+                    WarmupDuration = Mathf.Max(0f, authoring.matchWarmupDuration),
+                    MatchDuration = Mathf.Max(1f, authoring.matchDuration)
                 });
                 AddComponent<RECONPlayerInput>(entity);
                 AddComponent<RECONCombatStats>(entity);
