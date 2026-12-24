@@ -229,7 +229,7 @@ namespace RECON.Entities
                 if (grenade.GrenadeType == 3)
                 {
                     using var flashPlayers = playerQuery.ToEntityArray(Allocator.Temp);
-                    ApplyFlashEffect(state.EntityManager, collisionWorld, transform.Position, grenade, flashPlayers);
+                    ApplyFlashEffect(state.EntityManager, collisionWorld, transform.Position, grenadeEntity, grenade, flashPlayers);
                     continue;
                 }
 
@@ -324,7 +324,7 @@ namespace RECON.Entities
             switch (type) { case 1: v.Grenades--; break; case 2: v.SmokeGrenades--; break; case 3: v.Flashbangs--; break; case 4: v.ProximityMines--; break; }
         }
 
-        private static void ApplyFlashEffect(EntityManager em, CollisionWorld world, float3 origin, RECONGrenade grenade, NativeArray<Entity> players)
+        private static void ApplyFlashEffect(EntityManager em, CollisionWorld world, float3 origin, Entity grenadeEntity, RECONGrenade grenade, NativeArray<Entity> players)
         {
             float radius = math.max(1f, grenade.FlashRadius);
             for (int i = 0; i < players.Length; i++)
@@ -341,7 +341,7 @@ namespace RECON.Entities
                 float3 dir = math.normalizesafe(delta);
                 float facing = math.saturate((math.dot(math.mul(tr.Rotation, new float3(0f, 0f, 1f)), dir) + 0.2f) / 1.2f);
                 var ray = new RaycastInput { Start = eye, End = origin, Filter = new CollisionFilter { BelongsTo = uint.MaxValue, CollidesWith = uint.MaxValue, GroupIndex = 0 } };
-                if (world.CastRay(ray, out Unity.Physics.RaycastHit hit) && hit.Entity != Entity.Null && hit.Entity != player && !(em.HasComponent<RECONPlayerHitbox>(hit.Entity) && em.GetComponentData<RECONPlayerHitbox>(hit.Entity).PlayerEntity == player)) continue;
+                if (world.CastRay(ray, out Unity.Physics.RaycastHit hit) && hit.Entity != Entity.Null && hit.Entity != player && hit.Entity != grenadeEntity && !(em.HasComponent<RECONPlayerHitbox>(hit.Entity) && em.GetComponentData<RECONPlayerHitbox>(hit.Entity).PlayerEntity == player)) continue;
                 float duration = grenade.FlashDuration * math.max(0.15f, 1f - distance / radius) * math.max(0.2f, facing);
                 vitals.FlashRemaining = math.max(vitals.FlashRemaining, duration);
                 em.SetComponentData(player, vitals);
