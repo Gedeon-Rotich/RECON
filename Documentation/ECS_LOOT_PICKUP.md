@@ -95,7 +95,7 @@ These are prototype tuning values, not final balance. The current hitscan implem
 - The player can hold up to three weapons. Weapon attachments, weapon-specific ammo pools and magazine pickup matching are not implemented yet.
 
 ### Weapon pickup prefab
-Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Class**. The server grants the new weapon a prototype magazine/reserve loadout (30/90) and inserts it into the first free extra slot. If no extra slot is free, the pickup is not consumed.
+Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Class**. For ordinary world pickups, leave magazine/reserve overrides unset so the server uses that class's default profile. Dropped weapons carry exact ammunition overrides. The server inserts a pickup into the first free slot; with a full inventory, select the slot to replace using 1/2/3 and tap PICKUP. The outgoing weapon is spawned as a world pickup, then the new weapon is equipped.
 
 ### Validation still required
 - [ ] Unity compiles the new Ghost inventory component and input field.
