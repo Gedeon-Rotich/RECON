@@ -192,8 +192,13 @@ namespace RECON
 
                 string leader = member.IsPartyLeader ? "  ★ LEADER" : string.Empty;
                 string ready = member.IsReady ? "READY" : "NOT READY";
+                string operatorName = characterSelectionManager != null && member.SelectedOperatorIndex >= 0
+                    ? characterSelectionManager.GetOperatorName(member.SelectedOperatorIndex)
+                    : string.Empty;
                 string op = member.SelectedOperatorIndex >= 0
-                    ? "  OPERATOR " + member.SelectedOperatorIndex : "  NO OPERATOR";
+                    ? "  OPERATOR " + (string.IsNullOrWhiteSpace(operatorName)
+                        ? member.SelectedOperatorIndex.ToString() : operatorName)
+                    : "  NO OPERATOR";
                 party.AppendLine("SLOT " + member.SquadSlot + "   " +
                     member.DisplayName + leader + "   " + ready + op);
             }
