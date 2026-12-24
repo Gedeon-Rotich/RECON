@@ -119,6 +119,53 @@ namespace RECON
                 localDisplayName = "Player";
         }
 
+
+        /// <summary>
+        /// Replaces the local prototype roster with the current authenticated
+        /// Multiplayer Services party membership snapshot. Membership and host
+        /// identity come from the session service, not client-entered IDs.
+        /// </summary>
+        public void ApplyOnlinePartyRoster(
+            IReadOnlyList<RECONOnlinePartyMember> onlineMembers,
+            string sessionHostId,
+            string authenticatedLocalPlayerId,
+            string onlineSessionId)
+        {
+            partyMembers.Clear();
+            localPlayerId = authenticatedLocalPlayerId ?? string.Empty;
+            partyId = string.IsNullOrWhiteSpace(onlineSessionId) ? null : onlineSessionId;
+
+            if (onlineMembers == null || onlineMembers.Count == 0)
+            {
+                partyId = null;
+                lastError = string.Empty;
+                SetState(RECONLobbyState.MainMenu);
+                OnPartyChanged?.Invoke();
+                return;
+            }
+
+            int count = Mathf.Min(onlineMembers.Count, Mathf.Clamp(partyCapacity, 1, 4));
+            for (int i = 0; i < count; i++)
+            {
+                RECONOnlinePartyMember onlineMember = onlineMembers[i];
+                if (onlineMember == null || string.IsNullOrWhiteSpace(onlineMember.PlayerId))
+                    continue;
+
+                bool isLeader = onlineMember.PlayerId == sessionHostId;
+                RECONLobbyPlayer member = new RECONLobbyPlayer(
+                    onlineMember.PlayerId,
+                    string.IsNullOrWhiteSpace(onlineMember.DisplayName)
+                        ? "Player" : onlineMember.DisplayName,
+                    isLeader);
+                partyMembers.Add(member);
+            }
+
+            RefreshSquadPositions();
+            lastError = string.Empty;
+            SetState(RECONLobbyState.InParty);
+            OnPartyChanged?.Invoke();
+        }
+
         public bool CreateParty()
         {
             if (lobbyState != RECONLobbyState.MainMenu &&
