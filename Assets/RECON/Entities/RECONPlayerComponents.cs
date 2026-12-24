@@ -43,6 +43,7 @@ namespace RECON.Entities
         public bool AimHeld;
         public float AimPitchDegrees;
         public InputEvent Reload;
+        public InputEvent Pickup;
     }
 
     /// <summary>Server-owned weapon tuning baked onto each player Ghost.</summary>
