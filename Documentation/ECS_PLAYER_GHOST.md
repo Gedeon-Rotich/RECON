@@ -230,7 +230,7 @@ Source files:
 
 ### Required Unity setup
 
-1. Create a grenade visual prefab with a root `LocalTransform` and **Ghost Authoring Component**. Use a visible mesh/renderer; do not add a dynamic Rigidbody. The projectile movement is simulated by the server ECS system.
+1. Create a grenade visual prefab with a root `LocalTransform`, **Ghost Authoring Component**, and `RECONGrenadeGhostAuthoring`. Configure it as a server-authoritative/interpolated Ghost. Use a visible mesh/renderer; do not add a dynamic Rigidbody or a collider on the initial visual-only prefab. The projectile movement is simulated by the server ECS system.
 2. Register the grenade prefab in the project's Ghost Collection.
 3. Add `RECONGrenadeAuthoring` to an object inside the shared multiplayer Entities SubScene and assign the grenade Ghost prefab.
 4. Keep the shared SubScene loaded in both client and dedicated-server worlds. The authoring component bakes the server grenade configuration and prefab entity reference.
