@@ -62,3 +62,8 @@ The server publishes a compact victim-side damage-feedback event for weapon hits
 The health label turns red and `LOW HEALTH · HEAL NOW` appears at or below 25% of maximum health while above zero. It clears when health rises above the threshold or the player is eliminated. The warning is derived from the current health snapshot, so it does not spam as a repeated event. The legacy local prototype receives the same low-health presentation from local `PlayerHealth` values; damage-event messages are ECS-only.
 
 Damage totals use the amount actually removed from armor plus health, clamping lethal overkill. Event baselines prevent old feedback replay on first Ghost snapshot. Unity Ghost serialization, HUD positioning, and Android font/readability checks remain pending.
+
+
+## Damage and healing screen feedback
+
+The ECS gameplay HUD adds a brief, low-opacity full-screen tint beneath the other HUD controls when replicated damage arrives: red for health damage and blue for armor-only damage. When replicated health rises, it displays `HEALED +N` and briefly shows a green tint. Healing feedback is inferred from a positive change in the local player's replicated health; no healing item, healing rate, or inventory behavior is implemented by this presentation change. The flash fades using unscaled time, does not block touch input, and is intentionally subtle for mobile readability. Camera shake is not added here because the current camera follow controller owns camera positioning; layering a second transform writer would cause jitter. Validate flash opacity, UI hierarchy, and healing event behavior in Unity on Android.
