@@ -331,3 +331,30 @@ Physical glass shards, persistent rubble, navmesh updates, structural collapse, 
 - [ ] The server despawns the destroyed prop after the presentation window.
 - [ ] Missing optional audio/VFX references do not break gameplay.
 - [ ] Test with two clients and a dedicated server; confirm no client can author destruction.
+
+## Keycards and secure loot rooms
+
+Pickup kind **13** is a reusable access keycard. Set `Keycard Type` on `RECONLootItemAuthoring`: **1 = Blue**, **2 = Red**, **3 = Gold**. The keycard pickup must be a Ghost prefab registered in the Ghost Collection and included in the shared multiplayer loot table. A successful pickup sets the corresponding bit in the player's replicated `KeycardMask`; duplicate cards are rejected and remain in the world. Cards are retained for the match and are not consumed when opening doors.
+
+To create a secure loot room:
+1. Build the room with normal static level geometry and place its door at the entrance.
+2. Add `RECONDestructibleAuthoring` to the replicated door Ghost root. Set Kind **2**, enable **Door Locked**, and set **Required Keycard** to 1 (Blue), 2 (Red), or 3 (Gold).
+3. Put high-value loot spawn points inside the room, behind the locked door. Use a separate loot spawner/table for the room if you want a distinct rare-loot distribution. The normal server loot spawn system spawns the configured Ghost pickups; it does not need a separate room-unlock reward callback.
+4. Add keycard Ghost prefabs to the shared loot table at a lower weight than ordinary supplies if they should be rare. Ensure each prefab's `RECONLootItemAuthoring` uses Kind Keycard and the intended card colour.
+5. Keep the locked door and its room loot in the shared multiplayer Entities SubScene so server and clients bake the same Ghost prefabs and geometry.
+
+During an active match, a living player within 2.5 metres can press **K** or tap **DOOR**. The server selects the nearest intact door. If it is locked, the server checks that same player's replicated keycard mask against the door's required card. A matching card unlocks and opens the door in the same interaction. A missing or incorrect card leaves it locked. Keycards are reusable and may open multiple doors of the matching colour. Unlocked doors can be toggled open/closed as before. Existing generic locked doors with no valid required keycard remain locked; set Required Keycard to 1–3 to make a locked door keycard-accessible.
+
+The HUD displays carried BLUE, RED and GOLD keycards. The card inventory is replicated with player vitals; clients cannot submit a claimed card type or unlock result. The server validates the interaction, match state, player life state, range, door state and keycard requirement.
+
+Current limitations: keycards are not dropped on elimination, traded, consumed, or persisted between matches. There is no keypad, lockpicking, access alarm, room-specific loot respawn, or automatic loot guarantee. The secure-room pattern is created by placing configured loot spawn points behind a keycard-locked door; choose the loot table weights and spawn-point layout in the editor.
+
+### Validation checklist
+- [ ] Blue, red and gold keycard Ghost pickups set the correct replicated inventory bits.
+- [ ] Duplicate keycards do not get consumed twice.
+- [ ] A blue card opens only blue doors; red and gold cards do not cross-unlock.
+- [ ] A matching card unlocks and opens a door in one interaction; the card remains in inventory.
+- [ ] A player without the correct card cannot unlock the door.
+- [ ] Dead players and pre-match players cannot operate secure doors.
+- [ ] Loot behind the door is spawned by the server and can be collected normally after entry.
+- [ ] Dedicated-server and two-client tests confirm no client can forge a keycard or door state.
