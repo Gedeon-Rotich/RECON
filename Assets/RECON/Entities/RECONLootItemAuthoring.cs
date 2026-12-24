@@ -8,7 +8,7 @@ namespace RECON.Entities
     [DisallowMultipleComponent]
     public sealed class RECONLootItemAuthoring : MonoBehaviour
     {
-        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4, Bandage = 5, Medkit = 6, Grenade = 7, SmokeGrenade = 8 }
+        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4, Bandage = 5, Medkit = 6, Grenade = 7, SmokeGrenade = 8, Flashbang = 9, ProximityMine = 10 }
         public enum AttachmentCategory { Optic = 1, Barrel = 2, Magazine = 3, Grip = 4 }
         public enum WeaponClass { Rifle = 1, SMG = 2, Shotgun = 3, Sniper = 4, Pistol = 5 }
         [SerializeField] private PickupKind kind = PickupKind.Ammunition;
@@ -38,7 +38,7 @@ namespace RECON.Entities
     /// <summary>Replicated pickup definition; the server destroys the Ghost after collection.</summary>
     public struct RECONLootItem : IComponentData
     {
-        [GhostField] public int Kind; // 0 Health, 1 Armor, 2 Ammunition, 3 Weapon, 4 Attachment
+        [GhostField] public int Kind; // 0 Health, 1 Armor, 2 Ammunition, 3 Weapon, 4 Attachment, 5 Flashbang, 6 ProximityMine
         [GhostField] public int Amount;
         [GhostField] public float PickupRadius;
         [GhostField] public int WeaponClass;
