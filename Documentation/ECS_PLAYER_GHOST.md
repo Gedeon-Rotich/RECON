@@ -192,3 +192,30 @@ Attach RECONAudioPresentation to the player visual root and assign spatial clips
 Add `RECONWorldAudioEmitter` to a client gameplay scene and assign weapon-fire and reload clips. It maintains a small pool of 3D AudioSources with linear distance attenuation. Tune minimum/maximum distance and volume in the Inspector. Because every client observes all relevant player Ghosts, nearby opponents can hear other players' weapon fire and reloads without an audio RPC or replicated AudioSource. The Ghost's transform and event state are the only networked inputs. Verify Ghost send importance/update frequency, source pooling, distance settings, and simultaneous-fire behavior in a multi-client Unity test; a missed intermediate shot sequence may be coalesced into one audible cue on the next observed update.
 
 The system currently uses shared fire/reload clips rather than per-weapon sound banks. Footsteps remain animation-event driven through `RECONAudioPresentation`; healing cues remain driven by the local healing bridge until remote healing visual presentation is wired to the final character hierarchy.
+
+
+## Weapon-specific fire, reload and bullet-impact audio
+
+The server now writes additional replicated fields on `RECONWeaponState`:
+- `ShotWeaponType`: the weapon ID used for the accepted shot (1 AR, 2 SMG, 3 shotgun, 4 sniper, 5 pistol).
+- `ImpactSequence`, `ImpactKind`, and `ImpactX/Y/Z`: the latest authoritative ray impact. Kind 1 is a player hitbox/player body; kind 2 is a world-surface collision.
+
+The client-only `RECONClientWeaponAudioSystem` observes every relevant player Ghost and plays the matching local audio at the replicated shooter or impact position. It does not submit RPCs or alter server gameplay. `RECONWorldAudioEmitter` owns a pooled set of 3D AudioSources with configurable linear distance attenuation.
+
+### Inspector configuration
+
+Add one `RECONWorldAudioEmitter` to the client gameplay scene. Assign the `Weapon Fire Clips` and `Weapon Reload Clips` arrays using weapon IDs as array indices: element 1 AR, 2 SMG, 3 shotgun, 4 sniper, 5 pistol. Element 0 is unused. Assign `Player Impact Clip` for flesh/player impacts and `World Impact Clip` for level geometry. Adjust source pool size and hearing distances after multi-client profiling.
+
+An `Explosion Clip` and `PlayExplosionAt` presentation hook are included for future explosive gameplay, but no grenade/explosion gameplay event currently invokes it. Do not treat explosion audio as an implemented gameplay feature yet.
+
+Limitations: only the latest impact is retained on each player Ghost, so multiple impacts between client observations may collapse into one cue. Ghost relevancy, update rate, and packet loss can also delay or coalesce presentation. The event position and kind are server-authored, but the system has not yet implemented material-specific surfaces, ricochet/penetration audio, occlusion/obstruction filtering, distance-based low-pass filtering, or per-weapon impact variations. Footsteps and healing remain on their existing presentation bridges.
+
+Validation checklist:
+- [ ] Ghost code generation serializes the new integer and float fields.
+- [ ] Each weapon ID plays its matching fire/reload clips.
+- [ ] Player impacts and world-surface impacts play at the server raycast position.
+- [ ] Walls and distance attenuation are perceptually correct.
+- [ ] Multiple simultaneous shooters do not exhaust the audio pool.
+- [ ] Dedicated server builds exclude client-only audio playback.
+- [ ] Test Android audio performance and mix levels with multiple nearby combatants.
+
