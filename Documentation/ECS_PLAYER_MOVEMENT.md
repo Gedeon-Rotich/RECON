@@ -31,13 +31,14 @@ The existing `MobileInput` class remains the input source. The new ECS input sys
 ## Required Ghost prefab setup
 
 1. Open the player Ghost prefab.
-2. Ensure `RECONPlayerAuthoring` is attached to the root. Its Baker adds the ECS input, movement state and movement configuration components.
-3. Ensure **Ghost Authoring Component** is attached.
-4. Enable **Has Owner** and **Support Auto Command Target**.
-5. Set **Default Ghost Mode** to **Predicted**.
-6. Ensure the Ghost serializes its transform and is included in the Ghost collection.
-7. Bake the prefab and shared SubScene.
-8. Use the existing spawner to create the Ghost on the server.
+2. Add **Physics Shape Authoring** to the root and configure a capsule collider.
+3. Ensure `RECONPlayerAuthoring` and `RECONCharacterControllerAuthoring` are attached to the root.
+4. Ensure **Ghost Authoring Component** and **Ghost Authoring Inspection** are attached.
+5. Enable **Has Owner** and **Support Auto Command Target**; set **Default Ghost Mode** to **Owner Predicted**.
+6. In Ghost Authoring Inspection, set the `PhysicsVelocity` variant to `DontSerializeVariant` and verify the RECON character controller variants.
+7. Ensure the Ghost serializes its transform and is included in the Ghost collection.
+8. Bake the prefab and shared SubScene.
+9. Use the existing spawner to create the Ghost on the server.
 
 Do not put the old `PlayerMotor` component on the ECS Ghost as a second movement controller.
 
@@ -45,11 +46,11 @@ Do not put the old `PlayerMotor` component on the ECS Ghost as a second movement
 
 - Input is collected only for `GhostOwnerIsLocal`.
 - Netcode's input command stream synchronizes the compact input component.
-- The movement system runs in the predicted simulation group and processes entities with `Simulate`.
-- The owning client predicts its movement; the server runs the same deterministic movement rules and replicates the resulting transform.
-- Sprint and crouch select different movement speeds.
-- Jump and gravity update vertical position against a temporary flat ground plane.
-- Look input rotates the player around the vertical axis before movement direction is calculated.
+- The Character Controller physics system processes simulated Ghosts in the package's kinematic character physics group, which participates in Netcode prediction.
+- The owning client predicts movement; the server runs the same collision-aware controller and replicates the resulting Ghost state.
+- Sprint and crouch select different ground movement speeds.
+- Jump and gravity are handled by the kinematic character body against the baked Unity Physics collision world.
+- Look input rotates the player around the vertical axis; movement is relative to the resulting body orientation.
 
 ## Current limitations and next milestones
 
@@ -73,7 +74,7 @@ See `ECS_COLLISION_SETUP.md` for required prefab and level collision setup. The 
 - [ ] A local client moves its own Ghost with the mobile joystick.
 - [ ] Look rotates the owning player's Ghost.
 - [ ] Sprint and crouch change movement speed.
-- [ ] Jump works and gravity returns the Ghost to the ground plane.
+- [ ] Jump works and gravity returns the Ghost to the baked floor.
 - [ ] A second client sees the first player's replicated movement.
 - [ ] The dedicated server simulates the same movement and rejects no valid input due to missing command data.
 - [ ] A 2-client test shows no duplicate local movement controllers on the same Ghost.
@@ -81,5 +82,6 @@ See `ECS_COLLISION_SETUP.md` for required prefab and level collision setup. The 
 ## References
 
 - Unity MPS SDK Netcode for Entities tutorial (Ghost ownership, auto command target, input collection and predicted movement): https://docs.unity.com/en-us/mps-sdk/build-with-netcode-for-entities
+- Unity Standard Characters networking tutorial: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters.md
 - Netcode for Entities command stream: https://docs.unity.cn/Packages/com.unity.netcode@latest/manual/command-stream.html
 - Netcode for Entities predicted simulation: https://docs.unity.cn/Packages/com.unity.netcode@latest/manual/prediction.html
