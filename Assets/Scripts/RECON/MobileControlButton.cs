@@ -23,7 +23,8 @@ namespace RECON
         DisarmMine,
         DeployTripwire,
         DeployBarricade,
-        DoorInteract
+        DoorInteract,
+        SupplyDropInteract
     }
 
     /// <summary>
@@ -83,6 +84,7 @@ namespace RECON
                 case MobileControlAction.DeployTripwire: MobileInput.PressDeployTripwire(); break;
                 case MobileControlAction.DeployBarricade: MobileInput.PressDeployBarricade(); break;
                 case MobileControlAction.DoorInteract: MobileInput.PressDoorInteract(); break;
+                case MobileControlAction.SupplyDropInteract: MobileInput.PressOpenSupplyDrop(); break;
             }
         }
 
