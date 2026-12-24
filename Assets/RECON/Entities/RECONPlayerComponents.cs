@@ -44,6 +44,7 @@ namespace RECON.Entities
         [GhostField] public int Bandages;
         [GhostField] public int Medkits;
         [GhostField] public int Grenades;
+        [GhostField] public int SmokeGrenades;
         [GhostField] public bool IsHealing;
         [GhostField] public float HealProgress;
         [GhostField] public int HealItemKind; // 1 bandage, 2 medkit
@@ -74,6 +75,7 @@ namespace RECON.Entities
         public InputEvent UseHeal;
         public InputEvent ThrowGrenade;
         public bool GrenadeHeld;
+        public bool SmokeGrenadeHeld;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
@@ -210,6 +212,7 @@ namespace RECON.Entities
         public float NextAllowedThrowTime;
         public float CookStartTime;
         public bool IsCooking;
+        public int CookingType; // 1 fragmentation, 2 smoke
     }
 
     /// <summary>Replicated grenade projectile state; velocity and lifetime are server-owned.</summary>
@@ -219,6 +222,7 @@ namespace RECON.Entities
         [GhostField] public float FuseRemaining;
         [GhostField] public bool Exploded;
         [GhostField] public int ExplosionSequence;
+        [GhostField] public int GrenadeType; // 1 fragmentation, 2 smoke
         public float3 Velocity;
         public float Gravity;
         public float BlastRadius;
@@ -239,6 +243,9 @@ namespace RECON.Entities
         public float BounceDamping;
         public float PostExplosionLifetime;
         public int MaximumInventory;
+        public float SmokeCloudDuration;
+        public float SmokeCloudRadius;
+        public int MaximumSmokeInventory;
     }
 
     [DisallowMultipleComponent]
