@@ -120,6 +120,8 @@ namespace RECON
             DropWeaponPressed = false;
             UseHealPressed = false;
             DisarmMinePressed = false;
+            DeployTripwirePressed = false;
+            DeployBarricadePressed = false;
             GrenadeHeld = false;
             SmokeGrenadeHeld = false;
             FlashbangHeld = false;
