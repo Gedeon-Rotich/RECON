@@ -29,6 +29,8 @@ namespace RECON
         public float SafeZoneRadius;
         public float SafeZoneWaitRemaining;
         public float SafeZoneShrinkRemaining;
+        public float SafeZoneCenterX;
+        public float SafeZoneCenterY;
     }
 
     /// <summary>
@@ -95,7 +97,9 @@ namespace RECON.Entities
                     SafeZonePhase = matchState.SafeZonePhase,
                     SafeZoneRadius = matchState.SafeZoneRadius,
                     SafeZoneWaitRemaining = matchState.SafeZoneWaitRemaining,
-                    SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining
+                    SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining,
+                    SafeZoneCenterX = matchState.SafeZoneCenter.x,
+                    SafeZoneCenterY = matchState.SafeZoneCenter.y
                 });
 
                 // There should be exactly one locally owned player Ghost.
