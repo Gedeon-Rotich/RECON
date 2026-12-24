@@ -73,6 +73,7 @@ namespace RECON.Entities
         public InputEvent DropWeapon;
         public InputEvent UseHeal;
         public InputEvent ThrowGrenade;
+        public bool GrenadeHeld;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
@@ -207,6 +208,8 @@ namespace RECON.Entities
     public struct RECONGrenadeThrowState : IComponentData
     {
         public float NextAllowedThrowTime;
+        public float CookStartTime;
+        public bool IsCooking;
     }
 
     /// <summary>Replicated grenade projectile state; velocity and lifetime are server-owned.</summary>
