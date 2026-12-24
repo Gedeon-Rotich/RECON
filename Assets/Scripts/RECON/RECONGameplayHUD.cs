@@ -29,8 +29,27 @@ namespace RECON
         private Text aliveText;
         private Text matchText;
         private Text zoneText;
+        private Text combatText;
+        private RECONClientHudSnapshot ecsSnapshot;
+        private bool hasEcsSnapshot;
         private Image healthFill;
         private Image armorFill;
+
+        private void OnEnable()
+        {
+            RECONClientHudEvents.SnapshotUpdated += OnEcsSnapshotUpdated;
+        }
+
+        private void OnDisable()
+        {
+            RECONClientHudEvents.SnapshotUpdated -= OnEcsSnapshotUpdated;
+        }
+
+        private void OnEcsSnapshotUpdated(RECONClientHudSnapshot snapshot)
+        {
+            ecsSnapshot = snapshot;
+            hasEcsSnapshot = true;
+        }
 
         private void Awake()
         {
@@ -93,6 +112,8 @@ namespace RECON
                 new Vector2(0f, -58f), new Vector2(440f, 42f), TextAnchor.MiddleCenter);
             zoneText = CreateText("ZoneText", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -108f), new Vector2(520f, 40f), TextAnchor.MiddleCenter);
+            combatText = CreateText("CombatStatsText", root, new Vector2(1f, 1f),
+                new Vector2(-28f, -325f), new Vector2(260f, 70f), TextAnchor.MiddleRight);
         }
 
         private Text CreateText(string objectName, Transform parent, Vector2 anchor,
@@ -163,34 +184,36 @@ namespace RECON
             if (healthText == null)
                 return;
 
-            if (playerHealth != null)
+            if (hasEcsSnapshot)
             {
-                healthText.text = "HEALTH  " +
-                    Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " +
-                    Mathf.CeilToInt(playerHealth.MaxHealth);
-                armorText.text = "ARMOR  " +
-                    Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " +
-                    Mathf.CeilToInt(playerHealth.MaxArmor);
-
-                healthFill.fillAmount = playerHealth.MaxHealth > 0f
-                    ? Mathf.Clamp01(playerHealth.CurrentHealth / playerHealth.MaxHealth) : 0f;
-                armorFill.fillAmount = playerHealth.MaxArmor > 0f
-                    ? Mathf.Clamp01(playerHealth.CurrentArmor / playerHealth.MaxArmor) : 0f;
+                healthText.text = "HEALTH  " + ecsSnapshot.Health + " / " + ecsSnapshot.MaxHealth;
+                armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
+                healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
+                armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
+                ammoText.text = "RIFLE   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "");
+                combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt);
+                if (ecsSnapshot.IsEliminated) ammoText.text = "ELIMINATED";
             }
             else
             {
-                healthText.text = "HEALTH  --";
-                armorText.text = "ARMOR  --";
-                healthFill.fillAmount = 0f;
-                armorFill.fillAmount = 0f;
+                if (playerHealth != null)
+                {
+                    healthText.text = "HEALTH  " + Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " + Mathf.CeilToInt(playerHealth.MaxHealth);
+                    armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
+                    healthFill.fillAmount = playerHealth.MaxHealth > 0f ? Mathf.Clamp01(playerHealth.CurrentHealth / playerHealth.MaxHealth) : 0f;
+                    armorFill.fillAmount = playerHealth.MaxArmor > 0f ? Mathf.Clamp01(playerHealth.CurrentArmor / playerHealth.MaxArmor) : 0f;
+                }
+                else
+                {
+                    healthText.text = "HEALTH  --";
+                    armorText.text = "ARMOR  --";
+                    healthFill.fillAmount = 0f;
+                    armorFill.fillAmount = 0f;
+                }
+                WeaponController weapon = weaponInventory != null ? weaponInventory.CurrentWeapon : null;
+                ammoText.text = weapon != null ? weapon.WeaponName + "   " + weapon.CurrentAmmo + " / " + weapon.ReserveAmmo + (weapon.IsReloading ? "   RELOADING" : "") : "NO WEAPON";
+                combatText.text = "KILLS  --   DAMAGE  --";
             }
-
-            WeaponController weapon = weaponInventory != null
-                ? weaponInventory.CurrentWeapon : null;
-            ammoText.text = weapon != null
-                ? weapon.WeaponName + "   " + weapon.CurrentAmmo + " / " + weapon.ReserveAmmo +
-                  (weapon.IsReloading ? "   RELOADING" : "")
-                : "NO WEAPON";
 
             if (battleRoyaleController != null &&
                 (matchManager == null || matchManager.CurrentGameMode == GameMode.BattleRoyale))
