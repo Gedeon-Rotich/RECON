@@ -28,14 +28,15 @@ namespace RECON.Entities
             float now = (float)SystemAPI.Time.ElapsedTime;
             var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
 
-            foreach (var (input, config, weapon, combat, shooterVitals, transform, shooterEntity) in
+            foreach (var (input, config, weapon, combat, shooterVitals, transform, shooterOwner, shooterEntity) in
                      SystemAPI.Query<
                              RefRO<RECONPlayerInput>,
                              RefRO<RECONWeaponConfig>,
                              RefRW<RECONWeaponState>,
                              RefRW<RECONCombatStats>,
                              RefRO<RECONPlayerVitals>,
-                             RefRO<LocalTransform>>()
+                             RefRO<LocalTransform>,
+                             RefRO<GhostOwner>>()
                          .WithAll<Simulate, RECONPlayerTag>()
                          .WithEntityAccess())
             {
@@ -153,11 +154,16 @@ namespace RECON.Entities
                                         vitals.Health = math.max(0, vitals.Health - healthDamage);
 
                                         if (actualDamage > 0)
+                                        {
                                             combat.ValueRW.DamageDealt += actualDamage;
+                                            vitals.DamageReceived += actualDamage;
+                                        }
 
-                                        if (vitals.Health == 0)
+                                        if (vitals.Health == 0 && !vitals.IsEliminated)
                                         {
                                             vitals.IsEliminated = true;
+                                            vitals.LastKillerNetworkId = shooterOwner.ValueRO.NetworkId;
+                                            vitals.EliminationSequence++;
                                             combat.ValueRW.Kills++;
                                         }
 
