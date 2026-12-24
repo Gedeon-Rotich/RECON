@@ -69,6 +69,8 @@ namespace RECON.Entities
                 input.ValueRW.ThrowGrenade = default;
                 input.ValueRW.GrenadeHeld =
                     RECON.MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
+                input.ValueRW.SmokeGrenadeHeld =
+                    RECON.MobileInput.SmokeGrenadeHeld || Input.GetKey(KeyCode.Y);
                 input.ValueRW.WeaponSlotRequest = RECON.MobileInput.WeaponSlotPressed;
                 if (Input.GetKeyDown(KeyCode.Alpha1)) input.ValueRW.WeaponSlotRequest = 0;
                 if (Input.GetKeyDown(KeyCode.Alpha2)) input.ValueRW.WeaponSlotRequest = 1;
