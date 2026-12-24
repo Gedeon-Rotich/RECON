@@ -165,6 +165,7 @@ namespace RECON.Entities
                     }
                     if (!triggered) { state.EntityManager.SetComponentData(grenadeEntity, grenade); continue; }
                     grenade.MineArmed = false;
+                    grenade.MineTriggered = true;
                     grenade.FuseRemaining = 0f;
                     grenade.Velocity = float3.zero;
                 }
@@ -210,7 +211,7 @@ namespace RECON.Entities
                     continue;
                 }
 
-                if (grenade.GrenadeType == 4 && !grenade.MineArmed)
+                if (grenade.GrenadeType == 4 && !grenade.MineArmed && !grenade.MineTriggered)
                 {
                     // First fuse expiry arms the mine; a later proximity trigger detonates it.
                     if (grenade.TriggerRadius <= 0f) grenade.TriggerRadius = config.MineTriggerRadius;
