@@ -30,6 +30,16 @@ namespace RECON
         private Text matchText;
         private Text zoneText;
         private Text combatText;
+        private Text hitFeedbackText;
+        [Header("Combat Feedback")]
+        [SerializeField, Min(0.1f)] private float hitFeedbackDuration = 0.65f;
+        [SerializeField] private AudioClip hitConfirmClip;
+        [SerializeField] private AudioClip eliminationConfirmClip;
+        private AudioSource feedbackAudio;
+        private float hitFeedbackRemaining;
+        private int lastHitConfirmSequence;
+        private int lastEliminationConfirmSequence;
+        private bool hasCombatEventBaseline;
         private RECONClientHudSnapshot ecsSnapshot;
         private bool hasEcsSnapshot;
         private Image healthFill;
@@ -50,6 +60,39 @@ namespace RECON
 
         private void OnEcsSnapshotUpdated(RECONClientHudSnapshot snapshot)
         {
+            if (!hasCombatEventBaseline)
+            {
+                lastHitConfirmSequence = snapshot.HitConfirmSequence;
+                lastEliminationConfirmSequence = snapshot.EliminationConfirmSequence;
+                hasCombatEventBaseline = true;
+            }
+            else
+            {
+                if (snapshot.HitConfirmSequence != lastHitConfirmSequence)
+                {
+                    lastHitConfirmSequence = snapshot.HitConfirmSequence;
+                    hitFeedbackRemaining = hitFeedbackDuration;
+                    if (hitFeedbackText != null)
+                    {
+                        hitFeedbackText.text = "HIT  +" + snapshot.LastHitDamage;
+                        hitFeedbackText.color = new Color(1f, 0.9f, 0.35f, 1f);
+                    }
+                    if (feedbackAudio != null && hitConfirmClip != null)
+                        feedbackAudio.PlayOneShot(hitConfirmClip);
+                }
+                if (snapshot.EliminationConfirmSequence != lastEliminationConfirmSequence)
+                {
+                    lastEliminationConfirmSequence = snapshot.EliminationConfirmSequence;
+                    hitFeedbackRemaining = hitFeedbackDuration * 1.8f;
+                    if (hitFeedbackText != null)
+                    {
+                        hitFeedbackText.text = "ELIMINATION";
+                        hitFeedbackText.color = new Color(1f, 0.35f, 0.2f, 1f);
+                    }
+                    if (feedbackAudio != null && eliminationConfirmClip != null)
+                        feedbackAudio.PlayOneShot(eliminationConfirmClip);
+                }
+            }
             ecsSnapshot = snapshot;
             hasEcsSnapshot = true;
         }
@@ -65,6 +108,12 @@ namespace RECON
         {
             ResolveMissingReferences();
             RefreshHud();
+            if (hitFeedbackRemaining > 0f)
+            {
+                hitFeedbackRemaining -= Time.unscaledDeltaTime;
+                if (hitFeedbackRemaining <= 0f && hitFeedbackText != null)
+                    hitFeedbackText.text = string.Empty;
+            }
         }
 
         private void ResolveReferences()
@@ -118,6 +167,15 @@ namespace RECON
             combatText = CreateText("CombatStatsText", root, new Vector2(1f, 1f),
                 new Vector2(-28f, -325f), new Vector2(260f, 70f), TextAnchor.MiddleRight);
             BuildCrosshair(root);
+            hitFeedbackText = CreateText("CombatHitFeedback", root, new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -62f), new Vector2(300f, 42f), TextAnchor.MiddleCenter);
+            hitFeedbackText.fontSize = Mathf.Max(18, textSize - 2);
+            hitFeedbackText.color = new Color(1f, 0.9f, 0.35f, 1f);
+            hitFeedbackText.text = string.Empty;
+            feedbackAudio = GetComponent<AudioSource>();
+            if (feedbackAudio == null) feedbackAudio = gameObject.AddComponent<AudioSource>();
+            feedbackAudio.playOnAwake = false;
+            feedbackAudio.spatialBlend = 0f;
         }
 
         private Text CreateText(string objectName, Transform parent, Vector2 anchor,
