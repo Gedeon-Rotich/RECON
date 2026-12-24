@@ -124,7 +124,8 @@ namespace RECON
                         : new Color(0.08f, 0.42f, 1f, damageFlashAlpha * 0.75f));
                     if (damageTakenText != null)
                     {
-                        string source = snapshot.LastDamageSource == 2 ? "ZONE  " : "";
+                        string source = snapshot.LastDamageSource == 2 ? "ZONE  " :
+                            snapshot.LastDamageSource == 3 ? "GRENADE  " : "";
                         if (snapshot.LastArmorDamage > 0 && snapshot.LastHealthDamage > 0)
                             damageTakenText.text = source + "ARMOR -" + snapshot.LastArmorDamage + "   HEALTH -" + snapshot.LastHealthDamage;
                         else if (snapshot.LastHealthDamage > 0)
