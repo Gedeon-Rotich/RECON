@@ -130,7 +130,8 @@ namespace RECON
                     {
                         string source = snapshot.LastDamageSource == 2 ? "ZONE  " :
                             snapshot.LastDamageSource == 3 ? "GRENADE  " :
-                            snapshot.LastDamageSource == 4 ? "SHRAPNEL  " : "";
+                            snapshot.LastDamageSource == 4 ? "SHRAPNEL  " :
+                            snapshot.LastDamageSource == 5 ? "PROXIMITY MINE  " : "";
                         if (snapshot.LastArmorDamage > 0 && snapshot.LastHealthDamage > 0)
                             damageTakenText.text = source + "ARMOR -" + snapshot.LastArmorDamage + "   HEALTH -" + snapshot.LastHealthDamage;
                         else if (snapshot.LastHealthDamage > 0)
