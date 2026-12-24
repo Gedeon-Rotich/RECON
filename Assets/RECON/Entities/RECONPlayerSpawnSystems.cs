@@ -89,20 +89,43 @@ namespace RECON.Entities
                     !state.EntityManager.HasComponent<NetworkStreamInGame>(connection))
                 {
                     var networkId = networkIdLookup[connection].Value;
+                    int assignedSquadId = networkId;
+                    bool admitted = true;
 
-                    commandBuffer.AddComponent<NetworkStreamInGame>(connection);
+                    // In production, a trusted allocation adapter populates this server-only
+                    // roster after validating the authenticated Unity player identity against
+                    // the signed match allocation payload. Clients cannot write this buffer.
+                    if (SystemAPI.TryGetSingleton<RECONMatchAdmissionConfig>(out var admissionConfig) &&
+                        admissionConfig.RequireAdmissionRoster)
+                    {
+                        admitted = false;
+                        if (SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var admissionEntries))
+                        {
+                            for (int i = 0; i < admissionEntries.Length; i++)
+                            {
+                                var entry = admissionEntries[i];
+                                if (entry.NetworkId != networkId)
+                                    continue;
+                                admitted = entry.IsAdmitted && entry.SquadId > 0;
+                                if (admitted)
+                                    assignedSquadId = entry.SquadId;
+                                break;
+                            }
+                        }
+                    }
 
-                    var player = commandBuffer.Instantiate(prefab);
+                    if (admitted)
+                    {
+                        commandBuffer.AddComponent<NetworkStreamInGame>(connection);
+
+                        var player = commandBuffer.Instantiate(prefab);
                     commandBuffer.SetComponent(player, new GhostOwner
                     {
                         NetworkId = networkId
                     });
-                    // Until authenticated party-to-match squad assignment is wired in,
-                    // each player starts in a unique solo squad. Backend can replace this
-                    // with the shared party squad ID before match start.
                     commandBuffer.AddComponent(player, new RECONSquadMembership
                     {
-                        SquadId = networkId
+                        SquadId = assignedSquadId
                     });
 
                     // Deterministic temporary staging positions prevent all test players overlapping.
@@ -112,13 +135,19 @@ namespace RECON.Entities
                         new float3(column * 3f, 1f, row * 3f)));
 
                     // Destroy the spawned player automatically when its owning connection is removed.
-                    commandBuffer.AppendToBuffer(connection, new LinkedEntityGroup
+                        commandBuffer.AppendToBuffer(connection, new LinkedEntityGroup
+                        {
+                            Value = player
+                        });
+                    }
+                    else
                     {
-                        Value = player
-                    });
+                        // Fail closed: an unlisted connection is not admitted to a production match.
+                        // The transport adapter should disconnect it and log the allocation mismatch.
+                    }
                 }
 
-                // Repeated or stale requests are discarded; they never create a second player.
+                // Repeated, stale, or unadmitted requests are discarded; they never create a second player.
                 commandBuffer.DestroyEntity(requestEntity);
             }
 
