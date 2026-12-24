@@ -36,6 +36,7 @@ namespace RECON
         private Text lowHealthText;
         private Text healingStatusText;
         private Text healButtonText;
+        private Text grenadeButtonText;
         private readonly Image[] healingRingSegments = new Image[24];
         private Image screenFlash;
         private Color screenFlashColor = Color.clear;
@@ -343,6 +344,24 @@ namespace RECON
             healButtonText.raycastTarget = false;
             healButtonText.text = "USE HEAL  [H]";
             BuildHealingRing(root);
+            GameObject grenadeButtonObject = new GameObject("ThrowGrenadeButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            grenadeButtonObject.transform.SetParent(root, false);
+            RectTransform grenadeRect = grenadeButtonObject.GetComponent<RectTransform>();
+            grenadeRect.anchorMin = new Vector2(0.5f, 0f);
+            grenadeRect.anchorMax = new Vector2(0.5f, 0f);
+            grenadeRect.pivot = new Vector2(0.5f, 0f);
+            grenadeRect.anchoredPosition = new Vector2(220f, 245f);
+            grenadeRect.sizeDelta = new Vector2(170f, 58f);
+            Image grenadeImage = grenadeButtonObject.GetComponent<Image>();
+            grenadeImage.color = new Color(0.24f, 0.12f, 0.06f, 0.92f);
+            Button grenadeButton = grenadeButtonObject.GetComponent<Button>();
+            grenadeButton.targetGraphic = grenadeImage;
+            grenadeButton.onClick.AddListener(() => MobileInput.PressThrowGrenade());
+            grenadeButtonText = CreateText("GrenadeButtonLabel", grenadeRect, new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
+            grenadeButtonText.fontSize = Mathf.Max(16, textSize - 5);
+            grenadeButtonText.raycastTarget = false;
+            grenadeButtonText.text = "GRENADE  [T]";
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
             flashObject.transform.SetAsFirstSibling();
@@ -440,6 +459,7 @@ namespace RECON
                 healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                 lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                 healButtonText.text = "HEAL  B:" + ecsSnapshot.Bandages + "  M:" + ecsSnapshot.Medkits;
+                grenadeButtonText.text = "GRENADE  x" + ecsSnapshot.Grenades;
                 healingStatusText.text = ecsSnapshot.IsHealing
                     ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
@@ -488,6 +508,7 @@ namespace RECON
                     healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                     lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                     healButtonText.text = "HEAL  [ECS]";
+                    grenadeButtonText.text = "GRENADE  [ECS]";
                     healingStatusText.text = string.Empty;
                     UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
@@ -500,6 +521,7 @@ namespace RECON
                     healthText.color = healthColor;
                     lowHealthText.text = string.Empty;
                     healButtonText.text = "HEAL  [H]";
+                    grenadeButtonText.text = "GRENADE  [T]";
                     healingStatusText.text = string.Empty;
                     UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  --";
