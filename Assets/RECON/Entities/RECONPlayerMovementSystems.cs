@@ -109,7 +109,7 @@ namespace RECON.Entities
                     movementState.VerticalVelocity = 0f;
                 }
 
-                if (grounded && command.Jump && settings.Gravity > 0f)
+                if (grounded && command.Jump.IsSet && settings.Gravity > 0f)
                 {
                     movementState.VerticalVelocity =
                         math.sqrt(settings.JumpHeight * 2f * settings.Gravity);
