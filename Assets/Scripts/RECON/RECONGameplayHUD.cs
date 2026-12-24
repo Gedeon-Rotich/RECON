@@ -204,6 +204,20 @@ namespace RECON
                 else
                     matchText.text = "WAITING FOR PLAYERS";
                 if (ecsSnapshot.IsEliminated) ammoText.text = "ELIMINATED";
+
+                if (ecsSnapshot.SafeZoneActive)
+                {
+                    string phase = "PHASE " + (ecsSnapshot.SafeZonePhase + 1);
+                    string radius = Mathf.RoundToInt(ecsSnapshot.SafeZoneRadius) + " m";
+                    string timing = ecsSnapshot.SafeZoneShrinking
+                        ? "   SHRINKING " + FormatTime(ecsSnapshot.SafeZoneShrinkRemaining)
+                        : "   SHRINK IN " + FormatTime(ecsSnapshot.SafeZoneWaitRemaining);
+                    zoneText.text = "SAFE ZONE  " + phase + "   " + radius + timing;
+                }
+                else
+                {
+                    zoneText.text = "SAFE ZONE  INACTIVE";
+                }
             }
             else
             {
@@ -243,7 +257,7 @@ namespace RECON
                 matchText.text = "MATCH --";
             }
 
-            if (safeZoneController != null && safeZoneController.ZoneActive)
+            if (!hasEcsSnapshot && safeZoneController != null && safeZoneController.ZoneActive)
             {
                 string phase = "PHASE " + safeZoneController.CurrentPhase +
                     "/" + safeZoneController.TotalPhases;
@@ -253,7 +267,7 @@ namespace RECON
                     : "   SHRINKING / STABLE";
                 zoneText.text = "SAFE ZONE  " + phase + "   " + radius + wait;
             }
-            else
+            else if (!hasEcsSnapshot)
             {
                 zoneText.text = "SAFE ZONE  INACTIVE";
             }
