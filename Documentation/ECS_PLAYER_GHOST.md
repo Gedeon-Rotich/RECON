@@ -183,3 +183,12 @@ RECONHealingAnimationBridge subscribes to the local player's replicated HUD snap
 ## Character audio presentation
 
 Attach RECONAudioPresentation to the player visual root and assign spatial clips in the Inspector. It uses a non-looping 3D AudioSource with configurable linear distance attenuation. Add Animation Events to locomotion clips to call PlayFootstep; add events to the weapon fire and reload clips to call PlayWeaponFire and PlayReload. The optional healing bridge plays start, completion, and cancellation cues from the local player's server-replicated healing state. No AudioSource state or audio clip is networked. Remote character sounds rely on each client's presentation/animation events, not server-streamed audio.
+
+
+## Replicated multiplayer weapon audio
+
+`RECONClientWeaponAudioSystem` observes the Ghost-replicated `RECONWeaponState.ShotSequence` and `IsReloading` on every player Ghost in each client world. A local playback baseline is kept per Ghost entity so joining clients do not replay shots or reloads that happened before observation. New shot sequences play the configured weapon-fire clip at that Ghost's replicated world position; the transition into reloading plays the reload clip. The system is presentation-only and never changes ammo, reload timing, hit results, or other gameplay state.
+
+Add `RECONWorldAudioEmitter` to a client gameplay scene and assign weapon-fire and reload clips. It maintains a small pool of 3D AudioSources with linear distance attenuation. Tune minimum/maximum distance and volume in the Inspector. Because every client observes all relevant player Ghosts, nearby opponents can hear other players' weapon fire and reloads without an audio RPC or replicated AudioSource. The Ghost's transform and event state are the only networked inputs. Verify Ghost send importance/update frequency, source pooling, distance settings, and simultaneous-fire behavior in a multi-client Unity test; a missed intermediate shot sequence may be coalesced into one audible cue on the next observed update.
+
+The system currently uses shared fire/reload clips rather than per-weapon sound banks. Footsteps remain animation-event driven through `RECONAudioPresentation`; healing cues remain driven by the local healing bridge until remote healing visual presentation is wired to the final character hierarchy.
