@@ -14,7 +14,8 @@ namespace RECON
         Pickup,
         NextWeapon,
         PreviousWeapon,
-        WeaponSlot
+        WeaponSlot,
+        DropWeapon
     }
 
     /// <summary>
@@ -60,6 +61,7 @@ namespace RECON
                 case MobileControlAction.Jump: MobileInput.PressJump(); break;
                 case MobileControlAction.Reload: MobileInput.PressReload(); break;
                 case MobileControlAction.Pickup: MobileInput.PressPickup(); break;
+                case MobileControlAction.DropWeapon: MobileInput.PressDropWeapon(); break;
                 case MobileControlAction.NextWeapon: MobileInput.PressNextWeapon(); break;
                 case MobileControlAction.PreviousWeapon: MobileInput.PressPreviousWeapon(); break;
                 case MobileControlAction.WeaponSlot: MobileInput.PressWeaponSlot(weaponSlotIndex); break;
