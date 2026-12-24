@@ -275,6 +275,10 @@ namespace RECON
         private static Text CreateText(Transform parent, string value, int fontSize, float height)
         {
             RectTransform rect = CreateRect("Text_" + value, parent);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
             LayoutElement element = rect.gameObject.AddComponent<LayoutElement>();
             element.preferredHeight = height;
             Text text = rect.gameObject.AddComponent<Text>();
@@ -352,7 +356,8 @@ namespace RECON
             Toggle toggle = item.GetComponent<Toggle>();
             toggle.targetGraphic = itemImage;
 
-            Text itemText = CreateText(item.transform, "Item Label", 16, 36);
+            Text itemText = CreateText(item.transform, "Option", 16, 36);
+            itemText.gameObject.name = "Item Label";
             itemText.alignment = TextAnchor.MiddleLeft;
 
             ScrollRect scroll = template.GetComponent<ScrollRect>();
