@@ -45,6 +45,15 @@ namespace RECON.Entities
                 var weaponState = weapon.ValueRW;
                 var weaponConfig = config.ValueRO;
                 var command = input.ValueRO;
+                weaponState.IsAiming = command.AimHeld;
+                // Recover accumulated server recoil continuously; clients never submit recoil values.
+                float recoveryDelta = weaponState.LastShotTime > 0f
+                    ? math.max(0f, now - weaponState.LastShotTime)
+                    : SystemAPI.Time.DeltaTime;
+                weaponState.RecoilPitch = math.max(0f,
+                    weaponState.RecoilPitch - weaponConfig.RecoilRecoveryPerSecond * recoveryDelta);
+                weaponState.RecoilYaw = math.lerp(weaponState.RecoilYaw, 0f,
+                    math.saturate(weaponConfig.RecoilRecoveryPerSecond * recoveryDelta));
                 var inventoryState = inventory.ValueRW;
 
                 // Slot selection is a client request; only an owned, populated slot is accepted.
@@ -61,6 +70,9 @@ namespace RECON.Entities
                         weaponState.MagazineAmmo = math.clamp(GetSlotMagazine(inventoryState, requestedSlot), 0, weaponConfig.MagazineCapacity);
                         weaponState.ReserveAmmo = math.clamp(GetSlotReserve(inventoryState, requestedSlot), 0, 300);
                         weaponState.NextAllowedShotTime = 0f;
+                        weaponState.RecoilPitch = 0f;
+                        weaponState.RecoilYaw = 0f;
+                        weaponState.IsAiming = false;
                         weaponState.IsReloading = false;
                         weaponState.ReloadEndTime = 0f;
                         config.ValueRW = weaponConfig;
@@ -117,11 +129,43 @@ namespace RECON.Entities
                     weaponState.MagazineAmmo--;
                     weaponState.NextAllowedShotTime = now + 1f / math.max(0.1f, weaponConfig.FireRate);
 
-                    // Server derives yaw from its authoritative transform and clamps pitch.
-                    float pitch = math.radians(math.clamp(command.AimPitchDegrees, -70f, 70f));
+                    // The server derives the base direction from the authoritative body yaw and
+                    // clamped pitch. Recoil is accumulated here, never accepted from the client.
+                    float pitchDegrees = math.clamp(command.AimPitchDegrees, -70f, 70f) - weaponState.RecoilPitch;
+                    float pitch = math.radians(math.clamp(pitchDegrees, -80f, 80f));
                     quaternion pitchRotation = quaternion.RotateX(pitch);
-                    float3 localForward = math.mul(pitchRotation, new float3(0f, 0f, 1f));
+                    quaternion yawRecoil = quaternion.RotateY(math.radians(weaponState.RecoilYaw));
+                    float3 localForward = math.mul(yawRecoil,
+                        math.mul(pitchRotation, new float3(0f, 0f, 1f)));
                     float3 direction = math.normalizesafe(math.mul(transform.ValueRO.Rotation, localForward));
+
+                    // Deterministic per-shot cone spread: server seed combines owner and shot sequence.
+                    float spreadScale = command.AimHeld ? weaponConfig.AimSpreadMultiplier : 1f;
+                    float spreadRadians = math.radians(math.max(0f, weaponConfig.SpreadDegrees * spreadScale));
+                    uint seed = (uint)shooterOwner.ValueRO.NetworkId * 747796405u +
+                                (uint)(weaponState.ShotSequence + 1) * 2891336453u;
+                    if (seed == 0u) seed = 1u;
+                    var random = Unity.Mathematics.Random.CreateFromIndex(seed);
+                    float angle = random.NextFloat(0f, math.PI * 2f);
+                    float radius = math.sqrt(random.NextFloat()) * math.tan(spreadRadians);
+                    float3 worldUp = math.abs(math.dot(direction, new float3(0f, 1f, 0f))) > 0.98f
+                        ? new float3(1f, 0f, 0f)
+                        : new float3(0f, 1f, 0f);
+                    float3 right = math.normalizesafe(math.cross(worldUp, direction));
+                    float3 up = math.normalizesafe(math.cross(direction, right));
+                    direction = math.normalizesafe(direction +
+                        right * (math.cos(angle) * radius) +
+                        up * (math.sin(angle) * radius));
+
+                    weaponState.ShotSequence++;
+                    weaponState.LastShotTime = now;
+                    float recoilMultiplier = command.AimHeld ? 0.75f : 1f;
+                    weaponState.RecoilPitch = math.min(18f,
+                        weaponState.RecoilPitch + weaponConfig.RecoilPerShot * recoilMultiplier);
+                    weaponState.RecoilYaw = math.clamp(
+                        weaponState.RecoilYaw + random.NextFloat(-0.22f, 0.22f) * recoilMultiplier,
+                        -4f, 4f);
+
                     float3 origin = transform.ValueRO.Position + new float3(0f, 1.45f, 0f);
 
                     var ray = new RaycastInput
@@ -221,11 +265,11 @@ namespace RECON.Entities
         {
             switch (weaponType)
             {
-                case 2: return new RECONWeaponConfig { Damage = 18f, Range = 120f, FireRate = 12f, ReloadDuration = 1.7f, MagazineCapacity = 35, StartingReserveAmmo = 90 };
-                case 3: return new RECONWeaponConfig { Damage = 12f, Range = 35f, FireRate = 1.1f, ReloadDuration = 2.8f, MagazineCapacity = 8, StartingReserveAmmo = 40 };
-                case 4: return new RECONWeaponConfig { Damage = 90f, Range = 400f, FireRate = 0.8f, ReloadDuration = 2.6f, MagazineCapacity = 5, StartingReserveAmmo = 25 };
-                case 5: return new RECONWeaponConfig { Damage = 22f, Range = 80f, FireRate = 4f, ReloadDuration = 1.4f, MagazineCapacity = 15, StartingReserveAmmo = 60 };
-                default: return new RECONWeaponConfig { Damage = 25f, Range = 200f, FireRate = 8f, ReloadDuration = 2f, MagazineCapacity = 30, StartingReserveAmmo = 120 };
+                case 2: return new RECONWeaponConfig { Damage = 18f, Range = 120f, FireRate = 12f, ReloadDuration = 1.7f, MagazineCapacity = 35, StartingReserveAmmo = 90, SpreadDegrees = 2.0f, AimSpreadMultiplier = 0.5f, RecoilPerShot = 0.42f, RecoilRecoveryPerSecond = 2.8f };
+                case 3: return new RECONWeaponConfig { Damage = 12f, Range = 35f, FireRate = 1.1f, ReloadDuration = 2.8f, MagazineCapacity = 8, StartingReserveAmmo = 40, SpreadDegrees = 4.5f, AimSpreadMultiplier = 0.7f, RecoilPerShot = 2.2f, RecoilRecoveryPerSecond = 1.8f };
+                case 4: return new RECONWeaponConfig { Damage = 90f, Range = 400f, FireRate = 0.8f, ReloadDuration = 2.6f, MagazineCapacity = 5, StartingReserveAmmo = 25, SpreadDegrees = 0.15f, AimSpreadMultiplier = 0.15f, RecoilPerShot = 3.0f, RecoilRecoveryPerSecond = 1.4f };
+                case 5: return new RECONWeaponConfig { Damage = 22f, Range = 80f, FireRate = 4f, ReloadDuration = 1.4f, MagazineCapacity = 15, StartingReserveAmmo = 60, SpreadDegrees = 1.7f, AimSpreadMultiplier = 0.5f, RecoilPerShot = 0.8f, RecoilRecoveryPerSecond = 2.5f };
+                default: return new RECONWeaponConfig { Damage = 25f, Range = 200f, FireRate = 8f, ReloadDuration = 2f, MagazineCapacity = 30, StartingReserveAmmo = 120, SpreadDegrees = 1.25f, AimSpreadMultiplier = 0.45f, RecoilPerShot = 0.65f, RecoilRecoveryPerSecond = 2.2f };
             }
         }
     }
@@ -304,8 +348,8 @@ namespace RECON.Entities
             else if (barrel == 2) config.Range *= 1.15f;
             if (magazine == 1) config.MagazineCapacity = math.max(1, (int)math.ceil(config.MagazineCapacity * 1.5f));
             else if (magazine == 2) config.MagazineCapacity = math.max(1, (int)math.ceil(config.MagazineCapacity * 1.25f));
-            if (grip == 1) config.ReloadDuration *= 0.85f;
-            else if (grip == 2) config.ReloadDuration *= 0.75f;
+            if (grip == 1) { config.ReloadDuration *= 0.85f; config.RecoilPerShot *= 0.9f; }
+            else if (grip == 2) { config.ReloadDuration *= 0.75f; config.RecoilPerShot *= 0.8f; }
         }
     }
 }
