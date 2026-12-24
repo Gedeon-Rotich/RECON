@@ -17,6 +17,8 @@ namespace RECON.Entities
         [GhostField] public float ChainReactionRadius;
         [GhostField] public bool DoorOpen;
         [GhostField] public bool DoorLocked;
+        [GhostField] public float DespawnRemaining;
+        public int ClientPresentedSequence;
     }
 
     /// <summary>
