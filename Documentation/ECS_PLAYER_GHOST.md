@@ -80,7 +80,7 @@ Server-owned rules in this first pass:
 - Damage is applied armor-first, then health. A player reaching zero health is marked eliminated. Kills and damage dealt are recorded in replicated combat stats.
 - The client does not submit a target entity or damage value.
 
-This is an initial hitscan foundation, not a production anti-cheat or lag-compensation implementation. Aim pitch is client supplied and clamped; the server should later validate pitch change rates and view limits. The ray starts at a fixed eye-height offset and currently uses the current server collision world, not historical lag compensation. The ECS implementation now supports three weapon slots, server-validated weapon switching, weapon dropping/replacement, and four replicated attachment categories per weapon. Spread, recoil, visual ADS/scope zoom, hit markers, kill-feed event publication, armor tuning and persistent progression remain follow-up work.
+This is an initial hitscan foundation, not a production anti-cheat or lag-compensation implementation. Aim pitch is client supplied and clamped; the server should later validate pitch change rates and view limits. The ray starts at a fixed eye-height offset and currently uses the current server collision world, not historical lag compensation. The ECS implementation now supports three weapon slots, server-validated weapon switching, weapon dropping/replacement, and four replicated attachment categories per weapon. Visual ADS feedback, crosshair bloom and optic-specific camera zoom are now implemented. Hit markers, kill-feed event publication, armor tuning and persistent progression remain follow-up work.
 
 **Editor setup:** ensure the player Ghost root has its baked Physics Shape / PhysicsCollider and RECON authoring components, and ensure the shared Entities SubScene includes the static level Physics Shape colliders. The system requires a `PhysicsWorldSingleton` and a server world with `NetworkStreamInGame`.
 
@@ -110,3 +110,14 @@ The local third-person camera already transitions to the configured aim distance
 Initial tuning is deliberately provisional: rifle spread 1.25 degrees, SMG 2 degrees, shotgun 4.5 degrees, sniper 0.15 degrees and pistol 1.7 degrees before ADS multipliers. Recoil and recovery are configured per weapon class in the server profile. These values need playtesting and balance passes.
 
 Limitations: recoil currently changes the server's authoritative hitscan direction but does not yet animate a local weapon model or camera kick; there is no visual crosshair bloom, scope reticle, true first-person scope, lag compensation, or server-side pitch-rate validation. The current ADS camera FOV is a shared baseline rather than optic-specific magnification.
+
+
+## Visual recoil, crosshair bloom and optic zoom
+
+- The server-replicated weapon state now includes recoil pitch and yaw for presentation on the owning client.
+- The local third-person camera smoothly follows the replicated recoil offsets. The camera's unmodified input pitch remains the value sent in the input command; the server remains responsible for actual shot direction.
+- The gameplay HUD builds a four-segment crosshair. Its gap expands with replicated recoil and contracts while ADS is active.
+- Optic attachment ID 1 selects the red-dot ADS FOV; ID 2 selects a tighter magnified ADS FOV. No optic retains the baseline ADS FOV.
+- These are presentation effects only. They do not grant the client authority over hits, spread or damage.
+
+The optic FOV values and crosshair bloom are initial tuning. A true scoped overlay/reticle, weapon model animation, per-optic zeroing, and mobile playtesting remain outstanding.
