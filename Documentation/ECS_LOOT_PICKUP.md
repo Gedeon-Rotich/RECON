@@ -230,7 +230,7 @@ Assign separate weighted loot table entries and use the existing Ghost pickup pr
 ### Tripwires and barricades
 
 - Pickup kind **11** grants tripwire charges (cap 3); kind **12** grants barricade charges (cap 2).
-- Press **O** or tap **WIRE** to place an alarm tripwire ahead of the player. It spans 3 metres and triggers once when a non-owner player crosses within 0.45 metres of its line. The triggered state replicates; this first version does not deal damage.
+- Press **O** or tap **WIRE** to place a tripwire ahead of the player. It spans 3 metres and triggers once when a non-owner player crosses within 0.45 metres of its line. The server applies configurable armor-first damage (default 35), reports actual damage/eliminations to the owner without revealing the victim's identity, and credits the owner's combat totals.
 - Press **P** or tap **COVER** to place a barricade ahead of the player. The barricade prefab needs a Ghost Authoring Component, `RECONDeployableGhostAuthoring`, and a baked Unity Physics collider. Weapon hits reduce its 250-point default durability until it despawns.
 - Add `RECONDeployableAuthoring` once to the shared multiplayer Entities SubScene and assign both prefabs. Register both in the Ghost Collection. Placement uses a server-validated forward offset and cooldown. The server raycasts down to snap the item to walkable ground, rejects steep surfaces and obstructed approach paths, prevents overlap with existing deployables, and avoids spawning inside another player. Placement rotation follows the ground normal. The client shows a lightweight placement footprint preview; it is advisory only, while the server performs the final checks.
 
