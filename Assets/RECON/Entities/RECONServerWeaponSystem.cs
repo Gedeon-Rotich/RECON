@@ -266,6 +266,20 @@ namespace RECON.Entities
                                             if (hitRegion == 1)
                                                 combat.ValueRW.HeadshotConfirmSequence++;
                                             vitals.DamageReceived += actualDamage;
+                                            if (SystemAPI.TryGetComponent<LocalTransform>(hitEntity, out var targetTransform))
+                                            {
+                                                float3 towardAttacker = math.normalizesafe(
+                                                    transform.ValueRO.Position - targetTransform.Position,
+                                                    new float3(0f, 0f, 1f));
+                                                float3 localDirection = math.mul(
+                                                    math.inverse(targetTransform.Rotation), towardAttacker);
+                                                float2 horizontalDirection = math.normalizesafe(
+                                                    new float2(localDirection.x, localDirection.z),
+                                                    new float2(0f, 1f));
+                                                vitals.DamageDirectionX = horizontalDirection.x;
+                                                vitals.DamageDirectionZ = horizontalDirection.y;
+                                                vitals.DamageDirectionSequence++;
+                                            }
                                         }
 
                                         if (vitals.Health == 0 && !vitals.IsEliminated)
