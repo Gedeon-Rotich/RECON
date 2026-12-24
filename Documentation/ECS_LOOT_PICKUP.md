@@ -28,7 +28,7 @@ The ECS player now has three replicated weapon slots. Slot 1 starts with an assa
 5. Ensure the server spawns pickup Ghosts into the gameplay world. Do not use the legacy LootSpawner for multiplayer; it uses local Instantiate.
 6. Keep the existing mobile Pickup control and three numbered weapon-slot controls in the HUD. Active Input Handling should remain Both for keyboard testing. Keyboard keys 1, 2 and 3 select slots.
 
-The system processes loot entities present in the server ECS world. A server-side deterministic loot-table/spawn-point system is still required; this commit does not instantiate pickup Ghosts or convert the legacy LootSpawner.
+The pickup system processes replicated loot Ghosts present in the server ECS world. `RECONServerLootSpawnSystem` creates the initial weighted loot set from the configured spawn points and Ghost prefab table. Weapon drops use the separate **Weapon Drop Prefabs** list on the same `RECONLootSpawnerAuthoring` singleton.
 
 ## Security and limitations
 - Clients submit only a pickup request, not an entity ID, reward amount or player position.
