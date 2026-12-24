@@ -74,3 +74,16 @@ Do not treat the project as build-ready until these checks pass.
 ## ECS camera
 
 The client-side third-person camera bridge and Editor setup command are documented in [ECS_THIRD_PERSON_CAMERA.md](ECS_THIRD_PERSON_CAMERA.md). Keep the Main Camera in the regular client scene, outside the Entities SubScene; do not include it in the dedicated-server build.
+
+
+## ECS weapon input foundation
+
+The player Ghost now carries a compact weapon command payload alongside movement input:
+
+- **FireHeld** and **AimHeld** are continuous states for automatic fire and aiming.
+- **Reload** is an InputEvent, so a one-off reload press is not lost if an input packet is delayed.
+- **AimPitchDegrees** is sampled from the local ECS third-person camera and clamped before it enters the command payload. Body yaw continues to come from the replicated/predicted player transform.
+
+The player Ghost also bakes a starter **RECONWeaponConfig** and **RECONWeaponState**. The config holds starter damage, range, fire rate, magazine capacity, reload duration and reserve ammunition. Ammo and reload state are marked for Ghost replication; fire/reload timers remain server-side.
+
+These are data and input foundations only. They do not yet fire a projectile, raycast, apply damage, or implement a server reload/fire-rate validator. The next ECS weapon step must consume these commands on the server, perform the hit query against the Entities physics world, and update vitals/ammo authoritatively. Do not use the legacy WeaponController raycast as multiplayer damage authority.
