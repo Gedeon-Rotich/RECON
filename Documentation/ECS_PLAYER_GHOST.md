@@ -169,3 +169,8 @@ The indicator updates on subsequent damage events and clears after its configure
 ## Client-side damage and healing presentation
 
 The HUD presentation layer may tint the screen briefly after a replicated damage event (red for health loss, blue for armor-only damage) and after an increase in the local player's replicated health (green, with a `HEALED +N` label). These are client-only visual responses; they do not alter Ghost state or decide damage/healing outcomes. No camera transform is modified by this feature.
+
+
+## Healing consumables and replicated state
+
+`RECONPlayerVitals` carries replicated bandage/medkit counts, healing state/progress, selected item kind, completion sequence, and last restored amount. The authoritative server additionally tracks the channel end time and starting damage sequence. `RECONPlayerInput.UseHeal` is a one-shot request. The server healing system runs after weapon and safe-zone damage systems so it can cancel a channel when a new damage event arrives. Clients cannot set health, inventory counts, or completion timers.
