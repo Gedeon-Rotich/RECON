@@ -46,6 +46,9 @@ namespace RECON
         public int Medkits;
         public int Grenades;
         public int SmokeGrenades;
+        public int Flashbangs;
+        public int ProximityMines;
+        public float FlashRemaining;
         public bool IsHealing;
         public float HealProgress;
         public int HealItemKind;
@@ -150,6 +153,9 @@ namespace RECON.Entities
                     Medkits = health.Medkits,
                     Grenades = health.Grenades,
                     SmokeGrenades = health.SmokeGrenades,
+                    Flashbangs = health.Flashbangs,
+                    ProximityMines = health.ProximityMines,
+                    FlashRemaining = health.FlashRemaining,
                     IsHealing = health.IsHealing,
                     HealProgress = health.HealProgress,
                     HealItemKind = health.HealItemKind,
