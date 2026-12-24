@@ -14,6 +14,7 @@ namespace RECON
         [SerializeField] private Transform localPlayer;
 
         private PlayerHealth subscribedHealth;
+        private bool networkEliminated;
         private GameObject panel;
         private Text titleText;
         private Text detailText;
@@ -27,6 +28,8 @@ namespace RECON
         {
             BuildOverlay();
             SetVisible(false);
+            RECONCombatPresentationEvents.Eliminated -= HandleNetworkElimination;
+            RECONCombatPresentationEvents.Eliminated += HandleNetworkElimination;
             TryBindLocalPlayer();
         }
 
@@ -38,6 +41,7 @@ namespace RECON
 
         private void OnDestroy()
         {
+            RECONCombatPresentationEvents.Eliminated -= HandleNetworkElimination;
             Unbind();
         }
 
@@ -86,6 +90,31 @@ namespace RECON
             spectatorIndex = -1;
         }
 
+        private void HandleNetworkElimination(bool victimIsLocal, bool killerIsLocal,
+            int killerNetworkId, int damageReceived, int sequence)
+        {
+            if (!victimIsLocal || networkEliminated)
+                return;
+
+            networkEliminated = true;
+            if (panel == null)
+                BuildOverlay();
+            if (titleText == null || detailText == null)
+                return;
+
+            titleText.text = "YOU ARE ELIMINATED";
+            string killerLine = killerNetworkId > 0
+                ? "ELIMINATED BY  " + (killerIsLocal ? "YOU" : "OPPONENT")
+                : "ELIMINATED  —  ZONE / ENVIRONMENT";
+            detailText.text = killerLine + "\nDAMAGE RECEIVED  " + damageReceived;
+            SetVisible(true);
+            if (spectatorText != null)
+            {
+                spectatorText.text = "SPECTATING UNAVAILABLE";
+                spectatorButton.interactable = false;
+            }
+        }
+
         private void HandleEliminated(GameObject victim, GameObject killer)
         {
             if (victim == null || localPlayer == null)
@@ -102,6 +131,7 @@ namespace RECON
         {
             if (health > 0f)
             {
+                networkEliminated = false;
                 SetVisible(false);
                 if (spectatorCamera != null)
                     spectatorCamera.RestoreLocalTarget();
