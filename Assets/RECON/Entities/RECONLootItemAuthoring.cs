@@ -23,7 +23,9 @@ namespace RECON.Entities
                     Kind = (int)authoring.kind,
                     Amount = Mathf.Max(1, authoring.amount),
                     PickupRadius = Mathf.Max(0.5f, authoring.pickupRadius),
-                    WeaponClass = (int)authoring.weaponClass
+                    WeaponClass = (int)authoring.weaponClass,
+                    MagazineAmmo = -1,
+                    ReserveAmmo = -1
                 });
             }
         }
