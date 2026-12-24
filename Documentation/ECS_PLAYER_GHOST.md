@@ -64,3 +64,24 @@ Do not add the old MonoBehaviour `PlayerMotor` or `PlayerHealth` components to t
 - Unity Netcode for Entities client/server worlds: https://docs.unity.cn/Packages/com.unity.netcode@latest/manual/client-server-worlds.html
 - Unity Multiplayer Services with Netcode for Entities (Ghost authoring, spawner and Go-In-Game RPC flow): https://docs.unity.com/en-us/mps-sdk/build-with-netcode-for-entities
 - Unity Netcode 7.0 namespace and API migration notes: https://discussions.unity.com/t/unity-netcode-announcements/1736319
+
+
+## Server-authoritative ECS hitscan weapons
+
+Source: `Assets/RECON/Entities/RECONServerWeaponSystem.cs`.
+
+The server weapon system runs in the server simulation after the predicted fixed-step group. It reads the player's Netcode input command, uses the server's player transform for yaw, clamps the supplied pitch, and queries the Entities Physics collision world with a ray. Unity Physics exposes this through `PhysicsWorldSingleton.CollisionWorld.CastRay`.
+
+Server-owned rules in this first pass:
+- Automatic fire cadence is limited by the baked fire-rate setting and a server timer.
+- Magazine and reserve ammo are changed only by the server.
+- Reload completion is timed by the server; empty magazines start an automatic reload.
+- The ray ignores the shooter's own player collider, but still respects the nearest other collision, so level geometry blocks shots.
+- Damage is applied armor-first, then health. A player reaching zero health is marked eliminated. Kills and damage dealt are recorded in replicated combat stats.
+- The client does not submit a target entity or damage value.
+
+This is an initial hitscan foundation, not a production anti-cheat or lag-compensation implementation. Aim pitch is client supplied and clamped; the server should later validate pitch change rates and view limits. The ray starts at a fixed eye-height offset and currently uses the current server collision world, not historical lag compensation. It supports one starter weapon profile per player; weapon switching, per-weapon inventory, spread, recoil, hit markers, kill-feed event publication, armor tuning, and match-stat integration remain follow-up work.
+
+**Editor setup:** ensure the player Ghost root has its baked Physics Shape / PhysicsCollider and RECON authoring components, and ensure the shared Entities SubScene includes the static level Physics Shape colliders. The system requires a `PhysicsWorldSingleton` and a server world with `NetworkStreamInGame`.
+
+**Validation status:** source committed only. Unity compilation, Ghost serialization/baking, dedicated-server execution, client fire-input delivery, raycast filtering, and multiplayer damage tests have not yet been run. Verify the physics query ordering against the exact editor-managed Unity Physics package version supplied by Unity 6000.7.0f1.
