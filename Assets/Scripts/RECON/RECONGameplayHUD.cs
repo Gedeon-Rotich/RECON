@@ -64,6 +64,7 @@ namespace RECON
         private int lastDamageDirectionSequence;
         private int lastDamageFeedbackSequence;
         private int lastArmorBreakSequence;
+        private int lastTripwireEventSequence;
         [SerializeField, Min(0.1f)] private float damageTakenFeedbackDuration = 0.9f;
         private float damageTakenFeedbackRemaining;
         private int lastHitConfirmSequence;
@@ -98,6 +99,7 @@ namespace RECON
                 lastDamageDirectionSequence = snapshot.DamageDirectionSequence;
                 lastDamageFeedbackSequence = snapshot.DamageFeedbackSequence;
                 lastArmorBreakSequence = snapshot.ArmorBreakSequence;
+                lastTripwireEventSequence = snapshot.TripwireEventSequence;
                 lastObservedHealth = snapshot.Health;
                 hasHealthBaseline = true;
                 hasCombatEventBaseline = true;
@@ -123,6 +125,19 @@ namespace RECON
                 if (snapshot.HeadshotConfirmSequence != lastHeadshotConfirmSequence)
                     lastHeadshotConfirmSequence = snapshot.HeadshotConfirmSequence;
 
+                if (snapshot.TripwireEventSequence != lastTripwireEventSequence)
+                {
+                    lastTripwireEventSequence = snapshot.TripwireEventSequence;
+                    damageTakenFeedbackRemaining = damageTakenFeedbackDuration * 1.5f;
+                    if (damageTakenText != null)
+                    {
+                        damageTakenText.text = snapshot.LastTripwireElimination
+                            ? "TRIPWIRE ELIMINATION  +" + snapshot.LastTripwireDamage + " DAMAGE"
+                            : "TRIPWIRE HIT  +" + snapshot.LastTripwireDamage + " DAMAGE";
+                        damageTakenText.color = new Color(1f, 0.72f, 0.25f, 1f);
+                    }
+                }
+
                 if (snapshot.DamageFeedbackSequence != lastDamageFeedbackSequence)
                 {
                     lastDamageFeedbackSequence = snapshot.DamageFeedbackSequence;
@@ -135,7 +150,8 @@ namespace RECON
                         string source = snapshot.LastDamageSource == 2 ? "ZONE  " :
                             snapshot.LastDamageSource == 3 ? "GRENADE  " :
                             snapshot.LastDamageSource == 4 ? "SHRAPNEL  " :
-                            snapshot.LastDamageSource == 5 ? "PROXIMITY MINE  " : "";
+                            snapshot.LastDamageSource == 5 ? "PROXIMITY MINE  " :
+                            snapshot.LastDamageSource == 6 ? "TRIPWIRE  " : "";
                         if (snapshot.LastArmorDamage > 0 && snapshot.LastHealthDamage > 0)
                             damageTakenText.text = source + "ARMOR -" + snapshot.LastArmorDamage + "   HEALTH -" + snapshot.LastHealthDamage;
                         else if (snapshot.LastHealthDamage > 0)
