@@ -90,6 +90,11 @@ namespace RECON
         public float PlayerWorldZ;
         public float SupplyDropWorldX;
         public float SupplyDropWorldZ;
+        public bool SupplyDropCanOpen;
+        public bool SupplyDropOpening;
+        public bool SupplyDropOpened;
+        public bool SupplyDropContested;
+        public float SupplyDropOpenProgress;
     }
 
     /// <summary>
@@ -155,6 +160,11 @@ namespace RECON.Entities
                 float supplyDropDirectionZ = 0f;
                 float supplyDropWorldX = 0f;
                 float supplyDropWorldZ = 0f;
+                bool supplyDropCanOpen = false;
+                bool supplyDropOpening = false;
+                bool supplyDropOpened = false;
+                bool supplyDropContested = false;
+                float supplyDropOpenProgress = 0f;
                 using (var deployables = deployableQuery.ToEntityArray(Allocator.Temp))
                 {
                     for (int i = 0; i < deployables.Length; i++)
@@ -210,6 +220,11 @@ namespace RECON.Entities
                         supplyDropDirectionZ = localDirection.z;
                         supplyDropWorldX = state.EntityManager.GetComponentData<LocalTransform>(dropEntity).Position.x;
                         supplyDropWorldZ = state.EntityManager.GetComponentData<LocalTransform>(dropEntity).Position.z;
+                        supplyDropCanOpen = drop.IsLanded && !drop.IsOpened && distance <= 3.5f;
+                        supplyDropOpening = drop.IsOpening;
+                        supplyDropOpened = drop.IsOpened;
+                        supplyDropContested = drop.IsContested;
+                        supplyDropOpenProgress = drop.OpenProgress;
                     }
                 }
 
@@ -294,7 +309,12 @@ namespace RECON.Entities
                     PlayerWorldX = playerPosition.x,
                     PlayerWorldZ = playerPosition.z,
                     SupplyDropWorldX = supplyDropWorldX,
-                    SupplyDropWorldZ = supplyDropWorldZ
+                    SupplyDropWorldZ = supplyDropWorldZ,
+                    SupplyDropCanOpen = supplyDropCanOpen,
+                    SupplyDropOpening = supplyDropOpening,
+                    SupplyDropOpened = supplyDropOpened,
+                    SupplyDropContested = supplyDropContested,
+                    SupplyDropOpenProgress = supplyDropOpenProgress
                 });
 
                 // There should be exactly one locally owned player Ghost.
