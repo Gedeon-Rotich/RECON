@@ -14,6 +14,7 @@ namespace RECON.Entities
     {
         private EntityQuery lootQuery;
         private EntityQuery dropPrefabQuery;
+        private EntityQuery grenadeConfigQuery;
 
         public void OnCreate(ref SystemState state)
         {
@@ -23,6 +24,8 @@ namespace RECON.Entities
                 ComponentType.ReadOnly<LocalTransform>());
             dropPrefabQuery = state.GetEntityQuery(
                 ComponentType.ReadOnly<RECONWeaponDropPrefab>());
+            grenadeConfigQuery = state.GetEntityQuery(
+                ComponentType.ReadOnly<RECONGrenadeConfig>());
         }
 
         public void OnUpdate(ref SystemState state)
@@ -112,8 +115,16 @@ namespace RECON.Entities
                         if (playerVitals.Medkits < 3) { playerVitals.Medkits++; accepted = true; }
                         break;
                     case 7:
-                        if (playerVitals.Grenades < 4) { playerVitals.Grenades = math.min(4, playerVitals.Grenades + loot.Amount); accepted = true; }
+                    {
+                        int grenadeCap = grenadeConfigQuery.IsEmptyIgnoreFilter
+                            ? 4 : grenadeConfigQuery.GetSingleton<RECONGrenadeConfig>().MaximumInventory;
+                        if (playerVitals.Grenades < grenadeCap)
+                        {
+                            playerVitals.Grenades = math.min(grenadeCap, playerVitals.Grenades + loot.Amount);
+                            accepted = true;
+                        }
                         break;
+                    }
                 }
 
                 if (!accepted) continue;
