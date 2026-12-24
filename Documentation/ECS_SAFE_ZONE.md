@@ -54,3 +54,10 @@ The first phase contracts from 1500 m to 1100 m. Remaining phases interpolate ev
 - The zone schedule uses one shared configuration copied from the canonical player Ghost. Do not configure different values on individual player Ghost prefabs.
 - This is an ECS source implementation, not proof of a working multiplayer build. Unity compilation, Ghost baking, server/client simulation, simultaneous damage/combat, disconnects, and 100-player load tests remain outstanding.
 - The legacy MonoBehaviour `SafeZoneController` remains for the local prototype. Do not run it as a second damage authority in an ECS multiplayer match.
+
+
+## Minimap boundary
+
+The client navigation HUD now draws the replicated safe-zone boundary over the minimap using a segmented circular outline. Its centre is mapped from the server-replicated world X/Z centre, and its radius is scaled against the configured `mapWorldSize`. The ring is cyan while waiting and orange while shrinking. When `rotateMapWithPlayer` is enabled, the boundary rotates with the map content; otherwise it remains north-up.
+
+The map texture/world bounds must represent the same world coordinate space as the safe-zone centre. If the playable map is not centred at world origin, set the Ghost author's safe-zone centre and the navigation HUD's map world centre consistently. The minimap remains a UI approximation, not a tactical full-screen map.
