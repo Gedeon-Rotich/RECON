@@ -39,7 +39,7 @@ namespace RECON.Entities
         [GhostField] public int DamageFeedbackSequence;
         [GhostField] public int LastArmorDamage;
         [GhostField] public int LastHealthDamage;
-        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment, 3 = grenade
+        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment, 3 = grenade pressure blast, 4 = grenade shrapnel
         [GhostField] public int ArmorBreakSequence;
         [GhostField] public int Bandages;
         [GhostField] public int Medkits;
