@@ -19,6 +19,8 @@ namespace RECON
         [SerializeField] private AudioClip explosionClip;
         [SerializeField] private GameObject explosionVfxPrefab;
         [SerializeField, Min(0.1f)] private float explosionVfxLifetime = 4f;
+        [SerializeField] private AudioClip smokeDeployClip;
+        [SerializeField] private GameObject smokeCloudVfxPrefab;
 
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
@@ -92,6 +94,18 @@ namespace RECON
                 GameObject effect = Instantiate(instance.explosionVfxPrefab, worldPosition, Quaternion.identity);
                 Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
             }
+        }
+
+        /// <summary>Spawns a local smoke cloud visual from the replicated server detonation event.</summary>
+        public static void PlaySmokeAt(Vector3 worldPosition, float radius, float duration)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.smokeDeployClip, worldPosition);
+            if (instance.smokeCloudVfxPrefab == null) return;
+            GameObject effect = Instantiate(instance.smokeCloudVfxPrefab, worldPosition, Quaternion.identity);
+            float diameter = Mathf.Max(1f, radius * 2f);
+            effect.transform.localScale = Vector3.one * diameter;
+            Destroy(effect, Mathf.Max(0.5f, duration));
         }
 
         private static AudioClip GetWeaponClip(AudioClip[] clips, int weaponType)
