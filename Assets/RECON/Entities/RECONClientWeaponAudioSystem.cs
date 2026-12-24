@@ -24,7 +24,6 @@ namespace RECON.Entities
         public void OnCreate(ref SystemState state)
         {
             playbackByGhost = new NativeParallelHashMap<Entity, PlaybackState>(128, Allocator.Persistent);
-            state.RequireForUpdate<RECONPlayerTag>();
         }
 
         public void OnDestroy(ref SystemState state)
@@ -34,6 +33,15 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
+            // Reclaim state for despawned Ghosts so repeated matches cannot grow this map forever.
+            var trackedEntities = playbackByGhost.GetKeyArray(Allocator.Temp);
+            for (int i = 0; i < trackedEntities.Length; i++)
+            {
+                if (!state.EntityManager.Exists(trackedEntities[i]))
+                    playbackByGhost.Remove(trackedEntities[i]);
+            }
+            trackedEntities.Dispose();
+
             foreach (var (weapon, transform, entity) in
                      SystemAPI.Query<RefRO<RECONWeaponState>, RefRO<LocalTransform>>()
                          .WithAll<RECONPlayerTag>()
