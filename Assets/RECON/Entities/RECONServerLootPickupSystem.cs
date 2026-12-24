@@ -105,6 +105,12 @@ namespace RECON.Entities
                         accepted = TryApplyAttachment(
                             loot, ref inventory.ValueRW, ref weapon.ValueRW, ref config.ValueRW);
                         break;
+                    case 5:
+                        if (playerVitals.Bandages < 5) { playerVitals.Bandages++; accepted = true; }
+                        break;
+                    case 6:
+                        if (playerVitals.Medkits < 3) { playerVitals.Medkits++; accepted = true; }
+                        break;
                 }
 
                 if (!accepted) continue;
