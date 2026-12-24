@@ -245,3 +245,33 @@ Assign separate weighted loot table entries and use the existing Ghost pickup pr
 - Failed requests do not consume the tripwire/barricade or start the cooldown.
 
 The local preview draws a wire line and barricade footprint near the player's forward placement point when the corresponding inventory is available. Its collision test is only a visual hint; the server remains authoritative and may reject a preview that differs due to latency, collider setup or physics-world differences.
+
+
+## Destructible environment props
+
+Source files: RECONDestructibleAuthoring.cs, RECONServerWeaponSystem.cs, and RECONServerDestructibleSystem.cs.
+
+Add RECONDestructibleAuthoring to the root of a replicated Ghost prop and add a baked Unity Physics collider to that same entity. The collider hit by the server weapon raycast must be the entity carrying RECONDestructible; child collider entities need a forwarding/hitbox component before they can damage the root prop.
+
+Kind values:
+- **1 — Wall section:** weapon damage reduces health; at zero the Ghost despawns.
+- **2 — Door:** weapon damage reduces health; at zero the Ghost despawns. This prototype does not animate a door opening.
+- **3 — Window:** weapon damage reduces health; at zero the Ghost despawns. Glass shards and repair are not included.
+- **4 — Explosive barrel:** weapon damage reduces health; at zero the server applies a radial blast and despawns the barrel. Default tuning is 150 health, 8 metre radius and 100 maximum damage, with linear distance falloff and armor-first damage.
+
+All health changes and destruction decisions are server-authoritative. Clients receive Ghost state/despawn updates. Explosive-barrel damage is labelled EXPLOSIVE PROP in the damage HUD and is treated as environmental damage (no player kill credit). This first pass does not yet include blast line-of-sight, chain reactions, fire propagation, structural collapse, door interaction, material-specific weapon resistance, or destruction debris/audio/VFX.
+
+### Editor setup
+1. Create a visible prop prefab with its collider and RECONDestructibleAuthoring on the collider entity/root.
+2. Add Ghost Authoring Component and register the prefab in the Ghost Collection.
+3. Set Kind, Health, Blast Radius and Blast Damage in the authoring component. Blast values are used only for kind 4.
+4. Ensure the Ghost prefab is available to both client and dedicated-server worlds and that its Physics collider is baked into the same entity.
+5. Place instances in the shared multiplayer SubScene. Static unbaked scene colliders can still block shots, but cannot be damaged by this system.
+
+### Validation checklist
+- [ ] Unity compiles and bakes each destructible Ghost.
+- [ ] Server weapon raycasts hit the same entity that carries RECONDestructible.
+- [ ] Wall, door and window Ghosts despawn at zero health on every client.
+- [ ] Barrel blast damage falls off with distance, damages armor before health and despawns once.
+- [ ] Repeated shots cannot damage an already destroyed barrel.
+- [ ] Dedicated-server and two-client tests confirm no client can author damage or destruction.
