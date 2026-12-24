@@ -116,7 +116,7 @@ namespace RECON.Entities
                         other.Health = 0;
                         other.IsDestroyed = true;
                         other.DestructionSequence++;
-                        state.EntityManager.SetComponentData(otherEntity, other);
+                        ecb.SetComponent(otherEntity, other);
                         continue;
                     }
 
