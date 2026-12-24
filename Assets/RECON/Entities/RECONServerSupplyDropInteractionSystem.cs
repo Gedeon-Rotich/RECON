@@ -76,6 +76,8 @@ namespace RECON.Entities
                     selected.IsContested = true;
                     selected.OpenProgress = 0f;
                     selected.OpeningPlayer = Entity.Null;
+                    selected.OpeningPlayerNetworkId = 0;
+                    selected.OpeningSquadId = 0;
                     selected.ContestUntil = (float)now + ContestLockDuration;
                     state.EntityManager.SetComponentData(nearestCrate, selected);
                     continue;
@@ -87,6 +89,10 @@ namespace RECON.Entities
                     selected.IsContested = false;
                     selected.OpenProgress = 0f;
                     selected.OpeningPlayer = playerEntity;
+                    selected.OpeningPlayerNetworkId = state.EntityManager.HasComponent<GhostOwner>(playerEntity)
+                        ? state.EntityManager.GetComponentData<GhostOwner>(playerEntity).NetworkId : 0;
+                    selected.OpeningSquadId = state.EntityManager.HasComponent<RECONSquadMembership>(playerEntity)
+                        ? state.EntityManager.GetComponentData<RECONSquadMembership>(playerEntity).SquadId : 0;
                     selected.OpeningStartedAt = (float)now;
                     selected.OpeningStartPosition = playerPosition;
                     selected.OpeningDamageSequence = vitals.ValueRO.DamageFeedbackSequence;
@@ -135,6 +141,8 @@ namespace RECON.Entities
                     drop.IsOpening = false;
                     drop.OpenProgress = 0f;
                     drop.OpeningPlayer = Entity.Null;
+                    drop.OpeningPlayerNetworkId = 0;
+                    drop.OpeningSquadId = 0;
                     state.EntityManager.SetComponentData(crate, drop);
                     continue;
                 }
@@ -145,7 +153,11 @@ namespace RECON.Entities
                     drop.IsOpening = false;
                     drop.IsOpened = true;
                     drop.OpenProgress = 1f;
+                    drop.RewardSquadId = drop.OpeningSquadId;
+                    drop.RewardUnlockAt = (float)now + 30f;
                     drop.OpeningPlayer = Entity.Null;
+                    drop.OpeningPlayerNetworkId = 0;
+                    drop.OpeningSquadId = 0;
                 }
                 state.EntityManager.SetComponentData(crate, drop);
             }
