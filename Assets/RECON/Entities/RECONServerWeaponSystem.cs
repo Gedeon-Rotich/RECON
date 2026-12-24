@@ -232,7 +232,10 @@ namespace RECON.Entities
                                             prop.IsDestroyed = true;
                                             prop.DestructionSequence++;
                                             if (prop.Kind != 4)
-                                                state.EntityManager.DestroyEntity(hitEntity);
+                                            {
+                                                prop.DespawnRemaining = 0.65f;
+                                                SystemAPI.SetComponent(hitEntity, prop);
+                                            }
                                             else
                                                 SystemAPI.SetComponent(hitEntity, prop);
                                         }
