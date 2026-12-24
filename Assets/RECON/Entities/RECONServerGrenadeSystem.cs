@@ -262,6 +262,107 @@ namespace RECON.Entities
                         break;
                     }
                 }
+
+                // Fragmentation throws a deterministic server-side shrapnel burst after the pressure blast.
+                ApplyFragmentBurst(state.EntityManager, collisionWorld, transform.Position, grenade, players);
+            }
+        }
+
+        private static void ApplyFragmentBurst(
+            EntityManager entityManager, CollisionWorld collisionWorld, float3 origin,
+            RECONGrenade grenade, NativeArray<Entity> players)
+        {
+            int count = math.clamp(12, 4, 48);
+            float range = 20f;
+            int damage = 8;
+            // Values are read from the server singleton in OnUpdate and copied into each projectile.
+            // Defaults are also held on the projectile so the Ghost remains self-contained.
+            const float goldenAngle = 2.39996323f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float y = 1f - 2f * ((i + 0.5f) / count);
+                float radial = math.sqrt(math.max(0f, 1f - y * y));
+                float angle = i * goldenAngle;
+                float3 direction = new float3(math.cos(angle) * radial, y, math.sin(angle) * radial);
+                var ray = new RaycastInput
+                {
+                    Start = origin + direction * 0.08f,
+                    End = origin + direction * range,
+                    Filter = new CollisionFilter
+                    {
+                        BelongsTo = uint.MaxValue,
+                        CollidesWith = uint.MaxValue,
+                        GroupIndex = 0
+                    }
+                };
+                if (!collisionWorld.CastRay(ray, out Unity.Physics.RaycastHit hit) ||
+                    hit.Entity == Entity.Null || !entityManager.Exists(hit.Entity))
+                    continue;
+
+                Entity victim = hit.Entity;
+                if (entityManager.HasComponent<RECONPlayerHitbox>(victim))
+                    victim = entityManager.GetComponentData<RECONPlayerHitbox>(victim).PlayerEntity;
+                if (victim == Entity.Null || !entityManager.Exists(victim) ||
+                    !entityManager.HasComponent<RECONPlayerVitals>(victim) ||
+                    !entityManager.HasComponent<RECONPlayerTag>(victim))
+                    continue;
+
+                var vitals = entityManager.GetComponentData<RECONPlayerVitals>(victim);
+                if (vitals.IsEliminated || vitals.Health <= 0) continue;
+                int armorBefore = vitals.Armor;
+                int armorDamage = math.min(vitals.Armor, damage);
+                vitals.Armor -= armorDamage;
+                int healthDamage = math.min(vitals.Health, damage - armorDamage);
+                vitals.Health -= healthDamage;
+                int applied = armorDamage + healthDamage;
+                if (applied <= 0) continue;
+
+                vitals.DamageReceived += applied;
+                vitals.LastArmorDamage = armorDamage;
+                vitals.LastHealthDamage = healthDamage;
+                vitals.LastDamageSource = 4;
+                vitals.DamageFeedbackSequence++;
+                if (armorBefore > 0 && vitals.Armor == 0) vitals.ArmorBreakSequence++;
+
+                float3 towardBlast = math.normalizesafe(origin - hit.Position);
+                var victimTransform = entityManager.GetComponentData<LocalTransform>(victim);
+                float3 localDirection = math.mul(math.inverse(victimTransform.Rotation), towardBlast);
+                vitals.DamageDirectionSequence++;
+                vitals.DamageDirectionX = localDirection.x;
+                vitals.DamageDirectionZ = localDirection.z;
+
+                bool newlyEliminated = vitals.Health <= 0;
+                if (newlyEliminated)
+                {
+                    vitals.IsEliminated = true;
+                    vitals.LastKillerNetworkId = grenade.OwnerNetworkId;
+                    vitals.EliminationSequence++;
+                }
+                entityManager.SetComponentData(victim, vitals);
+
+                for (int a = 0; a < players.Length; a++)
+                {
+                    Entity attacker = players[a];
+                    if (!entityManager.Exists(attacker) ||
+                        entityManager.GetComponentData<GhostOwner>(attacker).NetworkId != grenade.OwnerNetworkId)
+                        continue;
+                    if (attacker != victim && entityManager.HasComponent<RECONCombatStats>(attacker))
+                    {
+                        var stats = entityManager.GetComponentData<RECONCombatStats>(attacker);
+                        stats.DamageDealt += applied;
+                        stats.HitConfirmSequence++;
+                        stats.LastHitDamage = applied;
+                        stats.LastHitWasHeadshot = false;
+                        if (newlyEliminated)
+                        {
+                            stats.Kills++;
+                            stats.EliminationConfirmSequence++;
+                        }
+                        entityManager.SetComponentData(attacker, stats);
+                    }
+                    break;
+                }
             }
         }
     }
