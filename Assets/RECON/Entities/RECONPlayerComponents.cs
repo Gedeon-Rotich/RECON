@@ -49,6 +49,7 @@ namespace RECON.Entities
         [GhostField] public int ProximityMines;
         [GhostField] public int Tripwires;
         [GhostField] public int Barricades;
+        [GhostField] public int KeycardMask; // bit 0 = blue, bit 1 = red, bit 2 = gold
         [GhostField] public int TripwireEventSequence;
         [GhostField] public int LastTripwireDamage;
         [GhostField] public bool LastTripwireElimination;
