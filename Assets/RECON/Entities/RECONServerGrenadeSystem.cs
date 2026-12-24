@@ -109,6 +109,9 @@ namespace RECON.Entities
                     FlashRadius = config.FlashRadius,
                     FlashDuration = config.FlashDuration,
                     TriggerRadius = config.MineTriggerRadius,
+                    FlashRadius = config.FlashRadius,
+                    FlashDuration = config.FlashDuration,
+                    TriggerRadius = config.MineTriggerRadius,
                     FragmentCount = config.FragmentCount,
                     FragmentRange = config.FragmentRange,
                     FragmentDamage = config.FragmentDamage,
@@ -191,7 +194,13 @@ namespace RECON.Entities
                 state.EntityManager.SetComponentData(grenadeEntity, grenade);
 
                 if (grenade.GrenadeType == 2)
-                    continue; // Smoke is an area-denial/visibility effect, never a damage event.
+                    continue;
+                if (grenade.GrenadeType == 3)
+                {
+                    using var flashPlayers = playerQuery.ToEntityArray(Allocator.Temp);
+                    ApplyFlashEffect(state.EntityManager, collisionWorld, transform.Position, grenade, flashPlayers);
+                    continue;
+                }
 
                 float radius = math.max(0.5f, grenade.BlastRadius);
                 float radiusSq = radius * radius;
@@ -268,7 +277,43 @@ namespace RECON.Entities
                 }
 
                 // Fragmentation throws a deterministic server-side shrapnel burst after the pressure blast.
-                ApplyFragmentBurst(state.EntityManager, collisionWorld, transform.Position, grenade, players);
+                if (grenade.GrenadeType == 1)
+                    ApplyFragmentBurst(state.EntityManager, collisionWorld, transform.Position, grenade, players);
+            }
+        }
+
+
+        private static int GetThrowableCount(RECONPlayerVitals v, int type)
+        {
+            switch (type) { case 1: return v.Grenades; case 2: return v.SmokeGrenades; case 3: return v.Flashbangs; case 4: return v.ProximityMines; default: return 0; }
+        }
+
+        private static void ConsumeThrowable(ref RECONPlayerVitals v, int type)
+        {
+            switch (type) { case 1: v.Grenades--; break; case 2: v.SmokeGrenades--; break; case 3: v.Flashbangs--; break; case 4: v.ProximityMines--; break; }
+        }
+
+        private static void ApplyFlashEffect(EntityManager em, CollisionWorld world, float3 origin, RECONGrenade grenade, NativeArray<Entity> players)
+        {
+            float radius = math.max(1f, grenade.FlashRadius);
+            for (int i = 0; i < players.Length; i++)
+            {
+                Entity player = players[i];
+                if (!em.Exists(player)) continue;
+                var vitals = em.GetComponentData<RECONPlayerVitals>(player);
+                if (vitals.IsEliminated || vitals.Health <= 0) continue;
+                var tr = em.GetComponentData<LocalTransform>(player);
+                float3 eye = tr.Position + new float3(0f, 1.4f, 0f);
+                float3 delta = origin - eye;
+                float distance = math.length(delta);
+                if (distance > radius) continue;
+                float3 dir = math.normalizesafe(delta);
+                float facing = math.saturate((math.dot(math.mul(tr.Rotation, new float3(0f, 0f, 1f)), dir) + 0.2f) / 1.2f);
+                var ray = new RaycastInput { Start = eye, End = origin, Filter = new CollisionFilter { BelongsTo = uint.MaxValue, CollidesWith = uint.MaxValue, GroupIndex = 0 } };
+                if (world.CastRay(ray, out Unity.Physics.RaycastHit hit) && hit.Entity != Entity.Null && hit.Entity != player) continue;
+                float duration = grenade.FlashDuration * math.max(0.15f, 1f - distance / radius) * math.max(0.2f, facing);
+                vitals.FlashRemaining = math.max(vitals.FlashRemaining, duration);
+                em.SetComponentData(player, vitals);
             }
         }
 
