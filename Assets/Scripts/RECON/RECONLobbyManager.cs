@@ -130,6 +130,7 @@ namespace RECON
             RECONLobbyPlayer leader = new RECONLobbyPlayer(
                 localPlayerId, localDisplayName, true);
             partyMembers.Add(leader);
+            RefreshSquadPositions();
 
             lastError = string.Empty;
             SetState(RECONLobbyState.InParty);
@@ -159,6 +160,7 @@ namespace RECON
                 false);
 
             partyMembers.Add(member);
+            RefreshSquadPositions();
             lastError = string.Empty;
             OnPlayerJoined?.Invoke(member);
             OnPartyChanged?.Invoke();
@@ -179,6 +181,7 @@ namespace RECON
                 CancelMatchmaking();
 
             partyMembers.Remove(member);
+            RefreshSquadPositions();
             OnPlayerLeft?.Invoke(playerId);
 
             if (partyMembers.Count == 0)
@@ -228,6 +231,37 @@ namespace RECON
             return true;
         }
 
+        /// <summary>Sets the Battle Royale queue size. The current party must fit.</summary>
+        public bool SetSquadSize(RECONSquadSize size)
+        {
+            if (!IsPartyLeader)
+                return Fail("Only the party leader can change squad size.");
+            if (lobbyState != RECONLobbyState.InParty)
+                return Fail("Squad size can only change while in the party.");
+            if (!Enum.IsDefined(typeof(RECONSquadSize), size))
+                return Fail("Invalid squad size.");
+            if (partyMembers.Count > (int)size)
+                return Fail("The party has too many players for that queue size.");
+
+            selectedSquadSize = size;
+            RefreshSquadPositions();
+            lastError = string.Empty;
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public int GetSquadSlot(string playerId)
+        {
+            RECONLobbyPlayer player = FindPlayer(playerId);
+            return player != null ? player.SquadSlot : -1;
+        }
+
+        private void RefreshSquadPositions()
+        {
+            for (int i = 0; i < partyMembers.Count; i++)
+                partyMembers[i].SetSquadPosition(1, i + 1);
+        }
+
         public bool SetGameMode(GameMode mode)
         {
             if (!IsPartyLeader)
@@ -238,6 +272,9 @@ namespace RECON
                 return Fail("Invalid game mode.");
 
             selectedGameMode = mode;
+            if (mode == GameMode.TeamDeathmatch)
+                selectedSquadSize = RECONSquadSize.Squad;
+            RefreshSquadPositions();
             lastError = string.Empty;
             OnGameModeChanged?.Invoke(mode);
             OnPartyChanged?.Invoke();
