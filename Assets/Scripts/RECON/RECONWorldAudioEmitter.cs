@@ -3,21 +3,25 @@ using UnityEngine;
 namespace RECON
 {
     /// <summary>
-    /// Client-scene audio pool for spatial weapon events emitted by replicated player Ghosts.
-    /// No AudioSource or AudioClip state is synchronized over the network.
+    /// Client-scene 3D audio pool for replicated combat events.
+    /// Configure weapon arrays using weapon IDs: 1 AR, 2 SMG, 3 shotgun, 4 sniper, 5 pistol.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RECONWorldAudioEmitter : MonoBehaviour
     {
-        [Header("Weapon Audio")]
-        [SerializeField] private AudioClip weaponFireClip;
-        [SerializeField] private AudioClip reloadClip;
+        [Header("Weapon Audio (index by weapon ID: 1-5)")]
+        [SerializeField] private AudioClip[] weaponFireClips = new AudioClip[6];
+        [SerializeField] private AudioClip[] weaponReloadClips = new AudioClip[6];
+
+        [Header("Impact Audio")]
+        [SerializeField] private AudioClip playerImpactClip;
+        [SerializeField] private AudioClip worldImpactClip;
 
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
         [SerializeField, Min(1f)] private float maximumDistance = 55f;
         [SerializeField, Range(0f, 1f)] private float volume = 0.85f;
-        [SerializeField, Range(4, 48)] private int sourcePoolSize = 24;
+        [SerializeField, Range(4, 64)] private int sourcePoolSize = 32;
 
         private AudioSource[] sources;
         private int nextSource;
@@ -26,9 +30,7 @@ namespace RECON
         private void Awake()
         {
             if (instance != null && instance != this)
-            {
                 Debug.LogWarning("Multiple RECONWorldAudioEmitter instances found; the newest instance will be used.", this);
-            }
             instance = this;
             BuildPool();
         }
@@ -40,7 +42,7 @@ namespace RECON
 
         private void BuildPool()
         {
-            int count = Mathf.Clamp(sourcePoolSize, 4, 48);
+            int count = Mathf.Clamp(sourcePoolSize, 4, 64);
             sources = new AudioSource[count];
             for (int i = 0; i < count; i++)
             {
@@ -59,20 +61,33 @@ namespace RECON
             }
         }
 
-        public static void PlayWeaponFireAt(Vector3 worldPosition)
+        public static void PlayWeaponFireAt(int weaponType, Vector3 worldPosition)
         {
-            if (instance != null) instance.PlayAt(instance.weaponFireClip, worldPosition);
+            if (instance != null) instance.PlayAt(instance.GetWeaponClip(instance.weaponFireClips, weaponType), worldPosition);
         }
 
-        public static void PlayReloadAt(Vector3 worldPosition)
+        public static void PlayReloadAt(int weaponType, Vector3 worldPosition)
         {
-            if (instance != null) instance.PlayAt(instance.reloadClip, worldPosition);
+            if (instance != null) instance.PlayAt(instance.GetWeaponClip(instance.weaponReloadClips, weaponType), worldPosition);
+        }
+
+        public static void PlayImpactAt(int impactKind, Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            AudioClip clip = impactKind == 1 ? instance.playerImpactClip :
+                impactKind == 2 ? instance.worldImpactClip : null;
+            instance.PlayAt(clip, worldPosition);
+        }
+
+        private static AudioClip GetWeaponClip(AudioClip[] clips, int weaponType)
+        {
+            if (clips == null || weaponType < 1 || weaponType >= clips.Length) return null;
+            return clips[weaponType];
         }
 
         private void PlayAt(AudioClip clip, Vector3 worldPosition)
         {
             if (clip == null || sources == null || sources.Length == 0) return;
-
             AudioSource selected = null;
             for (int i = 0; i < sources.Length; i++)
             {
