@@ -230,6 +230,7 @@ namespace RECON.Entities
         [GhostField] public int GrenadeType; // 1 fragmentation, 2 smoke
         [GhostField] public float SmokeDuration;
         [GhostField] public bool MineArmed;
+        [GhostField] public bool MineTriggered;
         public float TriggerRadius;
         public int FragmentCount;
         public float FragmentRange;
