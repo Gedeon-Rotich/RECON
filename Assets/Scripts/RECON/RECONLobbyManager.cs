@@ -70,8 +70,8 @@ namespace RECON
 
     /// <summary>
     /// Lobby model that can consume authenticated Unity Multiplayer Services
-    /// party membership snapshots. Matchmaking and ready/operator authority
-    /// remain prototype-only until server-backed synchronization is implemented.
+    /// party membership, readiness, and host-controlled queue settings from Unity
+    /// Multiplayer Services. Operator selection and matchmaking remain prototype-only.
     /// </summary>
     public class RECONLobbyManager : MonoBehaviour
     {
@@ -157,12 +157,27 @@ namespace RECON
                     string.IsNullOrWhiteSpace(onlineMember.DisplayName)
                         ? "Player" : onlineMember.DisplayName,
                     isLeader);
+                member.SetReady(onlineMember.IsReady);
                 partyMembers.Add(member);
             }
 
             RefreshSquadPositions();
             lastError = string.Empty;
             SetState(RECONLobbyState.InParty);
+            OnPartyChanged?.Invoke();
+        }
+
+        /// <summary>Applies settings read from the authenticated online session snapshot.</summary>
+        public void ApplyOnlinePartySettings(int gameMode, int squadSize)
+        {
+            if (Enum.IsDefined(typeof(GameMode), gameMode))
+                selectedGameMode = (GameMode)gameMode;
+            if (squadSize == 1 || squadSize == 2 || squadSize == 4)
+                selectedSquadSize = (RECONSquadSize)squadSize;
+            if (selectedGameMode == GameMode.TeamDeathmatch)
+                selectedSquadSize = RECONSquadSize.Squad;
+            RefreshSquadPositions();
+            OnGameModeChanged?.Invoke(selectedGameMode);
             OnPartyChanged?.Invoke();
         }
 
