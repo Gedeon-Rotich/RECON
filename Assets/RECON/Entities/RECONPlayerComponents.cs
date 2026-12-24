@@ -217,7 +217,7 @@ namespace RECON.Entities
         public float NextAllowedThrowTime;
         public float CookStartTime;
         public bool IsCooking;
-        public int CookingType; // 1 fragmentation, 2 smoke, 3 flashbang, 4 proximity mine
+        public int CookingType; // 1 fragmentation, 2 smoke, 3 flashbang, 4 proximity mine, 3 flashbang, 4 proximity mine
     }
 
     /// <summary>Replicated grenade projectile state; velocity and lifetime are server-owned.</summary>
@@ -227,7 +227,7 @@ namespace RECON.Entities
         [GhostField] public float FuseRemaining;
         [GhostField] public bool Exploded;
         [GhostField] public int ExplosionSequence;
-        [GhostField] public int GrenadeType; // 1 fragmentation, 2 smoke
+        [GhostField] public int GrenadeType; // 1 fragmentation, 2 smoke, 3 flashbang, 4 proximity mine
         [GhostField] public float SmokeDuration;
         [GhostField] public bool MineArmed;
         [GhostField] public bool MineTriggered;
