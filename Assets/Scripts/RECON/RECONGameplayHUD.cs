@@ -42,6 +42,8 @@ namespace RECON
         private Text mineButtonText;
         private Text mineWarningText;
         private Text disarmMineButtonText;
+        private Text tripwireButtonText;
+        private Text barricadeButtonText;
         private Image flashbangOverlay;
         private readonly Image[] healingRingSegments = new Image[24];
         private Image screenFlash;
@@ -444,6 +446,16 @@ namespace RECON
             disarmMineButtonText = CreateText("DisarmMineButtonLabel", disarmMineRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(145f, 46f), TextAnchor.MiddleCenter);
             disarmMineButtonText.fontSize = Mathf.Max(16, textSize - 5); disarmMineButtonText.raycastTarget = false;
             disarmMineButtonText.text = "DISARM [F]";
+            GameObject wireObj = new GameObject("DeployTripwireButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            wireObj.transform.SetParent(root, false);
+            RectTransform wireRect = wireObj.GetComponent<RectTransform>(); wireRect.anchorMin = wireRect.anchorMax = new Vector2(0.5f, 0f); wireRect.pivot = new Vector2(0.5f, 0f); wireRect.anchoredPosition = new Vector2(-345f, 330f); wireRect.sizeDelta = new Vector2(160f, 52f);
+            wireObj.GetComponent<Image>().color = new Color(0.35f, 0.22f, 0.08f, 0.92f); wireObj.AddComponent<MobileControlButton>().Configure(MobileControlAction.DeployTripwire);
+            tripwireButtonText = CreateText("TripwireButtonLabel", wireRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(154f, 46f), TextAnchor.MiddleCenter); tripwireButtonText.fontSize = Mathf.Max(15, textSize - 6); tripwireButtonText.raycastTarget = false; tripwireButtonText.text = "WIRE [O]";
+            GameObject coverObj = new GameObject("DeployBarricadeButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            coverObj.transform.SetParent(root, false);
+            RectTransform coverRect = coverObj.GetComponent<RectTransform>(); coverRect.anchorMin = coverRect.anchorMax = new Vector2(0.5f, 0f); coverRect.pivot = new Vector2(0.5f, 0f); coverRect.anchoredPosition = new Vector2(345f, 330f); coverRect.sizeDelta = new Vector2(160f, 52f);
+            coverObj.GetComponent<Image>().color = new Color(0.12f, 0.24f, 0.32f, 0.92f); coverObj.AddComponent<MobileControlButton>().Configure(MobileControlAction.DeployBarricade);
+            barricadeButtonText = CreateText("BarricadeButtonLabel", coverRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(154f, 46f), TextAnchor.MiddleCenter); barricadeButtonText.fontSize = Mathf.Max(15, textSize - 6); barricadeButtonText.raycastTarget = false; barricadeButtonText.text = "COVER [P]";
 
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
@@ -554,6 +566,8 @@ namespace RECON
                     ? "WARNING · ARMED MINE " + GetDamageDirectionArrow(ecsSnapshot.NearbyMineDirectionX, ecsSnapshot.NearbyMineDirectionZ) + "  " + ecsSnapshot.NearbyMineDistance.ToString("0.0") + "m"
                     : string.Empty;
                 disarmMineButtonText.text = ecsSnapshot.NearbyArmedMine ? "DISARM MINE [F]" : "DISARM [F]";
+                tripwireButtonText.text = "WIRE x" + ecsSnapshot.Tripwires + " [O]";
+                barricadeButtonText.text = "COVER x" + ecsSnapshot.Barricades + " [P]";
                 healingStatusText.text = ecsSnapshot.IsHealing
                     ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
