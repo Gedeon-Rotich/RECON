@@ -1,0 +1,120 @@
+using System;
+using Unity.Entities;
+using Unity.Netcode;
+
+namespace RECON
+{
+    /// <summary>Read-only snapshot of the locally owned, server-replicated player Ghost.</summary>
+    public struct RECONClientHudSnapshot
+    {
+        public int Health;
+        public int MaxHealth;
+        public int Armor;
+        public int MaxArmor;
+        public int MagazineAmmo;
+        public int ReserveAmmo;
+        public int SelectedWeaponSlot;
+        public int Slot0WeaponType;
+        public int Slot1WeaponType;
+        public int Slot2WeaponType;
+        public bool IsReloading;
+        public bool IsEliminated;
+        public int Kills;
+        public float DamageDealt;
+        public float DamageReceived;
+        public int AlivePlayers;
+        public float MatchRemainingTime;
+        public float WarmupRemaining;
+        public int MatchState;
+        public int WinnerNetworkId;
+        public bool SafeZoneActive;
+        public bool SafeZoneShrinking;
+        public int SafeZonePhase;
+        public float SafeZoneRadius;
+        public float SafeZoneWaitRemaining;
+        public float SafeZoneShrinkRemaining;
+        public float SafeZoneCenterX;
+        public float SafeZoneCenterY;
+    }
+
+    /// <summary>
+    /// Client-only bridge from replicated Ghost components to ordinary uGUI.
+    /// It never writes gameplay components or decides combat outcomes.
+    /// </summary>
+    public static class RECONClientHudEvents
+    {
+        public static event Action<RECONClientHudSnapshot> SnapshotUpdated;
+
+        internal static void Publish(RECONClientHudSnapshot snapshot)
+        {
+            SnapshotUpdated?.Invoke(snapshot);
+        }
+    }
+}
+
+namespace RECON.Entities
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PresentationSystemGroup))]
+    public partial struct RECONClientHudSnapshotSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<RECONPlayerTag>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (vitals, weapon, inventory, combat, match) in
+                     SystemAPI.Query<
+                         RefRO<RECONPlayerVitals>,
+                         RefRO<RECONWeaponState>,
+                         RefRO<RECONWeaponInventory>,
+                         RefRO<RECONCombatStats>,
+                         RefRO<RECONMatchRuntime>>()
+                         .WithAll<RECONPlayerTag, GhostOwnerIsLocal>())
+            {
+                var health = vitals.ValueRO;
+                var ammo = weapon.ValueRO;
+                var loadout = inventory.ValueRO;
+                var stats = combat.ValueRO;
+                var matchState = match.ValueRO;
+
+                RECONClientHudEvents.Publish(new RECONClientHudSnapshot
+                {
+                    Health = health.Health,
+                    MaxHealth = health.MaxHealth,
+                    Armor = health.Armor,
+                    MaxArmor = health.MaxArmor,
+                    MagazineAmmo = ammo.MagazineAmmo,
+                    ReserveAmmo = ammo.ReserveAmmo,
+                    SelectedWeaponSlot = loadout.SelectedSlot,
+                    Slot0WeaponType = loadout.Slot0Type,
+                    Slot1WeaponType = loadout.Slot1Type,
+                    Slot2WeaponType = loadout.Slot2Type,
+                    IsReloading = ammo.IsReloading,
+                    IsEliminated = health.IsEliminated,
+                    Kills = stats.Kills,
+                    DamageDealt = stats.DamageDealt,
+                    DamageReceived = health.DamageReceived,
+                    AlivePlayers = matchState.AlivePlayers,
+                    MatchRemainingTime = matchState.RemainingTime,
+                    WarmupRemaining = matchState.WarmupRemaining,
+                    MatchState = matchState.State,
+                    WinnerNetworkId = matchState.WinnerNetworkId,
+                    SafeZoneActive = matchState.SafeZoneActive,
+                    SafeZoneShrinking = matchState.SafeZoneShrinking,
+                    SafeZonePhase = matchState.SafeZonePhase,
+                    SafeZoneRadius = matchState.SafeZoneRadius,
+                    SafeZoneWaitRemaining = matchState.SafeZoneWaitRemaining,
+                    SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining,
+                    SafeZoneCenterX = matchState.SafeZoneCenter.x,
+                    SafeZoneCenterY = matchState.SafeZoneCenter.y
+                });
+
+                // There should be exactly one locally owned player Ghost.
+                break;
+            }
+        }
+    }
+}
