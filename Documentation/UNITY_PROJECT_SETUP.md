@@ -100,3 +100,8 @@ The gameplay HUD now reads local-player health, armor, ammunition, reload state,
 ## ECS Battle Royale match lifecycle
 
 The dedicated server now tracks player Ghosts, warmup, alive count, match duration, and winner connection ID. Configure the match rules on `RECONPlayerAuthoring` on the player Ghost prefab. Client HUD values come from replicated `RECONMatchRuntime`. See [ECS_BATTLE_ROYALE_MATCH.md](ECS_BATTLE_ROYALE_MATCH.md) for setup and known admission-control limitations.
+
+
+## ECS Battle Royale safe zone
+
+The dedicated server now owns safe-zone timing, radius changes and out-of-zone damage through `RECONServerSafeZoneSystem`. Configure the initial 1500 m radius, 90-second first wait, 1100 m first target, 60-second later waits, 50 m final radius, and other tuning on `RECONPlayerAuthoring` on the player Ghost prefab. See [ECS_SAFE_ZONE.md](ECS_SAFE_ZONE.md) for the staged radius defaults, HUD behavior, setup and remaining validation work.
