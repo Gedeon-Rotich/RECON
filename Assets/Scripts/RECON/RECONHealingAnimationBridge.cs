@@ -22,10 +22,14 @@ namespace RECON
         private bool hasStopTrigger;
         private bool hasSnapshot;
         private bool lastHealing;
+        private int lastHealSequence;
+        private RECONAudioPresentation audioPresentation;
 
         private void Awake()
         {
             if (characterAnimator == null) characterAnimator = GetComponentInChildren<Animator>();
+            audioPresentation = GetComponent<RECONAudioPresentation>();
+            if (audioPresentation == null) audioPresentation = GetComponentInChildren<RECONAudioPresentation>();
             healingBoolHash = Animator.StringToHash(healingBoolParameter);
             startTriggerHash = Animator.StringToHash(startTriggerParameter);
             stopTriggerHash = Animator.StringToHash(stopTriggerParameter);
@@ -60,14 +64,33 @@ namespace RECON
             {
                 hasSnapshot = true;
                 lastHealing = snapshot.IsHealing;
+                lastHealSequence = snapshot.HealSequence;
                 if (hasHealingBool) characterAnimator.SetBool(healingBoolHash, lastHealing);
                 return;
             }
-            if (snapshot.IsHealing == lastHealing) return;
+            if (snapshot.IsHealing == lastHealing)
+            {
+                lastHealSequence = snapshot.HealSequence;
+                return;
+            }
             lastHealing = snapshot.IsHealing;
             if (hasHealingBool) characterAnimator.SetBool(healingBoolHash, lastHealing);
-            if (lastHealing && hasStartTrigger) characterAnimator.SetTrigger(startTriggerHash);
-            if (!lastHealing && hasStopTrigger) characterAnimator.SetTrigger(stopTriggerHash);
+            if (lastHealing)
+            {
+                if (hasStartTrigger) characterAnimator.SetTrigger(startTriggerHash);
+                if (audioPresentation != null) audioPresentation.PlayHealStart();
+            }
+            else
+            {
+                if (hasStopTrigger) characterAnimator.SetTrigger(stopTriggerHash);
+                bool completed = snapshot.HealSequence != lastHealSequence;
+                if (audioPresentation != null)
+                {
+                    if (completed) audioPresentation.PlayHealComplete();
+                    else audioPresentation.PlayHealCancel();
+                }
+            }
+            lastHealSequence = snapshot.HealSequence;
         }
     }
 }
