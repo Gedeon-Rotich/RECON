@@ -174,3 +174,8 @@ The HUD presentation layer may tint the screen briefly after a replicated damage
 ## Healing consumables and replicated state
 
 `RECONPlayerVitals` carries replicated bandage/medkit counts, healing state/progress, selected item kind, completion sequence, and last restored amount. The authoritative server additionally tracks the channel end time and starting damage sequence. `RECONPlayerInput.UseHeal` is a one-shot request. The server healing system runs after weapon and safe-zone damage systems so it can cancel a channel when a new damage event arrives. Clients cannot set health, inventory counts, or completion timers.
+
+
+## Healing character animation presentation
+
+RECONHealingAnimationBridge subscribes to the local player's replicated HUD snapshot. On a transition into healing it sets the configured Animator Boolean (default IsHealing) and fires an optional start trigger; when healing ends or is interrupted it clears the Boolean and fires an optional stop trigger. It never changes server state. Attach it to the character's visual GameObject, assign its Animator, and create the matching parameters/transitions in the Animator Controller. The repository supplies the bridge script, not a retargeted animation asset or production character rig. Test owner/local presentation and remote-player animation behavior after the final Ghost visual hierarchy is assembled.
