@@ -99,8 +99,11 @@ namespace RECON.Entities
                     case 3:
                         accepted = TryApplyWeaponPickup(
                             ref state, ref ecb, ref hasDrop, loot, playerTransform.ValueRO,
-                            ref inventory.ValueRW, ref weapon.ValueRW, ref config.ValueRW,
-                            match.ValueRO.State);
+                            ref inventory.ValueRW, ref weapon.ValueRW, ref config.ValueRW);
+                        break;
+                    case 4:
+                        accepted = TryApplyAttachment(
+                            loot, ref inventory.ValueRW, ref weapon.ValueRW, ref config.ValueRW);
                         break;
                 }
 
@@ -117,7 +120,7 @@ namespace RECON.Entities
             ref SystemState state, ref EntityCommandBuffer ecb, ref bool hasDrop,
             RECONLootItem loot, LocalTransform playerTransform,
             ref RECONWeaponInventory inventory, ref RECONWeaponState weapon,
-            ref RECONWeaponConfig config, int matchState)
+            ref RECONWeaponConfig config)
         {
             if (loot.WeaponClass < 1 || loot.WeaponClass > 5) return false;
 
@@ -169,15 +172,18 @@ namespace RECON.Entities
                 droppedLoot.WeaponClass = oldClass;
                 droppedLoot.MagazineAmmo = GetSlotMagazine(inventory, slot);
                 droppedLoot.ReserveAmmo = GetSlotReserve(inventory, slot);
+                RECONWeaponAttachmentUtility.CopyToLoot(inventory, slot, ref droppedLoot);
                 ecb.SetComponent(dropped, droppedLoot);
                 hasDrop = true;
             }
 
             SetSlot(ref inventory, slot, loot.WeaponClass, magazine, reserve);
+            RECONWeaponAttachmentUtility.CopyFromLoot(ref inventory, slot, loot);
 
             if (slot == inventory.SelectedSlot)
             {
                 config = GetWeaponProfile(loot.WeaponClass);
+                RECONWeaponAttachmentUtility.Apply(ref config, inventory, slot);
                 weapon = new RECONWeaponState
                 {
                     MagazineAmmo = magazine,
@@ -188,6 +194,27 @@ namespace RECON.Entities
                 };
             }
 
+            return true;
+        }
+
+        private static bool TryApplyAttachment(
+            RECONLootItem loot, ref RECONWeaponInventory inventory,
+            ref RECONWeaponState weapon, ref RECONWeaponConfig config)
+        {
+            int slot = math.clamp(inventory.SelectedSlot, 0, 2);
+            if (GetSlotType(inventory, slot) < 1 || GetSlotType(inventory, slot) > 5 ||
+                loot.AttachmentCategory < 1 || loot.AttachmentCategory > 4 ||
+                loot.AttachmentId < 1 || loot.AttachmentId > 2)
+                return false;
+
+            StoreActiveAmmo(ref inventory, weapon);
+            RECONWeaponAttachmentUtility.Set(
+                ref inventory, slot, loot.AttachmentCategory, loot.AttachmentId);
+            config = GetWeaponProfile(GetSlotType(inventory, slot));
+            RECONWeaponAttachmentUtility.Apply(ref config, inventory, slot);
+
+            // Existing rounds remain loaded; an extended magazine only changes the next reload capacity.
+            weapon.MagazineAmmo = math.clamp(weapon.MagazineAmmo, 0, config.MagazineCapacity);
             return true;
         }
 
