@@ -14,9 +14,9 @@ Status: Initial server-authoritative pickup path committed. Unity import, Ghost 
 |---|---:|---|
 | Health | 0 | Restores health up to MaxHealth |
 | Armor | 1 | Restores armor up to MaxArmor |
-| Ammunition | 2 | Adds starter-weapon reserve ammo |
+| Ammunition | 2 | Adds reserve ammo to the active weapon |\n| Weapon | 3 | Adds a weapon to the first free inventory slot |
 
-Weapon pickups are intentionally deferred. The ECS player currently has one starter weapon profile, not a replicated multi-slot inventory.
+The ECS player now has three replicated weapon slots. Slot 1 starts with an assault rifle; slots 2 and 3 begin empty. Weapon pickup Ghosts can grant an SMG, shotgun, sniper rifle, pistol or another rifle. The server inserts the pickup into the first free slot and leaves it in the world if both extra slots are occupied.
 
 ## Unity Editor setup
 1. Create visible pickup prefabs with appropriate colliders.
@@ -24,7 +24,7 @@ Weapon pickups are intentionally deferred. The ECS player currently has one star
 3. Add Ghost Authoring Component to the same root and configure it as a replicated, non-owned Ghost.
 4. Register each pickup prefab in the Netcode Ghost collection.
 5. Ensure the server spawns pickup Ghosts into the gameplay world. Do not use the legacy LootSpawner for multiplayer; it uses local Instantiate.
-6. Keep the existing mobile Pickup control in the HUD. Active Input Handling should remain Both for keyboard testing.
+6. Keep the existing mobile Pickup control and three numbered weapon-slot controls in the HUD. Active Input Handling should remain Both for keyboard testing. Keyboard keys 1, 2 and 3 select slots.
 
 The system processes loot entities present in the server ECS world. A server-side deterministic loot-table/spawn-point system is still required; this commit does not instantiate pickup Ghosts or convert the legacy LootSpawner.
 
@@ -32,7 +32,7 @@ The system processes loot entities present in the server ECS world. A server-sid
 - Clients submit only a pickup request, not an entity ID, reward amount or player position.
 - The server checks match state, alive state, distance, reward capacity and item existence.
 - This first pass uses a simple 3D distance check; line-of-sight, cooldowns, interaction prioritization and anti-cheat telemetry are not included.
-- Ammunition targets the single starter weapon reserve and has a temporary 300-round cap.
+- Ammunition pickups currently add reserve rounds to the active weapon, with a temporary 300-round reserve cap. Weapon classes have provisional server-side profiles.
 - The system requires NetworkStreamInGame, consistent with existing server gameplay systems.
 
 ## Validation checklist
@@ -69,3 +69,37 @@ The initial spawn is one item per configured point. This first pass does not yet
 - This system waits for the first player Ghost to enter warmup. If the match never starts, no loot is created.
 - Loot is currently spawned once per server world. A production multi-match process will need a per-match spawn lifecycle/reset.
 - Unity Ghost baking, server instantiation, client visibility and dedicated-server execution still require Editor/runtime validation.
+
+## Three-slot weapon inventory
+
+The player Ghost carries a replicated fixed three-slot inventory. Slot 1 starts with the configured starter rifle; slots 2 and 3 are empty. Each slot stores weapon class, magazine ammunition and reserve ammunition. The server is authoritative for slot contents and switching.
+
+### Supported weapon classes
+| Class ID | Weapon | Server profile (damage / rate / magazine) |
+|---:|---|---|
+| 1 | Assault rifle | 25 / 8 shots per second / 30 |
+| 2 | SMG | 18 / 12 shots per second / 35 |
+| 3 | Shotgun | 12 per pellet ray hit / 1.1 shots per second / 8 |
+| 4 | Sniper rifle | 90 / 0.8 shots per second / 5 |
+| 5 | Pistol | 22 / 4 shots per second / 15 |
+
+These are prototype tuning values, not final balance. The current hitscan implementation applies one raycast damage event; the shotgun profile is therefore a provisional single-hit profile, not a multi-pellet spread implementation.
+
+### Switching and HUD
+- Mobile numbered buttons 1–3 and keyboard keys 1–3 send a slot request through the player input command.
+- The dedicated server accepts only populated slot indices, saves the outgoing weapon's ammo, loads the selected slot's ammo and applies that weapon's server profile.
+- Switching is rejected while a reload is in progress.
+- The ECS HUD displays the active weapon and all three slot labels.
+- The player can hold up to three weapons. Weapon dropping, attachments, weapon-specific ammo types, magazine pickup matching and world weapon replacement are not implemented yet.
+
+### Weapon pickup prefab
+Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Class**. The server grants the new weapon a prototype magazine/reserve loadout (30/90) and inserts it into the first free extra slot. If no extra slot is free, the pickup is not consumed.
+
+### Validation still required
+- [ ] Unity compiles the new Ghost inventory component and input field.
+- [ ] The three inventory slots replicate to clients.
+- [ ] Mobile buttons and keyboard keys 1–3 select only populated slots.
+- [ ] Ammo is preserved when switching away and back.
+- [ ] Each weapon uses the expected fire cadence, damage, range and magazine capacity.
+- [ ] Weapon pickups fill a free slot and remain available when inventory is full.
+- [ ] Dedicated server rejects malformed or unpopulated slot requests.
