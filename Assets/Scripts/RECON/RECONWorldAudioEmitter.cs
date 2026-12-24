@@ -17,6 +17,8 @@ namespace RECON
         [SerializeField] private AudioClip playerImpactClip;
         [SerializeField] private AudioClip worldImpactClip;
         [SerializeField] private AudioClip explosionClip;
+        [SerializeField] private GameObject explosionVfxPrefab;
+        [SerializeField, Min(0.1f)] private float explosionVfxLifetime = 4f;
 
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
@@ -83,7 +85,13 @@ namespace RECON
         /// <summary>Presentation hook for future server-replicated explosive events.</summary>
         public static void PlayExplosionAt(Vector3 worldPosition)
         {
-            if (instance != null) instance.PlayAt(instance.explosionClip, worldPosition);
+            if (instance == null) return;
+            instance.PlayAt(instance.explosionClip, worldPosition);
+            if (instance.explosionVfxPrefab != null)
+            {
+                GameObject effect = Instantiate(instance.explosionVfxPrefab, worldPosition, Quaternion.identity);
+                Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
+            }
         }
 
         private static AudioClip GetWeaponClip(AudioClip[] clips, int weaponType)
