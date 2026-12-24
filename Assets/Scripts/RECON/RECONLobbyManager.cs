@@ -19,6 +19,13 @@ namespace RECON
         Error
     }
 
+    public enum RECONSquadSize
+    {
+        Solo = 1,
+        Duo = 2,
+        Squad = 4
+    }
+
     [Serializable]
     public class RECONLobbyPlayer
     {
@@ -26,13 +33,13 @@ namespace RECON
         [SerializeField] private string displayName;
         [SerializeField] private int selectedOperatorIndex = -1;
         [SerializeField] private bool isReady;
-        [SerializeField] private bool isPartyLeader;
+        [SerializeField] private bool isPartyLeader;\n        [SerializeField] private int squadNumber = 1;\n        [SerializeField] private int squadSlot = 1;
 
         public string PlayerId => playerId;
         public string DisplayName => displayName;
         public int SelectedOperatorIndex => selectedOperatorIndex;
         public bool IsReady => isReady;
-        public bool IsPartyLeader => isPartyLeader;
+        public bool IsPartyLeader => isPartyLeader;\n        public int SquadNumber => squadNumber;\n        public int SquadSlot => squadSlot;
 
         public RECONLobbyPlayer(string id, string name, bool partyLeader)
         {
@@ -49,7 +56,7 @@ namespace RECON
             selectedOperatorIndex = index;
             isReady = false;
         }
-        internal void SetPartyLeader(bool leader) => isPartyLeader = leader;
+        internal void SetPartyLeader(bool leader) => isPartyLeader = leader;\n        internal void SetSquadPosition(int number, int slot)\n        {\n            squadNumber = number;\n            squadSlot = slot;\n        }
     }
 
     /// <summary>
@@ -61,7 +68,7 @@ namespace RECON
     {
         [Header("Party Rules")]
         [SerializeField, Min(1)] private int partyCapacity = 4;
-        [SerializeField] private GameMode selectedGameMode = GameMode.BattleRoyale;
+        [SerializeField] private GameMode selectedGameMode = GameMode.BattleRoyale;\n        [SerializeField] private RECONSquadSize selectedSquadSize = RECONSquadSize.Squad;
         [SerializeField] private string localPlayerId = "local-player";
         [SerializeField] private string localDisplayName = "Player";
 
@@ -73,7 +80,7 @@ namespace RECON
         private string lastError = string.Empty;
 
         public RECONLobbyState State => lobbyState;
-        public GameMode SelectedGameMode => selectedGameMode;
+        public GameMode SelectedGameMode => selectedGameMode;\n        public RECONSquadSize SelectedSquadSize => selectedSquadSize;\n        public int CurrentSquadCapacity => (int)selectedSquadSize;
         public string PartyId => partyId;
         public string LastError => lastError;
         public int PartyCapacity => partyCapacity;
@@ -131,7 +138,7 @@ namespace RECON
                 return Fail("Player ID is required.");
             if (FindPlayer(playerId) != null)
                 return Fail("That player is already in this party.");
-            if (partyMembers.Count >= partyCapacity)
+            if (partyMembers.Count >= Mathf.Min(partyCapacity, (int)selectedSquadSize))
                 return Fail("The party is full.");
 
             RECONLobbyPlayer member = new RECONLobbyPlayer(
