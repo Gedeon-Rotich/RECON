@@ -66,6 +66,10 @@ namespace RECON.Entities
         [GhostField] public int Slot0Type; [GhostField] public int Slot0Magazine; [GhostField] public int Slot0Reserve;
         [GhostField] public int Slot1Type; [GhostField] public int Slot1Magazine; [GhostField] public int Slot1Reserve;
         [GhostField] public int Slot2Type; [GhostField] public int Slot2Magazine; [GhostField] public int Slot2Reserve;
+        // Four attachment categories per weapon slot: optic, barrel, magazine, grip.
+        [GhostField] public int Slot0Optic; [GhostField] public int Slot0Barrel; [GhostField] public int Slot0AttachmentMagazine; [GhostField] public int Slot0Grip;
+        [GhostField] public int Slot1Optic; [GhostField] public int Slot1Barrel; [GhostField] public int Slot1AttachmentMagazine; [GhostField] public int Slot1Grip;
+        [GhostField] public int Slot2Optic; [GhostField] public int Slot2Barrel; [GhostField] public int Slot2AttachmentMagazine; [GhostField] public int Slot2Grip;
     }
 
     /// <summary>Replicated match lifecycle snapshot, copied to each player Ghost by the server.</summary>
