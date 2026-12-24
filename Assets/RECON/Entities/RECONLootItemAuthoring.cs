@@ -8,7 +8,7 @@ namespace RECON.Entities
     [DisallowMultipleComponent]
     public sealed class RECONLootItemAuthoring : MonoBehaviour
     {
-        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4, Bandage = 5, Medkit = 6 }
+        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4, Bandage = 5, Medkit = 6, Grenade = 7 }
         public enum AttachmentCategory { Optic = 1, Barrel = 2, Magazine = 3, Grip = 4 }
         public enum WeaponClass { Rifle = 1, SMG = 2, Shotgun = 3, Sniper = 4, Pistol = 5 }
         [SerializeField] private PickupKind kind = PickupKind.Ammunition;
