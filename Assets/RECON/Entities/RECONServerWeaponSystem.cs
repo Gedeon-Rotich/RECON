@@ -56,12 +56,12 @@ namespace RECON.Entities
                     {
                         RECONServerLootPickupSystem.StoreActiveAmmo(ref inventoryState, weaponState);
                         inventoryState.SelectedSlot = requestedSlot;
-                        weaponState.MagazineAmmo = GetSlotMagazine(inventoryState, requestedSlot);
-                        weaponState.ReserveAmmo = GetSlotReserve(inventoryState, requestedSlot);
+                        weaponConfig = GetWeaponProfile(requestedType);
+                        weaponState.MagazineAmmo = math.clamp(GetSlotMagazine(inventoryState, requestedSlot), 0, weaponConfig.MagazineCapacity);
+                        weaponState.ReserveAmmo = math.clamp(GetSlotReserve(inventoryState, requestedSlot), 0, 300);
                         weaponState.NextAllowedShotTime = 0f;
                         weaponState.IsReloading = false;
                         weaponState.ReloadEndTime = 0f;
-                        weaponConfig = GetWeaponProfile(requestedType);
                         config.ValueRW = weaponConfig;
                     }
                 }
