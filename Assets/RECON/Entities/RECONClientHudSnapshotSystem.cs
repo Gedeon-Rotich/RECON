@@ -34,6 +34,9 @@ namespace RECON
         public int LastHitDamage;
         public int HeadshotConfirmSequence;
         public bool LastHitWasHeadshot;
+        public int DamageDirectionSequence;
+        public float DamageDirectionX;
+        public float DamageDirectionZ;
         public int AlivePlayers;
         public float MatchRemainingTime;
         public float WarmupRemaining;
@@ -121,6 +124,9 @@ namespace RECON.Entities
                     LastHitDamage = stats.LastHitDamage,
                     HeadshotConfirmSequence = stats.HeadshotConfirmSequence,
                     LastHitWasHeadshot = stats.LastHitWasHeadshot,
+                    DamageDirectionSequence = health.DamageDirectionSequence,
+                    DamageDirectionX = health.DamageDirectionX,
+                    DamageDirectionZ = health.DamageDirectionZ,
                     AlivePlayers = matchState.AlivePlayers,
                     MatchRemainingTime = matchState.RemainingTime,
                     WarmupRemaining = matchState.WarmupRemaining,
