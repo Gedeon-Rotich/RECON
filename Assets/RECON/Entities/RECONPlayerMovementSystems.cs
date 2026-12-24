@@ -60,6 +60,10 @@ namespace RECON.Entities
                 input.ValueRW.Pickup = default;
                 if (RECON.MobileInput.PickupPressed || Input.GetKeyDown(KeyCode.E))
                     input.ValueRW.Pickup.Set();
+                input.ValueRW.WeaponSlotRequest = RECON.MobileInput.WeaponSlotPressed;
+                if (Input.GetKeyDown(KeyCode.Alpha1)) input.ValueRW.WeaponSlotRequest = 0;
+                if (Input.GetKeyDown(KeyCode.Alpha2)) input.ValueRW.WeaponSlotRequest = 1;
+                if (Input.GetKeyDown(KeyCode.Alpha3)) input.ValueRW.WeaponSlotRequest = 2;
             }
         }
     }
