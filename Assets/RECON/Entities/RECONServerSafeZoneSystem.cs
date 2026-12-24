@@ -168,14 +168,23 @@ namespace RECON.Entities
                     continue;
 
                 float damage = config.DamagePerTick;
-                int armorDamage = math.min(vitals.Armor, (int)math.ceil(damage));
+                int armorBeforeHit = vitals.Armor;
+                int requestedDamage = (int)math.ceil(damage);
+                int armorDamage = math.min(vitals.Armor, requestedDamage);
                 vitals.Armor -= armorDamage;
-                damage -= armorDamage;
-
-                if (damage > 0f)
-                    vitals.Health = math.max(0, vitals.Health - (int)math.ceil(damage));
-
-                vitals.DamageReceived += config.DamagePerTick;
+                int healthDamage = math.min(vitals.Health, requestedDamage - armorDamage);
+                vitals.Health -= healthDamage;
+                int actualDamage = armorDamage + healthDamage;
+                vitals.LastArmorDamage = armorDamage;
+                vitals.LastHealthDamage = healthDamage;
+                vitals.LastDamageSource = 2;
+                if (actualDamage > 0)
+                {
+                    vitals.DamageFeedbackSequence++;
+                    if (armorBeforeHit > 0 && vitals.Armor == 0)
+                        vitals.ArmorBreakSequence++;
+                }
+                vitals.DamageReceived += actualDamage;
                 if (vitals.Health <= 0)
                 {
                     vitals.IsEliminated = true;
