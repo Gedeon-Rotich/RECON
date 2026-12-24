@@ -67,6 +67,9 @@ namespace RECON.Entities
                 if (RECON.MobileInput.UseHealPressed || Input.GetKeyDown(KeyCode.H))
                     input.ValueRW.UseHeal.Set();
                 input.ValueRW.ThrowGrenade = default;
+                input.ValueRW.DisarmMine = default;
+                if (RECON.MobileInput.DisarmMinePressed || Input.GetKeyDown(KeyCode.F))
+                    input.ValueRW.DisarmMine.Set();
                 input.ValueRW.GrenadeHeld =
                     RECON.MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
                 input.ValueRW.SmokeGrenadeHeld =
