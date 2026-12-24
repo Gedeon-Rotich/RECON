@@ -294,26 +294,31 @@ namespace RECON
             go.transform.SetParent(parent, false);
             LayoutElement element = go.AddComponent<LayoutElement>();
             element.preferredHeight = 48;
-            Image image = go.GetComponent<Image>();
-            image.color = new Color(0.12f, 0.17f, 0.24f, 1f);
+
+            Image background = go.GetComponent<Image>();
+            background.color = new Color(0.12f, 0.17f, 0.24f, 1f);
 
             Dropdown dropdown = go.GetComponent<Dropdown>();
-            Text caption = CreateText(go.transform, options[0], 18, 42);
+            Text caption = CreateText(go.transform, "Dropdown Caption", 18, 42);
             dropdown.captionText = caption;
             dropdown.options.Clear();
             foreach (string option in options)
                 dropdown.options.Add(new Dropdown.OptionData(option));
 
-            GameObject template = new GameObject("Template", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+            GameObject template = new GameObject("Template",
+                typeof(RectTransform), typeof(Image), typeof(ScrollRect));
             template.transform.SetParent(go.transform, false);
             RectTransform templateRect = template.GetComponent<RectTransform>();
             templateRect.anchorMin = new Vector2(0f, 0f);
             templateRect.anchorMax = new Vector2(1f, 0f);
             templateRect.pivot = new Vector2(0.5f, 1f);
+            templateRect.anchoredPosition = Vector2.zero;
             templateRect.sizeDelta = new Vector2(0f, 150f);
-            template.SetActive(false);
+            Image templateImage = template.GetComponent<Image>();
+            templateImage.color = new Color(0.08f, 0.12f, 0.18f, 1f);
 
-            GameObject viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
+            GameObject viewport = new GameObject("Viewport",
+                typeof(RectTransform), typeof(Image), typeof(Mask));
             viewport.transform.SetParent(template.transform, false);
             RectTransform viewportRect = viewport.GetComponent<RectTransform>();
             viewportRect.anchorMin = Vector2.zero;
@@ -323,23 +328,45 @@ namespace RECON
             viewport.GetComponent<Image>().color = Color.white;
             viewport.GetComponent<Mask>().showMaskGraphic = false;
 
-            GameObject content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            GameObject content = new GameObject("Content",
+                typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
             content.transform.SetParent(viewport.transform, false);
             RectTransform contentRect = content.GetComponent<RectTransform>();
             contentRect.anchorMin = new Vector2(0f, 1f);
             contentRect.anchorMax = Vector2.one;
             contentRect.pivot = new Vector2(0.5f, 1f);
-            content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = Vector2.zero;
+            VerticalLayoutGroup contentLayout = content.GetComponent<VerticalLayoutGroup>();
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandHeight = false;
+            content.GetComponent<ContentSizeFitter>().verticalFit =
+                ContentSizeFitter.FitMode.PreferredSize;
 
-            GameObject item = new GameObject("Item", typeof(RectTransform), typeof(Toggle));
+            GameObject item = new GameObject("Item", typeof(RectTransform),
+                typeof(Image), typeof(Toggle), typeof(LayoutElement));
             item.transform.SetParent(content.transform, false);
+            item.GetComponent<LayoutElement>().preferredHeight = 40f;
+            Image itemImage = item.GetComponent<Image>();
+            itemImage.color = new Color(0.15f, 0.22f, 0.3f, 1f);
             Toggle toggle = item.GetComponent<Toggle>();
-            Text itemText = CreateText(item.transform, "Option", 16, 36);
-            dropdown.itemText = itemText;
+            toggle.targetGraphic = itemImage;
+
+            Text itemText = CreateText(item.transform, "Item Label", 16, 36);
+            itemText.alignment = TextAnchor.MiddleLeft;
+
+            ScrollRect scroll = template.GetComponent<ScrollRect>();
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+
             dropdown.template = templateRect;
-            dropdown.captionText = caption;
+            dropdown.itemText = itemText;
             dropdown.itemImage = null;
             dropdown.value = 0;
+            template.SetActive(false);
             return dropdown;
         }
 
