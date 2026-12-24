@@ -202,4 +202,4 @@ The server consumes the item only after successful completion. Any new damage ev
 
 Grenades use pickup kind **7**. Configure a world pickup prefab with `RECONLootItemAuthoring`, set Kind to Grenade, and choose the amount. The server adds the amount to the player's replicated grenade inventory up to the current four-grenade cap. Full inventories reject the pickup and leave it in the world. The pickup prefab must be a Ghost and registered in the Ghost Collection like other networked loot.
 
-Grenade pickup and throw are server-authoritative. The mobile HUD has a GRENADE action; desktop uses **T**. The initial inventory is zero, so players must find grenade loot. A successful throw consumes one grenade and observes the server cooldown. Clients cannot spawn projectiles or submit damage values.
+Grenade pickup and throw are server-authoritative. The mobile HUD has a hold-to-cook GRENADE action; desktop uses **hold T, release to throw**. The initial inventory is zero, so players must find grenade loot. A successful throw consumes one grenade and observes the server cooldown. Clients cannot spawn projectiles or submit damage values.
