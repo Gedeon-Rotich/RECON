@@ -99,6 +99,20 @@ namespace RECON
         public string LastError => lastError;
         public int PartyCapacity => partyCapacity;
         public int PartyCount => partyMembers.Count;
+        public bool AreAllPartyMembersReady
+        {
+            get
+            {
+                if (partyMembers.Count == 0)
+                    return false;
+                for (int i = 0; i < partyMembers.Count; i++)
+                {
+                    if (!partyMembers[i].IsReady)
+                        return false;
+                }
+                return true;
+            }
+        }
         public bool IsPartyLeader => FindPlayer(localPlayerId)?.IsPartyLeader ?? false;
         public IReadOnlyList<RECONLobbyPlayer> PartyMembers => partyMembers;
 
