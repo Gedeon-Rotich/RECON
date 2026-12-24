@@ -77,9 +77,11 @@ namespace RECON.Entities
                 loot.WeaponClass = weaponClass;
                 loot.MagazineAmmo = magazine;
                 loot.ReserveAmmo = reserve;
+                RECONWeaponAttachmentUtility.CopyToLoot(inv, slot, ref loot);
                 ecb.SetComponent(dropped, loot);
 
                 SetSlot(ref inv, slot, 0, 0, 0);
+                RECONWeaponAttachmentUtility.Clear(ref inv, slot);
 
                 if (slot == inv.SelectedSlot)
                 {
@@ -89,6 +91,7 @@ namespace RECON.Entities
                     {
                         int nextType = GetSlotType(inv, nextSlot);
                         var nextConfig = GetWeaponProfile(nextType);
+                        RECONWeaponAttachmentUtility.Apply(ref nextConfig, inv, nextSlot);
                         config.ValueRW = nextConfig;
                         weapon.ValueRW = new RECONWeaponState
                         {
