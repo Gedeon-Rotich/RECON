@@ -38,6 +38,10 @@ namespace RECON.Entities
         [SerializeField, Min(1f)] private float smokeCloudDuration = 14f;
         [SerializeField, Min(1f)] private float smokeCloudRadius = 6f;
         [SerializeField, Range(1, 8)] private int maximumSmokeInventory = 3;
+        [Header("Fragmentation")]
+        [SerializeField, Range(4, 48)] private int fragmentCount = 12;
+        [SerializeField, Min(1f)] private float fragmentRange = 20f;
+        [SerializeField, Range(1, 25)] private int fragmentDamage = 8;
 
         private sealed class Baker : Baker<RECONGrenadeAuthoring>
         {
@@ -61,7 +65,10 @@ namespace RECON.Entities
                     MaximumInventory = Mathf.Clamp(authoring.maximumInventory, 1, 8),
                     SmokeCloudDuration = Mathf.Max(1f, authoring.smokeCloudDuration),
                     SmokeCloudRadius = Mathf.Max(1f, authoring.smokeCloudRadius),
-                    MaximumSmokeInventory = Mathf.Clamp(authoring.maximumSmokeInventory, 1, 8)
+                    MaximumSmokeInventory = Mathf.Clamp(authoring.maximumSmokeInventory, 1, 8),
+                    FragmentCount = Mathf.Clamp(authoring.fragmentCount, 4, 48),
+                    FragmentRange = Mathf.Max(1f, authoring.fragmentRange),
+                    FragmentDamage = Mathf.Clamp(authoring.fragmentDamage, 1, 25)
                 });
             }
         }
