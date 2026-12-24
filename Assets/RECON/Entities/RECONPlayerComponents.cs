@@ -43,6 +43,7 @@ namespace RECON.Entities
         [GhostField] public int ArmorBreakSequence;
         [GhostField] public int Bandages;
         [GhostField] public int Medkits;
+        [GhostField] public int Grenades;
         [GhostField] public bool IsHealing;
         [GhostField] public float HealProgress;
         [GhostField] public int HealItemKind; // 1 bandage, 2 medkit
@@ -71,6 +72,7 @@ namespace RECON.Entities
         public InputEvent Pickup;
         public InputEvent DropWeapon;
         public InputEvent UseHeal;
+        public InputEvent ThrowGrenade;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
@@ -201,6 +203,41 @@ namespace RECON.Entities
         public float2 Center;
     }
 
+    /// <summary>Server-local cooldown state for throwable requests.</summary>
+    public struct RECONGrenadeThrowState : IComponentData
+    {
+        public float NextAllowedThrowTime;
+    }
+
+    /// <summary>Replicated grenade projectile state; velocity and lifetime are server-owned.</summary>
+    public struct RECONGrenade : IComponentData
+    {
+        [GhostField] public int OwnerNetworkId;
+        [GhostField] public float FuseRemaining;
+        [GhostField] public bool Exploded;
+        [GhostField] public int ExplosionSequence;
+        public float3 Velocity;
+        public float Gravity;
+        public float BlastRadius;
+        public float MaximumDamage;
+        public float LifetimeRemaining;
+    }
+
+    /// <summary>Server-only grenade rules and prefab reference baked from the shared SubScene.</summary>
+    public struct RECONGrenadeConfig : IComponentData
+    {
+        public Entity Prefab;
+        public float LaunchSpeed;
+        public float FuseSeconds;
+        public float Gravity;
+        public float BlastRadius;
+        public float MaximumDamage;
+        public float ThrowCooldown;
+        public float BounceDamping;
+        public float PostExplosionLifetime;
+        public int MaximumInventory;
+    }
+
     [DisallowMultipleComponent]
     public sealed class RECONPlayerAuthoring : MonoBehaviour
     {
@@ -283,6 +320,7 @@ namespace RECON.Entities
                     Center = authoring.safeZoneCenter
                 });
                 AddComponent<RECONPlayerInput>(entity);
+                AddComponent<RECONGrenadeThrowState>(entity);
                 AddComponent<RECONCombatStats>(entity);
                 AddComponent(entity, new RECONWeaponInventory
                 {
