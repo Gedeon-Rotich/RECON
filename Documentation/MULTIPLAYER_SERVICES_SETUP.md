@@ -42,7 +42,7 @@ The bridge now listens for Unity session player-join, player-left, and player-pr
 
 **Now synchronized in the party session:** each player writes their own member-visible `recon_ready` player property; the bridge reads it from every member and refreshes the roster. The session host writes member-visible `recon_game_mode` and `recon_squad_size` session properties. Only the actual SDK session host can save those settings, and the HUD refreshes all clients when session properties change. Battle Royale supports Solo/Duo/Squad; Team Deathmatch forces Squad (4). The host cannot select a squad size smaller than the current party.
 
-**Still prototype-only:** operator selection/unlock validation, matchmaking requests, and match allocation. Ready status and queue settings are lobby coordination data, not proof of player eligibility or gameplay authority. The dedicated match server must independently validate the party and own all match decisions.
+**Still prototype-only:** server-side operator unlock validation, matchmaking requests, and match allocation. Operator selections are synchronized as member-visible player properties for lobby display; they are not trusted as proof that an operator is unlocked. Ready status and queue settings are lobby coordination data, not proof of player eligibility or gameplay authority. The dedicated match server must independently validate the party and own all match decisions.
 
 Anonymous sign-in is suitable for development and testing. Before release, add an account-linking strategy so players can recover their identity across reinstalls and devices. Never treat a client-reported display name, operator unlock, ready state, or match result as authoritative.
 
@@ -89,6 +89,7 @@ See [ONLINE_PARTY_ROSTER.md](ONLINE_PARTY_ROSTER.md) for implementation notes an
 ## Online ready check and queue settings
 
 - The Ready button writes `recon_ready` on the authenticated current player using member visibility, then saves the current player's data. A client cannot write another member's ready property.
+- The operator picker writes `recon_operator` on the authenticated current player. Changing operator also resets `recon_ready` to false, so the player must ready up again.
 - The bridge reads the ready flag from each session member and rebuilds the lobby roster when player properties change.
 - The session host writes `recon_game_mode` and `recon_squad_size` as member-visible session properties through `AsHost()` and `SavePropertiesAsync()`. The SDK enforces host-only session writes; local UI checks are only a usability layer.
 - Session property-change and host-change events refresh the displayed queue settings and leader marker.
@@ -97,3 +98,6 @@ See [ONLINE_PARTY_ROSTER.md](ONLINE_PARTY_ROSTER.md) for implementation notes an
 - The Find Match action remains a local prototype event. It does not yet create a Matchmaker ticket or allocate a dedicated server.
 
 Unity's session data permissions and APIs are documented in [Manage properties as a host](https://docs.unity.com/en-us/mps-sdk/session-op-host), [Update player data](https://docs.unity.com/en-us/mps-sdk/update-player-data), and [Session events](https://docs.unity.com/en-us/mps-sdk/session-events).
+
+
+Operator values currently use the configured operator array index. All clients need the same operator catalog ordering for names to match. Before release, replace array indices with stable operator IDs and validate unlock entitlements on the dedicated server.
