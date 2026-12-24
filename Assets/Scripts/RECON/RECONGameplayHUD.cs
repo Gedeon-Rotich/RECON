@@ -211,7 +211,9 @@ namespace RECON
                     string radius = Mathf.RoundToInt(ecsSnapshot.SafeZoneRadius) + " m";
                     string timing = ecsSnapshot.SafeZoneShrinking
                         ? "   SHRINKING " + FormatTime(ecsSnapshot.SafeZoneShrinkRemaining)
-                        : "   SHRINK IN " + FormatTime(ecsSnapshot.SafeZoneWaitRemaining);
+                        : ecsSnapshot.SafeZoneWaitRemaining <= 10f
+                            ? "   SHRINK IN " + FormatTime(ecsSnapshot.SafeZoneWaitRemaining)
+                            : "   NEXT SHRINK";
                     zoneText.text = "SAFE ZONE  " + phase + "   " + radius + timing;
                 }
                 else
