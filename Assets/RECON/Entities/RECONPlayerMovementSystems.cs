@@ -48,6 +48,15 @@ namespace RECON.Entities
                     RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
                 input.ValueRW.Crouch =
                     RECON.MobileInput.CrouchHeld || Input.GetKey(KeyCode.LeftControl);
+                input.ValueRW.FireHeld =
+                    RECON.MobileInput.FireHeld || Input.GetButton("Fire1");
+                input.ValueRW.AimHeld =
+                    RECON.MobileInput.AimHeld || Input.GetMouseButton(1);
+                input.ValueRW.AimPitchDegrees =
+                    math.clamp(RECON.RECONEntityThirdPersonCamera.LocalPitchDegrees, -70f, 70f);
+                input.ValueRW.Reload = default;
+                if (RECON.MobileInput.ReloadPressed || Input.GetKeyDown(KeyCode.R))
+                    input.ValueRW.Reload.Set();
             }
         }
     }
