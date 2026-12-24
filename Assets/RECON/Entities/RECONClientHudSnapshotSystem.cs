@@ -81,6 +81,11 @@ namespace RECON
         public float NearbyMineDirectionX;
         public float NearbyMineDirectionZ;
         public bool NearbyTriggeredTripwire;
+        public bool SupplyDropVisible;
+        public bool SupplyDropLanded;
+        public float SupplyDropDistance;
+        public float SupplyDropDirectionX;
+        public float SupplyDropDirectionZ;
     }
 
     /// <summary>
@@ -106,12 +111,14 @@ namespace RECON.Entities
     {
         private EntityQuery mineQuery;
         private EntityQuery deployableQuery;
+        private EntityQuery supplyDropQuery;
 
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<RECONPlayerTag>();
             mineQuery = state.GetEntityQuery(ComponentType.ReadOnly<RECONGrenade>(), ComponentType.ReadOnly<LocalTransform>());
             deployableQuery = state.GetEntityQuery(ComponentType.ReadOnly<RECONDeployable>(), ComponentType.ReadOnly<LocalTransform>());
+            supplyDropQuery = state.GetEntityQuery(ComponentType.ReadOnly<RECONSupplyDrop>(), ComponentType.ReadOnly<LocalTransform>());
         }
 
         public void OnUpdate(ref SystemState state)
@@ -137,6 +144,11 @@ namespace RECON.Entities
                 float mineDirectionZ = 0f;
                 float3 playerPosition = transform.ValueRO.Position;
                 bool nearbyTriggeredTripwire = false;
+                bool supplyDropVisible = false;
+                bool supplyDropLanded = false;
+                float supplyDropDistance = float.MaxValue;
+                float supplyDropDirectionX = 0f;
+                float supplyDropDirectionZ = 0f;
                 using (var deployables = deployableQuery.ToEntityArray(Allocator.Temp))
                 {
                     for (int i = 0; i < deployables.Length; i++)
@@ -171,6 +183,25 @@ namespace RECON.Entities
                         nearestMineDistance = distance;
                         mineDirectionX = localDirection.x;
                         mineDirectionZ = localDirection.z;
+                    }
+                }
+
+                using (var drops = supplyDropQuery.ToEntityArray(Allocator.Temp))
+                {
+                    for (int i = 0; i < drops.Length; i++)
+                    {
+                        Entity dropEntity = drops[i];
+                        var drop = state.EntityManager.GetComponentData<RECONSupplyDrop>(dropEntity);
+                        float3 delta = state.EntityManager.GetComponentData<LocalTransform>(dropEntity).Position - playerPosition;
+                        float distance = math.length(delta);
+                        if (distance >= supplyDropDistance)
+                            continue;
+                        float3 localDirection = math.mul(math.inverse(transform.ValueRO.Rotation), new float3(delta.x, 0f, delta.z));
+                        supplyDropVisible = true;
+                        supplyDropLanded = drop.IsLanded;
+                        supplyDropDistance = distance;
+                        supplyDropDirectionX = localDirection.x;
+                        supplyDropDirectionZ = localDirection.z;
                     }
                 }
 
@@ -246,7 +277,12 @@ namespace RECON.Entities
                     NearbyMineDistance = nearbyArmedMine ? nearestMineDistance : 0f,
                     NearbyMineDirectionX = mineDirectionX,
                     NearbyMineDirectionZ = mineDirectionZ,
-                    NearbyTriggeredTripwire = nearbyTriggeredTripwire
+                    NearbyTriggeredTripwire = nearbyTriggeredTripwire,
+                    SupplyDropVisible = supplyDropVisible,
+                    SupplyDropLanded = supplyDropLanded,
+                    SupplyDropDistance = supplyDropVisible ? supplyDropDistance : 0f,
+                    SupplyDropDirectionX = supplyDropDirectionX,
+                    SupplyDropDirectionZ = supplyDropDirectionZ
                 });
 
                 // There should be exactly one locally owned player Ghost.
