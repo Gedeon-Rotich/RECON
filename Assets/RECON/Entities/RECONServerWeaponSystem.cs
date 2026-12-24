@@ -208,7 +208,7 @@ namespace RECON.Entities
                                 int hitRegion = 0;
                                 float damageMultiplier = 1f;
 
-                                // Barricades absorb weapon hits and are removed at zero durability.
+                                // Barricades and destructible environment props absorb hits on the server.
                                 if (hitEntity != Entity.Null && SystemAPI.HasComponent<RECONDeployable>(hitEntity))
                                 {
                                     var barricade = SystemAPI.GetComponent<RECONDeployable>(hitEntity);
@@ -217,6 +217,29 @@ namespace RECON.Entities
                                         barricade.Health = math.max(0, barricade.Health - math.max(1, (int)math.round(weaponConfig.Damage)));
                                         if (barricade.Health == 0) state.EntityManager.DestroyEntity(hitEntity);
                                         else SystemAPI.SetComponent(hitEntity, barricade);
+                                    }
+                                }
+                                else if (hitEntity != Entity.Null &&
+                                         SystemAPI.HasComponent<RECONDestructible>(hitEntity))
+                                {
+                                    var prop = SystemAPI.GetComponent<RECONDestructible>(hitEntity);
+                                    if (!prop.IsDestroyed)
+                                    {
+                                        prop.Health = math.max(0, prop.Health -
+                                            math.max(1, (int)math.round(weaponConfig.Damage)));
+                                        if (prop.Health == 0)
+                                        {
+                                            prop.IsDestroyed = true;
+                                            prop.DestructionSequence++;
+                                            if (prop.Kind != 4)
+                                                state.EntityManager.DestroyEntity(hitEntity);
+                                            else
+                                                SystemAPI.SetComponent(hitEntity, prop);
+                                        }
+                                        else
+                                        {
+                                            SystemAPI.SetComponent(hitEntity, prop);
+                                        }
                                     }
                                 }
                                 // A separately baked child hitbox points back to its owning player Ghost.
