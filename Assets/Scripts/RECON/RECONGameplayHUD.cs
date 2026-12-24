@@ -34,6 +34,8 @@ namespace RECON
         private Text damageDirectionText;
         private Text damageTakenText;
         private Text lowHealthText;
+        private Text healingStatusText;
+        private Text healButtonText;
         private Image screenFlash;
         private Color screenFlashColor = Color.clear;
         private float screenFlashRemaining;
@@ -318,6 +320,26 @@ namespace RECON
             lowHealthText.fontSize = Mathf.Max(16, textSize - 5);
             lowHealthText.color = new Color(1f, 0.25f, 0.2f, 1f);
             lowHealthText.text = string.Empty;
+            healingStatusText = CreateText("HealingStatus", root, new Vector2(0.5f, 0f),
+                new Vector2(0f, 205f), new Vector2(360f, 34f), TextAnchor.MiddleCenter);
+            healingStatusText.text = string.Empty;
+            GameObject healButtonObject = new GameObject("UseHealingItemButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            healButtonObject.transform.SetParent(root, false);
+            RectTransform healRect = healButtonObject.GetComponent<RectTransform>();
+            healRect.anchorMin = new Vector2(0.5f, 0f);
+            healRect.anchorMax = new Vector2(0.5f, 0f);
+            healRect.pivot = new Vector2(0.5f, 0f);
+            healRect.anchoredPosition = new Vector2(0f, 245f);
+            healRect.sizeDelta = new Vector2(190f, 58f);
+            Image healImage = healButtonObject.GetComponent<Image>();
+            healImage.color = new Color(0.08f, 0.2f, 0.16f, 0.9f);
+            Button healButton = healButtonObject.GetComponent<Button>();
+            healButton.targetGraphic = healImage;
+            healButton.onClick.AddListener(() => MobileInput.PressUseHeal());
+            healButtonText = CreateText("HealButtonLabel", healRect, new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(180f, 48f), TextAnchor.MiddleCenter);
+            healButtonText.fontSize = Mathf.Max(16, textSize - 5);
+            healButtonText.text = "USE HEAL  [H]";
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
             flashObject.transform.SetAsFirstSibling();
@@ -414,6 +436,10 @@ namespace RECON
                 healthText.text = "HEALTH  " + ecsSnapshot.Health + " / " + ecsSnapshot.MaxHealth;
                 healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                 lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
+                healButtonText.text = "HEAL  B:" + ecsSnapshot.Bandages + "  M:" + ecsSnapshot.Medkits;
+                healingStatusText.text = ecsSnapshot.IsHealing
+                    ? (ecsSnapshot.HealItemKind == 1 ? "BANDAGE " : "MEDKIT ") + Mathf.RoundToInt(ecsSnapshot.HealProgress * 100f) + "%  ·  MOVE/FIRE TO CANCEL"
+                    : string.Empty;
                 armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
@@ -457,6 +483,8 @@ namespace RECON
                     healthText.text = "HEALTH  " + Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " + Mathf.CeilToInt(playerHealth.MaxHealth);
                     healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                     lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
+                    healButtonText.text = "HEAL  [ECS]";
+                    healingStatusText.text = string.Empty;
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
                     healthFill.fillAmount = playerHealth.MaxHealth > 0f ? Mathf.Clamp01(playerHealth.CurrentHealth / playerHealth.MaxHealth) : 0f;
                     armorFill.fillAmount = playerHealth.MaxArmor > 0f ? Mathf.Clamp01(playerHealth.CurrentArmor / playerHealth.MaxArmor) : 0f;
@@ -466,6 +494,8 @@ namespace RECON
                     healthText.text = "HEALTH  --";
                     healthText.color = healthColor;
                     lowHealthText.text = string.Empty;
+                    healButtonText.text = "HEAL  [H]";
+                    healingStatusText.text = string.Empty;
                     armorText.text = "ARMOR  --";
                     healthFill.fillAmount = 0f;
                     armorFill.fillAmount = 0f;
