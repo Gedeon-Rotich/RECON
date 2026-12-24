@@ -13,12 +13,16 @@ namespace RECON
     {
         [SerializeField] private RECONLobbyManager lobbyManager;
         [SerializeField] private CharacterSelectionManager characterSelectionManager;
+        [SerializeField] private RECONMultiplayerServicesBridge multiplayerServices;
 
         private Text titleText;
         private Text statusText;
         private Text partyText;
         private Text operatorText;
         private Text errorText;
+        private Text onlineStatusText;
+        private Text joinCodeText;
+        private InputField joinCodeInput;
         private Dropdown modeDropdown;
         private Dropdown squadDropdown;
         private Button readyButton;
@@ -33,6 +37,8 @@ namespace RECON
                 lobbyManager = FindFirstObjectByType<RECONLobbyManager>();
             if (characterSelectionManager == null)
                 characterSelectionManager = FindFirstObjectByType<CharacterSelectionManager>();
+            if (multiplayerServices == null)
+                multiplayerServices = FindFirstObjectByType<RECONMultiplayerServicesBridge>();
 
             if (lobbyManager != null && characterSelectionManager != null)
                 lobbyManager.SetCharacterSelectionManager(characterSelectionManager);
@@ -58,6 +64,11 @@ namespace RECON
                 return;
             lobbyManager.OnPartyChanged += Refresh;
             lobbyManager.OnLobbyStateChanged += OnStateChanged;
+            if (multiplayerServices != null)
+            {
+                multiplayerServices.OnStatusChanged += OnOnlineStatusChanged;
+                multiplayerServices.OnJoinCodeAvailable += OnJoinCodeAvailable;
+            }
         }
 
         private void Unsubscribe()
@@ -66,6 +77,11 @@ namespace RECON
                 return;
             lobbyManager.OnPartyChanged -= Refresh;
             lobbyManager.OnLobbyStateChanged -= OnStateChanged;
+            if (multiplayerServices != null)
+            {
+                multiplayerServices.OnStatusChanged -= OnOnlineStatusChanged;
+                multiplayerServices.OnJoinCodeAvailable -= OnJoinCodeAvailable;
+            }
         }
 
         private void OnStateChanged(RECONLobbyState state)
@@ -103,6 +119,18 @@ namespace RECON
             errorText = CreateText(root, string.Empty, 16, 36);
             errorText.color = new Color(1f, 0.45f, 0.35f);
 
+            CreateText(root, "ONLINE PARTY", 20, 34);
+            onlineStatusText = CreateText(root, "ONLINE: SERVICES STARTING", 14, 32);
+            joinCodeText = CreateText(root, "INVITE CODE: --", 18, 34);
+            HorizontalLayoutGroup onlineActionRow = CreateRow(root, 52);
+            CreateButton(onlineActionRow.transform, "CREATE ONLINE PARTY", OnCreateOnlineParty);
+            CreateButton(onlineActionRow.transform, "COPY INVITE CODE", OnCopyInviteCode);
+            CreateButton(onlineActionRow.transform, "LEAVE ONLINE PARTY", OnLeaveOnlineParty);
+
+            HorizontalLayoutGroup joinRow = CreateRow(root, 52);
+            joinCodeInput = CreateInputField(joinRow.transform, "Enter invite code");
+            CreateButton(joinRow.transform, "JOIN BY CODE", OnJoinOnlineParty);
+
             CreateText(root, "GAME MODE", 16, 28);
             modeDropdown = CreateDropdown(root, new string[] { "Battle Royale", "Team Deathmatch" });
             modeDropdown.onValueChanged.AddListener(OnModeChanged);
@@ -129,6 +157,20 @@ namespace RECON
                 return;
 
             statusText.text = "STATE: " + lobbyManager.State.ToString().ToUpperInvariant();
+            if (multiplayerServices != null)
+            {
+                onlineStatusText.text = "ONLINE: " +
+                    (multiplayerServices.IsBusy ? "WORKING..." :
+                    multiplayerServices.IsServicesReady ? "SERVICES READY" : "NOT CONNECTED");
+                joinCodeText.text = string.IsNullOrEmpty(multiplayerServices.CurrentJoinCode)
+                    ? "INVITE CODE: --"
+                    : "INVITE CODE: " + multiplayerServices.CurrentJoinCode;
+            }
+            else
+            {
+                onlineStatusText.text = "ONLINE: SERVICES BRIDGE MISSING";
+                joinCodeText.text = "INVITE CODE: --";
+            }
             StringBuilder party = new StringBuilder();
             party.AppendLine("YOUR SQUAD  " + lobbyManager.PartyCount + "/" + lobbyManager.CurrentSquadCapacity);
 
@@ -178,6 +220,92 @@ namespace RECON
                     ? characterSelectionManager.GetOperatorName(selectedOperatorIndex) : "NONE";
                 operatorText.text = "OPERATOR: " + name.ToUpperInvariant();
             }
+        }
+
+
+        private async void OnCreateOnlineParty()
+        {
+            if (multiplayerServices == null)
+            {
+                OnOnlineStatusChanged("Online services bridge is missing. Recreate the lobby using RECON > Lobby > Create Lobby UI.");
+                return;
+            }
+            await multiplayerServices.CreatePartySessionAsync();
+            Refresh();
+        }
+
+        private async void OnJoinOnlineParty()
+        {
+            if (multiplayerServices == null)
+            {
+                OnOnlineStatusChanged("Online services bridge is missing.");
+                return;
+            }
+            string code = joinCodeInput != null ? joinCodeInput.text : string.Empty;
+            await multiplayerServices.JoinPartyByCodeAsync(code);
+            Refresh();
+        }
+
+        private async void OnLeaveOnlineParty()
+        {
+            if (multiplayerServices == null)
+                return;
+            await multiplayerServices.LeavePartySessionAsync();
+            Refresh();
+        }
+
+        private void OnCopyInviteCode()
+        {
+            if (multiplayerServices == null ||
+                string.IsNullOrEmpty(multiplayerServices.CurrentJoinCode))
+            {
+                OnOnlineStatusChanged("There is no invite code to copy yet.");
+                return;
+            }
+            GUIUtility.systemCopyBuffer = multiplayerServices.CurrentJoinCode;
+            OnOnlineStatusChanged("Party invite code copied to clipboard.");
+        }
+
+        private void OnOnlineStatusChanged(string message)
+        {
+            if (onlineStatusText != null)
+                onlineStatusText.text = "ONLINE: " + message;
+        }
+
+        private void OnJoinCodeAvailable(string code)
+        {
+            if (joinCodeText != null)
+                joinCodeText.text = string.IsNullOrEmpty(code)
+                    ? "INVITE CODE: --" : "INVITE CODE: " + code;
+            Refresh();
+        }
+
+        private static InputField CreateInputField(Transform parent, string placeholder)
+        {
+            GameObject go = new GameObject("InviteCodeInput",
+                typeof(RectTransform), typeof(Image), typeof(InputField));
+            go.transform.SetParent(parent, false);
+            LayoutElement element = go.AddComponent<LayoutElement>();
+            element.flexibleWidth = 2f;
+            element.preferredHeight = 48f;
+            Image background = go.GetComponent<Image>();
+            background.color = new Color(0.12f, 0.17f, 0.24f, 1f);
+
+            Text valueText = CreateText(go.transform, "CODE", 18, 42);
+            valueText.alignment = TextAnchor.MiddleLeft;
+            valueText.color = Color.white;
+
+            Text placeholderText = CreateText(go.transform, placeholder, 16, 42);
+            placeholderText.alignment = TextAnchor.MiddleLeft;
+            placeholderText.color = new Color(0.65f, 0.7f, 0.76f, 0.8f);
+
+            InputField input = go.GetComponent<InputField>();
+            input.textComponent = valueText;
+            input.placeholder = placeholderText;
+            input.characterLimit = 32;
+            input.contentType = InputField.ContentType.Alphanumeric;
+            input.lineType = InputField.LineType.SingleLine;
+            return input;
         }
 
         private void OnReady()
