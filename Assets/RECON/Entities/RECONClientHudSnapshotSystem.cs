@@ -18,6 +18,11 @@ namespace RECON
         public int Kills;
         public float DamageDealt;
         public float DamageReceived;
+        public int AlivePlayers;
+        public float MatchRemainingTime;
+        public float WarmupRemaining;
+        public int MatchState;
+        public int WinnerNetworkId;
     }
 
     /// <summary>
@@ -48,16 +53,18 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (vitals, weapon, combat) in
+            foreach (var (vitals, weapon, combat, match) in
                      SystemAPI.Query<
                          RefRO<RECONPlayerVitals>,
                          RefRO<RECONWeaponState>,
-                         RefRO<RECONCombatStats>>()
+                         RefRO<RECONCombatStats>,
+                         RefRO<RECONMatchRuntime>>()
                          .WithAll<RECONPlayerTag, GhostOwnerIsLocal>())
             {
                 var health = vitals.ValueRO;
                 var ammo = weapon.ValueRO;
                 var stats = combat.ValueRO;
+                var matchState = match.ValueRO;
 
                 RECONClientHudEvents.Publish(new RECONClientHudSnapshot
                 {
@@ -71,7 +78,12 @@ namespace RECON.Entities
                     IsEliminated = health.IsEliminated,
                     Kills = stats.Kills,
                     DamageDealt = stats.DamageDealt,
-                    DamageReceived = health.DamageReceived
+                    DamageReceived = health.DamageReceived,
+                    AlivePlayers = matchState.AlivePlayers,
+                    MatchRemainingTime = matchState.RemainingTime,
+                    WarmupRemaining = matchState.WarmupRemaining,
+                    MatchState = matchState.State,
+                    WinnerNetworkId = matchState.WinnerNetworkId
                 });
 
                 // There should be exactly one locally owned player Ghost.
