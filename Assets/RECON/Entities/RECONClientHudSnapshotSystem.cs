@@ -23,6 +23,8 @@ namespace RECON
         public int SelectedGrip;
         public bool IsReloading;
         public bool IsAiming;
+        public float RecoilPitch;
+        public float RecoilYaw;
         public bool IsEliminated;
         public int Kills;
         public float DamageDealt;
@@ -103,6 +105,8 @@ namespace RECON.Entities
                     SelectedGrip = RECONWeaponAttachmentUtility.Get(loadout, loadout.SelectedSlot, 4),
                     IsReloading = ammo.IsReloading,
                     IsAiming = ammo.IsAiming,
+                    RecoilPitch = ammo.RecoilPitch,
+                    RecoilYaw = ammo.RecoilYaw,
                     IsEliminated = health.IsEliminated,
                     Kills = stats.Kills,
                     DamageDealt = stats.DamageDealt,
