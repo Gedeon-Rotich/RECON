@@ -95,6 +95,7 @@ namespace RECON
         public bool SupplyDropOpened;
         public bool SupplyDropContested;
         public float SupplyDropOpenProgress;
+        public int SupplyDropOpeningPlayerNetworkId;
     }
 
     /// <summary>
@@ -165,6 +166,7 @@ namespace RECON.Entities
                 bool supplyDropOpened = false;
                 bool supplyDropContested = false;
                 float supplyDropOpenProgress = 0f;
+                int supplyDropOpeningPlayerNetworkId = 0;
                 using (var deployables = deployableQuery.ToEntityArray(Allocator.Temp))
                 {
                     for (int i = 0; i < deployables.Length; i++)
@@ -225,6 +227,7 @@ namespace RECON.Entities
                         supplyDropOpened = drop.IsOpened;
                         supplyDropContested = drop.IsContested;
                         supplyDropOpenProgress = drop.OpenProgress;
+                        supplyDropOpeningPlayerNetworkId = drop.OpeningPlayerNetworkId;
                     }
                 }
 
@@ -314,7 +317,8 @@ namespace RECON.Entities
                     SupplyDropOpening = supplyDropOpening,
                     SupplyDropOpened = supplyDropOpened,
                     SupplyDropContested = supplyDropContested,
-                    SupplyDropOpenProgress = supplyDropOpenProgress
+                    SupplyDropOpenProgress = supplyDropOpenProgress,
+                    SupplyDropOpeningPlayerNetworkId = supplyDropOpeningPlayerNetworkId
                 });
 
                 // There should be exactly one locally owned player Ghost.
