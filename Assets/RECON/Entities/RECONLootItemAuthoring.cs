@@ -38,7 +38,7 @@ namespace RECON.Entities
     /// <summary>Replicated pickup definition; the server destroys the Ghost after collection.</summary>
     public struct RECONLootItem : IComponentData
     {
-        [GhostField] public int Kind; // 0 Health, 1 Armor, 2 Ammunition, 3 Weapon, 4 Attachment, 5 Flashbang, 6 ProximityMine
+        [GhostField] public int Kind; // 0 Health, 1 Armor, 2 Ammo, 3 Weapon, 4 Attachment, 5 Bandage, 6 Medkit, 7 Frag, 8 Smoke, 9 Flash, 10 Mine, 5 Flashbang, 6 ProximityMine
         [GhostField] public int Amount;
         [GhostField] public float PickupRadius;
         [GhostField] public int WeaponClass;
