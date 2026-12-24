@@ -54,11 +54,9 @@ namespace RECON.Entities
                 var cooldown = throwState.ValueRW;
                 var match = state.EntityManager.GetComponentData<RECONMatchRuntime>(entity);
                 int requestedType = input.ValueRO.GrenadeHeld ? 1 :
-                    input.ValueRO.SmokeGrenadeHeld ? 2 : 0;
+                    input.ValueRO.SmokeGrenadeHeld ? 2 : input.ValueRO.FlashbangHeld ? 3 : input.ValueRO.ProximityMineHeld ? 4 : 0;
                 bool canCook = match.State == 2 && !health.IsEliminated && health.Health > 0 &&
-                    (cooldown.CookingType == 2 ? health.SmokeGrenades > 0 :
-                     cooldown.CookingType == 1 ? health.Grenades > 0 :
-                     requestedType == 2 ? health.SmokeGrenades > 0 : health.Grenades > 0) &&
+                    GetThrowableCount(health, cooldown.CookingType != 0 ? cooldown.CookingType : requestedType) > 0 &&
                     now >= cooldown.NextAllowedThrowTime;
 
                 if (!cooldown.IsCooking && requestedType != 0 && canCook)
@@ -108,22 +106,26 @@ namespace RECON.Entities
                     ExplosionSequence = 0,
                     GrenadeType = thrownType,
                     SmokeDuration = thrownType == 2 ? config.SmokeCloudDuration : 0f,
+                    FlashRadius = config.FlashRadius,
+                    FlashDuration = config.FlashDuration,
+                    TriggerRadius = config.MineTriggerRadius,
                     FragmentCount = config.FragmentCount,
                     FragmentRange = config.FragmentRange,
                     FragmentDamage = config.FragmentDamage,
                     Velocity = direction * config.LaunchSpeed + new float3(0f, 1.5f, 0f),
                     Gravity = config.Gravity,
-                    BlastRadius = thrownType == 2 ? config.SmokeCloudRadius : config.BlastRadius,
-                    MaximumDamage = thrownType == 2 ? 0f : config.MaximumDamage,
+                    BlastRadius = thrownType == 2 ? config.SmokeCloudRadius : thrownType == 3 ? config.FlashRadius : thrownType == 4 ? config.MineTriggerRadius : config.BlastRadius,
+                    MaximumDamage = thrownType == 2 || thrownType == 3 ? 0f : thrownType == 4 ? config.MineDamage : config.MaximumDamage,
                     LifetimeRemaining = 0f
                 });
 
-                if (thrownType == 2) health.SmokeGrenades--;
-                else health.Grenades--;
+                ConsumeThrowable(ref health, thrownType);
                 vitals.ValueRW = health;
                 cooldown.NextAllowedThrowTime = now + config.ThrowCooldown;
                 throwState.ValueRW = cooldown;
             }
+
+            foreach (var v in SystemAPI.Query<RefRW<RECONPlayerVitals>>().WithAll<RECONPlayerTag>()) v.ValueRW.FlashRemaining = math.max(0f, v.ValueRO.FlashRemaining - dt);
 
             // Simulate all server-owned projectiles and resolve explosions against server player Ghosts.
             using var grenades = grenadeQuery.ToEntityArray(Allocator.Temp);
