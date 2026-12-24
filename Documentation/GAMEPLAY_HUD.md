@@ -67,3 +67,8 @@ Damage totals use the amount actually removed from armor plus health, clamping l
 ## Damage and healing screen feedback
 
 The ECS gameplay HUD adds a brief, low-opacity full-screen tint beneath the other HUD controls when replicated damage arrives: red for health damage and blue for armor-only damage. When replicated health rises, it displays `HEALED +N` and briefly shows a green tint. Healing feedback is inferred from a positive change in the local player's replicated health; no healing item, healing rate, or inventory behavior is implemented by this presentation change. The flash fades using unscaled time, does not block touch input, and is intentionally subtle for mobile readability. Camera shake is not added here because the current camera follow controller owns camera positioning; layering a second transform writer would cause jitter. Validate flash opacity, UI hierarchy, and healing event behavior in Unity on Android.
+
+
+## Healing controls and status
+
+The gameplay HUD includes a **HEAL** touch button and keyboard `H` request. The button sends a one-shot input request; it does not heal locally. ECS snapshots display bandage/medkit counts and the server-replicated channel progress. The status identifies the item being used and reminds players that movement or firing cancels the action. The server consumes the item only on completion and cancels without consumption on incoming damage, movement, or firing. The older MonoBehaviour prototype displays an ECS-only label because its healing logic has not been migrated.
