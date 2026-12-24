@@ -29,11 +29,11 @@ namespace RECON.Entities
             var points = state.EntityManager.GetBuffer<RECONLootSpawnPoint>(spawner, true);
             var table = state.EntityManager.GetBuffer<RECONLootTableEntry>(spawner, true);
             if (points.Length == 0 || table.Length == 0) return;
+            var spawnerData = state.EntityManager.GetComponentData<RECONLootSpawner>(spawner);
             float totalWeight = 0f;
             for (int i = 0; i < table.Length; i++)
-                if (table[i].Weight > 0f && state.EntityManager.Exists(table[i].Prefab)) totalWeight += table[i].Weight;
+                totalWeight += GetEffectiveWeight(state.EntityManager, table[i], spawnerData);
             if (totalWeight <= 0f) return;
-            var spawnerData = state.EntityManager.GetComponentData<RECONLootSpawner>(spawner);
             var random = new Unity.Mathematics.Random(math.max(1u, spawnerData.RandomSeed));
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             int spawned = 0;
@@ -44,8 +44,9 @@ namespace RECON.Entities
                 for (int i = 0; i < table.Length; i++)
                 {
                     var entry = table[i];
-                    if (entry.Weight <= 0f || !state.EntityManager.Exists(entry.Prefab)) continue;
-                    roll -= entry.Weight;
+                    float effectiveWeight = GetEffectiveWeight(state.EntityManager, entry, spawnerData);
+                    if (effectiveWeight <= 0f) continue;
+                    roll -= effectiveWeight;
                     if (roll <= 0f) { chosenPrefab = entry.Prefab; break; }
                 }
                 if (chosenPrefab == Entity.Null) continue;
@@ -56,6 +57,19 @@ namespace RECON.Entities
             if (spawned > 0) ecb.AddComponent<RECONLootSpawnedTag>(spawner);
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
+        }
+
+        private static float GetEffectiveWeight(EntityManager entityManager, RECONLootTableEntry entry, RECONLootSpawner spawner)
+        {
+            if (entry.Weight <= 0f || !entityManager.Exists(entry.Prefab) ||
+                !entityManager.HasComponent<RECONLootItem>(entry.Prefab))
+                return 0f;
+            int rarity = math.clamp(entityManager.GetComponentData<RECONLootItem>(entry.Prefab).Rarity, 0, 4);
+            float rarityWeight = rarity == 0 ? spawner.CommonWeight :
+                rarity == 1 ? spawner.UncommonWeight :
+                rarity == 2 ? spawner.RareWeight :
+                rarity == 3 ? spawner.EpicWeight : spawner.LegendaryWeight;
+            return entry.Weight * rarityWeight;
         }
     }
 }
