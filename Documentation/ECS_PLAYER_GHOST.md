@@ -121,3 +121,14 @@ Limitations: recoil currently changes the server's authoritative hitscan directi
 - These are presentation effects only. They do not grant the client authority over hits, spread or damage.
 
 The optic FOV values and crosshair bloom are initial tuning. A true scoped overlay/reticle, weapon model animation, per-optic zeroing, and mobile playtesting remain outstanding.
+
+
+## Authoritative weapon hit confirmation and combat feedback
+
+`RECONCombatStats` now carries server-authored Ghost event counters for successful damage hits and eliminations, plus the most recent applied damage amount. The weapon system increments the hit sequence only when a living player actually receives damage; blocked shots, world hits, and shots against an already eliminated player do not generate a hit confirmation. A confirmed elimination increments a separate sequence.
+
+The owning client's HUD snapshot forwards these values to `RECONGameplayHUD`. The HUD displays a short `HIT +damage` confirmation, replaces it with `ELIMINATION` when the same shot confirms a kill, and optionally plays Inspector-assigned 2D AudioClips. Assign `Hit Confirm Clip` and `Elimination Confirm Clip` on the HUD component to enable audio; both are optional and no audio assets are bundled. Event counters are initialized from the first snapshot so joining or reconnecting does not replay an old confirmation.
+
+The event payload deliberately contains no victim network ID or display name for ordinary damage. Headshot feedback is not enabled: the current player collision representation does not identify head/body hit regions, so labeling a hit as a headshot would be fabricated. Add server-validated hitbox/body-region metadata before enabling headshot indicators.
+
+Validation: source-level changes only. Ghost serialization, reliable event observation under packet loss/low update rates, UI layout, audio import, and Android audio playback still require Unity Editor and multiplayer testing.
