@@ -36,10 +36,10 @@ namespace RECON.Entities
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             bool hasDrop = false;
 
-            foreach (var (input, vitals, weapon, inventory, config, playerTransform, match) in
+            foreach (var (input, vitals, weapon, inventory, config, playerTransform, match, squad) in
                      SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONPlayerVitals>,
                          RefRW<RECONWeaponState>, RefRW<RECONWeaponInventory>,
-                         RefRW<RECONWeaponConfig>, RefRO<LocalTransform>, RefRO<RECONMatchRuntime>>()
+                         RefRW<RECONWeaponConfig>, RefRO<LocalTransform>, RefRO<RECONMatchRuntime>, RefRO<RECONSquadMembership>>()
                          .WithAll<Simulate, RECONPlayerTag>())
             {
                 if (!input.ValueRO.Pickup.IsSet || match.ValueRO.State != 2 ||
@@ -53,6 +53,9 @@ namespace RECON.Entities
                     Entity candidate = lootEntities[i];
                     if (!state.EntityManager.Exists(candidate)) continue;
                     var item = state.EntityManager.GetComponentData<RECONLootItem>(candidate);
+                    if (item.ExclusiveSquadId != 0 && SystemAPI.Time.ElapsedTime < item.ExclusiveUntil &&
+                        squad.ValueRO.SquadId != item.ExclusiveSquadId)
+                        continue;
                     var itemTransform = state.EntityManager.GetComponentData<LocalTransform>(candidate);
                     float distanceSq = math.distancesq(playerTransform.ValueRO.Position, itemTransform.Position);
                     float allowedDistance = math.max(0.5f, item.PickupRadius);
@@ -65,6 +68,9 @@ namespace RECON.Entities
 
                 if (nearest == Entity.Null || !state.EntityManager.Exists(nearest)) continue;
                 var loot = state.EntityManager.GetComponentData<RECONLootItem>(nearest);
+                if (loot.ExclusiveSquadId != 0 && SystemAPI.Time.ElapsedTime < loot.ExclusiveUntil &&
+                    squad.ValueRO.SquadId != loot.ExclusiveSquadId)
+                    continue;
                 bool accepted = false;
                 var playerVitals = vitals.ValueRW;
 
