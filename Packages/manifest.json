@@ -1,8 +1,6 @@
 {
   "dependencies": {
-    "com.unity.charactercontroller": "1.4.1",
     "com.unity.netcode": "7.1.0",
-    "com.unity.physics": "1.4.3",
     "com.unity.ugui": "2.0.0",
     "com.unity.services.multiplayer": "2.4.0"
   }
