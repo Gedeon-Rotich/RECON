@@ -93,3 +93,34 @@ Use `status` or `cancel` for the other actions, with the same party session ID.
 - Never expose service account credentials, Edgegap tokens, or Cloud Code service tokens in the client or repository.
 - Keep the match admission roster enabled on production dedicated servers.
 - Use Matchmaker's server-side match result/expected-player roster as the authoritative source for player-to-team assignment.
+
+
+## Dedicated-server hosting allocation (Edgegap)
+
+The party-ticket script above creates and manages the party's Matchmaker ticket. It is **not** the server allocator. For hosting, use Unity's maintained Edgegap allocator module from:
+
+https://github.com/Unity-Technologies/matchmaker-hosting-providers/tree/main/modules/EdgegapAllocator
+
+Do not reimplement its provider API in the JavaScript party script. The upstream module exposes:
+
+- `Matchmaker_AllocateServer`
+- `Matchmaker_PollAllocation`
+
+The allocation function requests an Edgegap deployment and returns an allocation request ID. The polling function checks deployment readiness and returns an IP/port assignment only when the deployment is ready. Unity Matchmaker calls these functions for a pool configured with Cloud Code hosting.
+
+Deployment checklist:
+
+1. Clone the Unity repository containing the official module.
+2. Configure the exact Edgegap application name, version name, and named UDP port in `EdgegapAllocator.cs`.
+3. Add `EDGEGAP_API_TOKEN` as a Unity Cloud Code secret in the same environment as the module and queue. Never store the token in this repository or in the client.
+4. Deploy the upstream Cloud Code C# module using the .NET 8 SDK or newer and the UGS deployment workflow.
+5. Confirm both endpoints appear with typed allocation/poll response contracts.
+6. Set the `recon-br-100` pool hosting type to Cloud Code and select those two endpoints.
+7. Ensure the Edgegap app version exposes the exact named UDP port configured in the allocator. The external port returned by Edgegap is the one the client receives.
+8. Test a small private match before increasing queue capacity.
+
+The official allocator adds `MATCH_ID` to the server deployment environment. The dedicated server must use server-side credentials to retrieve authoritative Matchmaker results and build its expected player/team roster. `MATCH_ID` is not an admission token. The server must still authenticate each connecting player and populate `RECONMatchAdmissionEntry` itself.
+
+Edgegap location selection depends on each ticket player's `player_ip` custom data. Add a privacy-reviewed flow to populate that value for each authenticated player before production; do not use a shared party IP, and never treat IP as identity.
+
+The Edgegap allocator has not been deployed in this project. No Edgegap account credentials, app/version values, Cloud Code secret, queue/pool, or server container are configured by these source commits.
