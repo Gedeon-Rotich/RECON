@@ -42,6 +42,12 @@ namespace RECON.Entities
         [SerializeField, Range(4, 48)] private int fragmentCount = 12;
         [SerializeField, Min(1f)] private float fragmentRange = 20f;
         [SerializeField, Range(1, 25)] private int fragmentDamage = 8;
+        [Header("Flashbang")]
+        [SerializeField, Min(1f)] private float flashRadius = 14f;
+        [SerializeField, Min(0.1f)] private float flashDuration = 3f;
+        [Header("Proximity Mine")]
+        [SerializeField, Min(1f)] private float mineTriggerRadius = 4f;
+        [SerializeField, Min(0f)] private float mineDamage = 65f;
 
         private sealed class Baker : Baker<RECONGrenadeAuthoring>
         {
@@ -68,7 +74,11 @@ namespace RECON.Entities
                     MaximumSmokeInventory = Mathf.Clamp(authoring.maximumSmokeInventory, 1, 8),
                     FragmentCount = Mathf.Clamp(authoring.fragmentCount, 4, 48),
                     FragmentRange = Mathf.Max(1f, authoring.fragmentRange),
-                    FragmentDamage = Mathf.Clamp(authoring.fragmentDamage, 1, 25)
+                    FragmentDamage = Mathf.Clamp(authoring.fragmentDamage, 1, 25),
+                    FlashRadius = Mathf.Max(1f, authoring.flashRadius),
+                    FlashDuration = Mathf.Max(0.1f, authoring.flashDuration),
+                    MineTriggerRadius = Mathf.Max(1f, authoring.mineTriggerRadius),
+                    MineDamage = Mathf.Max(0f, authoring.mineDamage)
                 });
             }
         }
