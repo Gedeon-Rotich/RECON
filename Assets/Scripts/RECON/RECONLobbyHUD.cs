@@ -23,6 +23,7 @@ namespace RECON
         private Text onlineStatusText;
         private Text joinCodeText;
         private InputField joinCodeInput;
+        private string onlineStatusMessage = "Waiting for Unity services...";
         private Dropdown modeDropdown;
         private Dropdown squadDropdown;
         private Button readyButton;
@@ -159,9 +160,9 @@ namespace RECON
             statusText.text = "STATE: " + lobbyManager.State.ToString().ToUpperInvariant();
             if (multiplayerServices != null)
             {
-                onlineStatusText.text = "ONLINE: " +
-                    (multiplayerServices.IsBusy ? "WORKING..." :
-                    multiplayerServices.IsServicesReady ? "SERVICES READY" : "NOT CONNECTED");
+                if (string.IsNullOrEmpty(onlineStatusMessage))
+                    onlineStatusMessage = multiplayerServices.IsServicesReady ? "Services ready." : "Not connected.";
+                onlineStatusText.text = "ONLINE: " + onlineStatusMessage;
                 joinCodeText.text = string.IsNullOrEmpty(multiplayerServices.CurrentJoinCode)
                     ? "INVITE CODE: --"
                     : "INVITE CODE: " + multiplayerServices.CurrentJoinCode;
@@ -268,6 +269,7 @@ namespace RECON
 
         private void OnOnlineStatusChanged(string message)
         {
+            onlineStatusMessage = message;
             if (onlineStatusText != null)
                 onlineStatusText.text = "ONLINE: " + message;
         }
