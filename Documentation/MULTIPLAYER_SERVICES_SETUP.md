@@ -40,7 +40,9 @@ The lobby HUD now exposes **Create Online Party**, **Join by Code**, **Copy Invi
 
 The bridge now listens for Unity session player-join, player-left, and player-property-change events. It reads the session's current `Players` collection, obtains member-visible display names, and publishes a fresh roster snapshot to `RECONLobbyManager`. The lobby uses the session host ID to mark the current session leader. The roster is refreshed from the service's current session snapshot rather than trusting client-entered player IDs.
 
-**Still prototype-only:** ready state, selected operator, game mode, squad-size selection, and matchmaking requests are not yet synchronized or enforced by a dedicated server. The session host indicator reflects the service's current session host; it is not yet a production party-leader permissions system. Do not treat the local ready button as a synchronized ready check.
+**Now synchronized in the party session:** each player writes their own member-visible `recon_ready` player property; the bridge reads it from every member and refreshes the roster. The session host writes member-visible `recon_game_mode` and `recon_squad_size` session properties. Only the actual SDK session host can save those settings, and the HUD refreshes all clients when session properties change. Battle Royale supports Solo/Duo/Squad; Team Deathmatch forces Squad (4). The host cannot select a squad size smaller than the current party.
+
+**Still prototype-only:** operator selection/unlock validation, matchmaking requests, and match allocation. Ready status and queue settings are lobby coordination data, not proof of player eligibility or gameplay authority. The dedicated match server must independently validate the party and own all match decisions.
 
 Anonymous sign-in is suitable for development and testing. Before release, add an account-linking strategy so players can recover their identity across reinstalls and devices. Never treat a client-reported display name, operator unlock, ready state, or match result as authoritative.
 
@@ -72,7 +74,7 @@ The runtime lobby HUD discovers `RECONMultiplayerServicesBridge` in the scene an
 - **Copy Invite Code** copies the current code through Unity's system clipboard API. Clipboard behavior must be verified on Android.
 - **Leave Online Party** leaves the current service session.
 
-These buttons do not create or leave a local `RECONLobbyManager` party, do not synchronize player names/operators/readiness, and do not start gameplay networking. Test with two separate authenticated clients after linking the project to Unity Dashboard.
+These buttons do not start gameplay networking. The online session roster, ready status, and host-controlled game mode/squad size are synchronized separately through the session properties. Test with two separate authenticated clients after linking the project to Unity Dashboard.
 
 
 ## Online party roster synchronization
@@ -82,3 +84,16 @@ The bridge subscribes to `ISession.PlayerJoined`, `PlayerHasLeft`, `PlayerProper
 The local lobby manager replaces its displayed party roster with this authenticated session snapshot. Leaving or being removed from the session clears the online roster. This is party membership synchronization only; it does not create a Netcode for Entities gameplay connection.
 
 See [ONLINE_PARTY_ROSTER.md](ONLINE_PARTY_ROSTER.md) for implementation notes and validation steps.
+
+
+## Online ready check and queue settings
+
+- The Ready button writes `recon_ready` on the authenticated current player using member visibility, then saves the current player's data. A client cannot write another member's ready property.
+- The bridge reads the ready flag from each session member and rebuilds the lobby roster when player properties change.
+- The session host writes `recon_game_mode` and `recon_squad_size` as member-visible session properties through `AsHost()` and `SavePropertiesAsync()`. The SDK enforces host-only session writes; local UI checks are only a usability layer.
+- Session property-change and host-change events refresh the displayed queue settings and leader marker.
+- Values are stored as strings: game mode `0` = Battle Royale, `1` = Team Deathmatch; squad size `1`, `2`, or `4`. Team Deathmatch forces squad size `4`.
+- A host change is reflected by the session. The new host receives the same permission to change settings; no client-side hardcoded leader ID is trusted.
+- The Find Match action remains a local prototype event. It does not yet create a Matchmaker ticket or allocate a dedicated server.
+
+Unity's session data permissions and APIs are documented in [Manage properties as a host](https://docs.unity.com/en-us/mps-sdk/session-op-host), [Update player data](https://docs.unity.com/en-us/mps-sdk/update-player-data), and [Session events](https://docs.unity.com/en-us/mps-sdk/session-events).
