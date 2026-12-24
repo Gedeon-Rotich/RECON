@@ -53,3 +53,12 @@ Headshot indicators are only valid when the child collider entity is separately 
 ## Incoming damage direction
 
 The ECS server records the horizontal direction from the damaged player toward the shooter in the victim's local facing space. The client HUD briefly displays an eight-way `INCOMING` arrow when the replicated damage-direction sequence changes. No attacker identity, distance, or exact location is disclosed. The direction uses the player Ghost root rotation; verify that the root's forward axis matches the character's facing convention and adjust after camera/character integration if required.
+
+
+## Incoming damage, armor break and low-health warnings
+
+The server publishes a compact victim-side damage-feedback event for weapon hits and safe-zone ticks. The HUD distinguishes armor-only absorption (`ARMOR HIT`), health damage (`HEALTH HIT`), and mixed armor/health damage. When armor transitions from a positive value to zero, an `ARMOR BROKEN` warning takes priority. Zone damage is labelled `ZONE`; weapon damage does not reveal attacker identity. The feedback contains damage amounts and a source category only.
+
+The health label turns red and `LOW HEALTH · HEAL NOW` appears at or below 25% of maximum health while above zero. It clears when health rises above the threshold or the player is eliminated. The warning is derived from the current health snapshot, so it does not spam as a repeated event. The legacy local prototype receives the same low-health presentation from local `PlayerHealth` values; damage-event messages are ECS-only.
+
+Damage totals use the amount actually removed from armor plus health, clamping lethal overkill. Event baselines prevent old feedback replay on first Ghost snapshot. Unity Ghost serialization, HUD positioning, and Android font/readability checks remain pending.
