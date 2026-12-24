@@ -149,7 +149,7 @@ namespace RECON.Entities
         [GhostField] public bool IsAiming;
         [GhostField] public float RecoilPitch;
         [GhostField] public float RecoilYaw;
-        public int ShotSequence;
+        [GhostField] public int ShotSequence;
         public float LastShotTime;
         public float NextAllowedShotTime;
         public float ReloadEndTime;
