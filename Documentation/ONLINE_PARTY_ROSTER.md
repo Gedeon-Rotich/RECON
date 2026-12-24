@@ -76,3 +76,8 @@ This is display/coordination data, not an entitlement check. The dedicated match
 - Non-host clients do not receive an active removal control. Roster refresh follows the session membership events after removal.
 - This invite flow uses join codes rather than an operating-system share sheet. A native Android share intent can be added later.
 - This is party-session administration only; reports, bans, block lists, matchmaking, and dedicated-server moderation are not implemented.
+
+
+## Match server squad identity boundary
+
+Party session membership and ready properties remain the source for the trusted backend's ticket composition. They are not copied directly from the Android client into a player Ghost. The dedicated server now has a separate `RECONMatchAdmissionEntry` buffer contract mapping each admitted Netcode `NetworkId` to a server-assigned squad ID. The trusted allocator/identity adapter must validate the authenticated player ID against the allocation roster before inserting an entry. Until that adapter is deployed, this is a server-side admission contract rather than an end-to-end matchmaking flow. See [MATCHMAKING_ARCHITECTURE.md](MATCHMAKING_ARCHITECTURE.md).
