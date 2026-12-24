@@ -98,6 +98,7 @@ namespace RECON
             ReloadPressed = false;
             PickupPressed = false;
             DropWeaponPressed = false;
+            UseHealPressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
