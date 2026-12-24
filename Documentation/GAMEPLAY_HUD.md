@@ -41,3 +41,10 @@ The scripts and generator have been committed to the `recon-code-completion` bra
 In ECS matches, the dedicated server increments a replicated hit-confirm sequence only when a shot applies damage to a living player. The local HUD displays `HIT +N` using the actual damage applied (including armor absorption), and a separate server-confirmed elimination sequence displays `ELIMINATION`. Optional 2D hit/elimination AudioClips can be assigned to the `RECONGameplayHUD` component; leaving them empty is supported. The first replicated snapshot establishes a baseline and does not replay previous events.
 
 Ordinary hit feedback does not reveal the target's identity. Headshot indicators are intentionally absent until server-side hit-region metadata exists; the current capsule collision cannot reliably distinguish head from body. Verify the HUD component's audio references and safe-area placement in the generated mobile HUD prefab after opening the project in Unity.
+
+
+## Headshot combat feedback
+
+When the server resolves a raycast against a separately baked player head hitbox, it applies the configured headshot multiplier before armor absorption and increments a replicated headshot event sequence. The local HUD displays `HEADSHOT +N` using actual damage applied. The existing optional hit-confirm AudioClip plays for headshots; there is no separate mandatory audio asset. Ordinary body hits continue to display `HIT +N`, and confirmed eliminations take precedence with `ELIMINATION`.
+
+Headshot indicators are only valid when the child collider entity is separately represented and carries `RECONPlayerHitbox`. Verify collider baking and wall occlusion in Unity before production use.
