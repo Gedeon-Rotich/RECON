@@ -219,3 +219,10 @@ Create separate Ghost pickup prefabs for each type and add both to the weighted 
 - Kind **10**: proximity mine (maximum inventory 2).
 
 Assign separate weighted loot table entries and use the existing Ghost pickup prefab setup. Flashbang is held with **U** (mobile FLASH); proximity mine is held with **I** (mobile MINE). Flashbang applies a distance/facing-scaled whiteout through replicated player state. Mines arm after landing and trigger on a nearby non-owner player. Both are validated and consumed by the server.
+
+### Mine counterplay
+
+- Armed mines within 12 metres are detected from replicated mine Ghosts and shown as a red HUD warning with a relative bearing and distance. This is client-side presentation only; the server still owns mine state and triggering.
+- Press **F** or tap **DISARM** to request disarming. The server selects the nearest armed mine within 2.25 metres and despawns only that mine. A request cannot target a client-supplied entity or position; eliminated players cannot disarm.
+- The mobile DISARM button is always visible in this prototype HUD. It only succeeds when an armed mine is close enough. Mine warning visibility depends on the mine Ghost being relevant to the client.
+- No disarm progress/channel, enemy-only restriction, mine ownership/team filtering, warning beep, or anti-cheat telemetry is included yet. Unity Ghost replication and multi-client behavior still require runtime validation.
