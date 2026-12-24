@@ -15,7 +15,8 @@ namespace RECON
         NextWeapon,
         PreviousWeapon,
         WeaponSlot,
-        DropWeapon
+        DropWeapon,
+        Grenade
     }
 
     /// <summary>
@@ -28,6 +29,8 @@ namespace RECON
         [SerializeField, Range(0, 2)] private int weaponSlotIndex;
 
         private int activePointerId = int.MinValue;
+
+        public void Configure(MobileControlAction configuredAction) => action = configuredAction;
 
         public void OnPointerDown(PointerEventData eventData)
         {
@@ -65,6 +68,7 @@ namespace RECON
                 case MobileControlAction.NextWeapon: MobileInput.PressNextWeapon(); break;
                 case MobileControlAction.PreviousWeapon: MobileInput.PressPreviousWeapon(); break;
                 case MobileControlAction.WeaponSlot: MobileInput.PressWeaponSlot(weaponSlotIndex); break;
+                case MobileControlAction.Grenade: MobileInput.SetGrenadeHeld(true); break;
             }
         }
 
@@ -76,6 +80,7 @@ namespace RECON
                 case MobileControlAction.Aim: MobileInput.SetAimHeld(false); break;
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(false); break;
                 case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(false); break;
+                case MobileControlAction.Grenade: MobileInput.SetGrenadeHeld(false); break;
             }
 
             activePointerId = int.MinValue;
