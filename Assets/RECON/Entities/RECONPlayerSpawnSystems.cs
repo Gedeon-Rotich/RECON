@@ -97,6 +97,13 @@ namespace RECON.Entities
                     {
                         NetworkId = networkId
                     });
+                    // Until authenticated party-to-match squad assignment is wired in,
+                    // each player starts in a unique solo squad. Backend can replace this
+                    // with the shared party squad ID before match start.
+                    commandBuffer.AddComponent(player, new RECONSquadMembership
+                    {
+                        SquadId = networkId
+                    });
 
                     // Deterministic temporary staging positions prevent all test players overlapping.
                     var column = networkId % 10;
