@@ -224,6 +224,9 @@ namespace RECON.Entities
         [GhostField] public int ExplosionSequence;
         [GhostField] public int GrenadeType; // 1 fragmentation, 2 smoke
         [GhostField] public float SmokeDuration;
+        public int FragmentCount;
+        public float FragmentRange;
+        public int FragmentDamage;
         public float3 Velocity;
         public float Gravity;
         public float BlastRadius;
