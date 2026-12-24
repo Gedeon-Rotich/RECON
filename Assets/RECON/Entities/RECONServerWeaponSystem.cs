@@ -300,8 +300,11 @@ namespace RECON.Entities
             if (optic == 1) config.Range *= 1.10f;
             else if (optic == 2) config.Range *= 1.20f;
             if (barrel == 1) config.Range *= 1.10f;
+            else if (barrel == 2) config.Range *= 1.15f;
             if (magazine == 1) config.MagazineCapacity = math.max(1, (int)math.ceil(config.MagazineCapacity * 1.5f));
+            else if (magazine == 2) config.MagazineCapacity = math.max(1, (int)math.ceil(config.MagazineCapacity * 1.25f));
             if (grip == 1) config.ReloadDuration *= 0.85f;
+            else if (grip == 2) config.ReloadDuration *= 0.75f;
         }
     }
 }
