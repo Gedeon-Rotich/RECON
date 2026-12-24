@@ -142,6 +142,12 @@ namespace RECON.Entities
                     case 10:
                         if (playerVitals.ProximityMines < 2) { playerVitals.ProximityMines = math.min(2, playerVitals.ProximityMines + loot.Amount); accepted = true; }
                         break;
+                    case 11:
+                        if (playerVitals.Tripwires < 3) { playerVitals.Tripwires = math.min(3, playerVitals.Tripwires + loot.Amount); accepted = true; }
+                        break;
+                    case 12:
+                        if (playerVitals.Barricades < 2) { playerVitals.Barricades = math.min(2, playerVitals.Barricades + loot.Amount); accepted = true; }
+                        break;
                 }
 
                 if (!accepted) continue;
