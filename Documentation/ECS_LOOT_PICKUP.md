@@ -168,3 +168,14 @@ These are provisional gameplay modifiers, not final balance. Optics currently mo
 - [ ] Dropping, swapping and collecting a weapon preserves its attachment IDs.
 - [ ] Client HUD shows the replicated attachment state.
 - [ ] Unity compilation, Ghost serialization and dedicated-server/client tests pass.
+
+
+## Spread, recoil and aiming down sights
+
+- Holding the existing AIM control (or desktop right mouse button) switches the local ECS camera to its aim distance, shoulder offset and aim FOV.
+- The client command carries only AimHeld and clamped camera pitch. The dedicated server calculates the shot direction, deterministic cone sample and recoil.
+- Weapon classes have distinct base spread and recoil/recovery tuning. ADS reduces spread; it also slightly reduces per-shot recoil.
+- Grip attachments reduce per-shot recoil while retaining their existing reload-speed bonus.
+- The HUD appends ADS while the server-replicated weapon state reports that the player is aiming.
+
+This is an initial deterministic hitscan model, not a complete weapon presentation system. Local camera/weapon kick, crosshair bloom, optic-specific zoom, scope reticles, lag compensation and aim-pitch rate validation remain outstanding. Tune spread/recoil values with actual mobile device tests before competitive release.
