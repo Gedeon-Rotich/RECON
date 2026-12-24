@@ -56,5 +56,7 @@ namespace RECON.Entities
         [GhostField] public int GripAttachment;
         [GhostField] public int KeycardType; // 1 blue, 2 red, 3 gold
         [GhostField] public int Rarity; // LootRarity: 0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary
+        [GhostField] public int ExclusiveSquadId;
+        [GhostField] public float ExclusiveUntil;
     }
 }
