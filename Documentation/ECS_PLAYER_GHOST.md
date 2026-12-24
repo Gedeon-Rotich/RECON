@@ -285,3 +285,47 @@ Validation checklist:
 ### Explosion visual effects
 
 Assign an optional Particle System/VFX prefab to `RECONWorldAudioEmitter.Explosion Vfx Prefab` alongside the explosion audio clip. The client spawns it at the replicated explosion position and destroys the instance after the configured lifetime. Use a self-terminating particle effect and tune the lifetime to its duration. This effect is cosmetic and is not replicated as gameplay state.
+
+
+## Throwable equipment: fragmentation and smoke
+
+The throwable inventory now supports two separate types:
+- **Fragmentation grenade** — hold **T** (mobile FRAG button), release to throw. It performs the configured pressure blast with linear radial falloff, then a deterministic server-side shrapnel burst. Shrapnel travels along evenly distributed ray directions and is stopped by the first physics collider; player hitboxes receive armor-first damage and server-attributed damage/kill events.
+- **Smoke grenade** — hold **Y** (mobile SMOKE button), release to throw. It detonates without damage and triggers a client-side smoke cloud VFX at the replicated detonation position.
+
+### Pickup setup
+
+Use `RECONLootItemAuthoring` on Ghost pickup prefabs:
+- Kind **7** = fragmentation grenade; Amount adds to the fragmentation inventory (cap from `Maximum Inventory`, default 4).
+- Kind **8** = smoke grenade; Amount adds to the smoke inventory (cap from `Maximum Smoke Inventory`, default 3).
+
+Both types share the configured throw cooldown and fuse duration. The inventory begins empty; configure loot table entries for both types in the loot spawner. Client input never decides the projectile type, fuse, blast or damage: the server validates inventory and match state.
+
+### Configuration defaults
+
+- Fragmentation pressure blast: 8 m radius, 100 maximum damage at the centre, linear falloff.
+- Shrapnel: 12 rays, 20 m maximum range, 8 damage per player hit, configurable in `RECONGrenadeAuthoring`.
+- Smoke cloud: 6 m configured radius, 14 seconds visual lifetime, configurable in `RECONGrenadeAuthoring`.
+- Smoke does not damage players.
+- Both types share the 3-second fuse, 14 m/s launch speed, gravity, bounce and 1-second throw cooldown.
+- Fragmentation and smoke inventory caps are independently configurable.
+
+### Client presentation setup
+
+On the client scene's `RECONWorldAudioEmitter`:
+- Assign **Explosion Clip** and optional **Explosion Vfx Prefab** for fragmentation detonations.
+- Assign optional **Smoke Deploy Clip** and **Smoke Cloud Vfx Prefab** for smoke detonations.
+- Smoke VFX should be a self-contained Particle System or VFX Graph prefab, authored around a 1-unit radius; the runtime scales it to the configured cloud diameter and destroys it after the replicated duration.
+- The grenade trajectory preview responds to either throwable hold action. It remains approximate and cosmetic.
+
+### Important gameplay boundary
+
+Smoke currently creates a replicated detonation event and a client-side visual cloud. It does **not yet** block weapon raycasts, server line-of-sight, player vision or targeting. Those require a separate synchronized smoke-volume/visibility implementation and client rendering tests; do not treat the current visual as cover in competitive play. Fragmentation pressure damage currently checks radius without cover occlusion; the shrapnel rays are blocked by the first collider. Team-damage rules are not yet configurable.
+
+Validation checklist additions:
+- [ ] Fragmentation and smoke pickup counts stay within their independent caps.
+- [ ] Hold/release, fuse auto-release and cooldown work for both types.
+- [ ] Shrapnel ray hits are blocked by walls and damage player Ghosts only.
+- [ ] Smoke detonation deals no damage and spawns one client cloud.
+- [ ] Smoke cloud size/lifetime, particle performance and Android GPU cost are acceptable.
+- [ ] Confirm no duplicate detonation effects during Ghost relevancy changes.
