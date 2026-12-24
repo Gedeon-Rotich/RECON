@@ -265,6 +265,10 @@ namespace RECON.Entities
         public int FragmentCount;
         public float FragmentRange;
         public int FragmentDamage;
+        public float FlashRadius;
+        public float FlashDuration;
+        public float MineTriggerRadius;
+        public float MineDamage;
     }
 
     [DisallowMultipleComponent]
