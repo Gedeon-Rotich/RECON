@@ -13,11 +13,13 @@ namespace RECON
     {
         public string PlayerId;
         public string DisplayName;
+        public bool IsReady;
 
-        public RECONOnlinePartyMember(string playerId, string displayName)
+        public RECONOnlinePartyMember(string playerId, string displayName, bool isReady)
         {
             PlayerId = playerId;
             DisplayName = displayName;
+            IsReady = isReady;
         }
     }
 
@@ -49,6 +51,10 @@ namespace RECON
         public event Action<string> OnJoinCodeAvailable;
         public event Action<bool, string> OnOperationCompleted;
         public event Action<IReadOnlyList<RECONOnlinePartyMember>, string, string, string> OnPartyRosterChanged;
+        public event Action<int, int> OnPartySettingsChanged;
+
+        public bool HasPartySession => currentSession != null;
+        public bool IsCurrentPlayerSessionHost => currentSession != null && currentSession.IsHost;
 
         private async void Start()
         {
@@ -115,7 +121,9 @@ namespace RECON
 
                 currentSession = await MultiplayerService.Instance.CreateSessionAsync(options);
                 SubscribeToSession();
+                await SavePartySettingsAsync(0, 4);
                 PublishPartyRoster();
+                PublishPartySettings();
                 string message = "Party created. Share join code: " + currentSession.Code;
                 SetStatus(message);
                 OnJoinCodeAvailable?.Invoke(currentSession.Code);
@@ -159,6 +167,7 @@ namespace RECON
                     joinCode.Trim(), options);
                 SubscribeToSession();
                 PublishPartyRoster();
+                PublishPartySettings();
 
                 string message = "Joined party session " + currentSession.Id;
                 SetStatus(message);
@@ -243,6 +252,85 @@ namespace RECON
         private void OnSessionPlayerPropertiesChanged()
         {
             PublishPartyRoster();
+            PublishPartySettings();
+        }
+
+        /// <summary>Publishes this player's ready state to all party members.</summary>
+        public async Task<bool> SetLocalReadyAsync(bool ready)
+        {
+            if (currentSession == null)
+                return Complete(false, "Join an online party before changing ready status.");
+
+            try
+            {
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_ready",
+                    new PlayerProperty(visibility: VisibilityOptions.Member, value: ready ? "true" : "false"));
+                await currentSession.SaveCurrentPlayerDataAsync();
+                PublishPartyRoster();
+                return Complete(true, ready ? "You are ready." : "You are not ready.");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                return Complete(false, "Could not update ready status: " + exception.Message);
+            }
+        }
+
+        /// <summary>Only the actual Unity session host can change shared queue settings.</summary>
+        public async Task<bool> SetPartySettingsAsync(int gameMode, int squadSize)
+        {
+            if (currentSession == null)
+                return Complete(false, "Join an online party before changing party settings.");
+            if (!currentSession.IsHost)
+                return Complete(false, "Only the online party host can change party settings.");
+            if (gameMode < 0 || gameMode > 1)
+                return Complete(false, "Invalid game mode.");
+            if (squadSize != 1 && squadSize != 2 && squadSize != 4)
+                return Complete(false, "Invalid squad size.");
+            if (gameMode == 1)
+                squadSize = 4;
+            if (currentSession.Players.Count > squadSize)
+                return Complete(false, "The party has too many players for that squad size.");
+
+            return await SavePartySettingsAsync(gameMode, squadSize);
+        }
+
+        private async Task<bool> SavePartySettingsAsync(int gameMode, int squadSize)
+        {
+            if (currentSession == null || !currentSession.IsHost)
+                return false;
+            try
+            {
+                IHostSession hostSession = currentSession.AsHost();
+                hostSession.SetProperty("recon_game_mode",
+                    new SessionProperty(gameMode.ToString(), VisibilityOptions.Member));
+                hostSession.SetProperty("recon_squad_size",
+                    new SessionProperty(squadSize.ToString(), VisibilityOptions.Member));
+                await hostSession.SavePropertiesAsync();
+                PublishPartySettings();
+                SetStatus("Party settings synchronized.");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                SetStatus("Could not save party settings: " + exception.Message);
+                return false;
+            }
+        }
+
+        private void PublishPartySettings()
+        {
+            if (currentSession == null)
+                return;
+            int gameMode = 0;
+            int squadSize = 4;
+            if (currentSession.Properties.TryGetValue("recon_game_mode", out var modeProperty))
+                int.TryParse(modeProperty.Value, out gameMode);
+            if (currentSession.Properties.TryGetValue("recon_squad_size", out var squadProperty))
+                int.TryParse(squadProperty.Value, out squadSize);
+            OnPartySettingsChanged?.Invoke(gameMode, squadSize);
         }
 
         private void OnRemovedFromSession()
@@ -269,7 +357,9 @@ namespace RECON
                 if (string.IsNullOrWhiteSpace(displayName))
                     displayName = "Player " + player.Id.Substring(0, Math.Min(6, player.Id.Length));
 
-                members.Add(new RECONOnlinePartyMember(player.Id, displayName));
+                bool isReady = player.Properties.TryGetValue("recon_ready", out var readyProperty) &&
+                               string.Equals(readyProperty.Value, "true", StringComparison.OrdinalIgnoreCase);
+                members.Add(new RECONOnlinePartyMember(player.Id, displayName, isReady));
             }
 
             string localId = AuthenticationService.Instance.PlayerId;
@@ -311,6 +401,7 @@ namespace RECON
             OnJoinCodeAvailable = null;
             OnOperationCompleted = null;
             OnPartyRosterChanged = null;
+            OnPartySettingsChanged = null;
             UnsubscribeFromSession();
         }
     }
