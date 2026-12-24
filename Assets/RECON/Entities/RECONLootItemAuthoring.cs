@@ -46,5 +46,9 @@ namespace RECON.Entities
         [GhostField] public int ReserveAmmo;
         [GhostField] public int AttachmentCategory;
         [GhostField] public int AttachmentId;
+        [GhostField] public int OpticAttachment;
+        [GhostField] public int BarrelAttachment;
+        [GhostField] public int MagazineAttachment;
+        [GhostField] public int GripAttachment;
     }
 }
