@@ -275,3 +275,19 @@ All health changes and destruction decisions are server-authoritative. Clients r
 - [ ] Barrel blast damage falls off with distance, damages armor before health and despawns once.
 - [ ] Repeated shots cannot damage an already destroyed barrel.
 - [ ] Dedicated-server and two-client tests confirm no client can author damage or destruction.
+
+## Explosive environment chain reactions
+
+`RECONDestructibleAuthoring` now exposes a Chain Reaction Radius for kind 4 explosive barrels. When a barrel detonates, the server applies its radial damage to nearby players and destructible props. Nearby barrels inside the chain radius are marked destroyed and resolve their own blast in the same server simulation pass when encountered, allowing cascades through groups of barrels. Weak wall/door/window props inside the blast radius take the same distance-falloff damage and despawn when their health reaches zero.
+
+Chain reactions are server-authoritative. Each barrel is marked destroyed before its blast is processed, preventing repeat detonation. The chain radius is independent of the blast damage radius; set it to zero to disable barrel-to-barrel chaining. Initial authoring default is 5 metres.
+
+Current limitations: no line-of-sight occlusion for blast damage, no fire propagation, no persistent burning/fuel puddles, no debris physics, no blast impulse, and no dedicated chain-reaction sound/VFX. Prop damage uses the barrel's blast damage and radius. This system currently treats environmental blast eliminations as world damage rather than crediting the player who shot the first barrel.
+
+### Validation checklist
+- [ ] Two barrels inside the chain radius both detonate exactly once.
+- [ ] A barrel outside chain radius but inside blast radius takes damage and can be destroyed by sufficient blast damage.
+- [ ] Weak destructible props lose health by distance falloff and despawn at zero.
+- [ ] Players receive armor-first blast damage and the EXPLOSIVE PROP HUD source.
+- [ ] Multiple cascades do not double-apply damage or access already-destroyed entities.
+- [ ] Dedicated-server and multi-client tests confirm replicated prop despawns and no client-authored explosions.
