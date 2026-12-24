@@ -164,3 +164,8 @@ The indicator updates on subsequent damage events and clears after its configure
 ## Replicated damage feedback fields
 
 `RECONPlayerVitals` includes server-written Ghost fields for a damage-feedback sequence, the latest armor and health damage amounts, a source category (`1` weapon, `2` safe zone/environment), and an armor-break sequence. The client HUD snapshot forwards these fields without granting client write authority. Sequences advance only when positive damage is applied. Armor break advances only on a transition from positive armor to zero. Low-health warning is derived locally from replicated health at 25% of maximum and is not a separate server event.
+
+
+## Client-side damage and healing presentation
+
+The HUD presentation layer may tint the screen briefly after a replicated damage event (red for health loss, blue for armor-only damage) and after an increase in the local player's replicated health (green, with a `HEALED +N` label). These are client-only visual responses; they do not alter Ghost state or decide damage/healing outcomes. No camera transform is modified by this feature.
