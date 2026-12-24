@@ -151,7 +151,7 @@ namespace RECON
             findMatchButton = CreateButton(actionRow.transform, "FIND MATCH", OnFindMatch);
             cancelButton = CreateButton(actionRow.transform, "CANCEL SEARCH", OnCancelSearch);
 
-            CreateText(root, "Party leader controls mode, squad size and matchmaking. All members must be ready.", 14, 42);
+            CreateText(root, "ONLINE MEMBERS SYNC FROM UNITY. Ready state, operator picks and matchmaking are still local prototype features.", 14, 48);
         }
 
         private void Refresh()
