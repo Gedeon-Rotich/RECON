@@ -72,3 +72,10 @@ The ECS gameplay HUD adds a brief, low-opacity full-screen tint beneath the othe
 ## Healing controls and status
 
 The gameplay HUD includes a **HEAL** touch button and keyboard `H` request. The button sends a one-shot input request; it does not heal locally. ECS snapshots display bandage/medkit counts and the server-replicated channel progress. The status identifies the item being used and reminds players that movement or firing cancels the action. The server consumes the item only on completion and cancels without consumption on incoming damage, movement, or firing. The older MonoBehaviour prototype displays an ECS-only label because its healing logic has not been migrated.
+
+
+## Healing progress ring and character animation bridge
+
+The gameplay HUD draws a 24-segment circular progress ring while the server-replicated healing channel is active. Segments fill clockwise as HealProgress advances and disappear when the action ends or is interrupted. The ring is presentation-only; it does not drive the server timer.
+
+Assets/Scripts/RECON/RECONHealingAnimationBridge.cs is an optional presentation component for the player visual hierarchy. Add it beside the character Animator, assign the Animator, and ensure the Animator Controller has a Boolean parameter (default IsHealing) plus optional Trigger parameters (HealStart and HealStop). The bridge listens to the local owned-player Ghost snapshot and toggles the animation state on healing start/stop. Create and assign an appropriate first-aid/kneeling animation state and transitions in the Animator Controller; no animation clip or rig is bundled.
