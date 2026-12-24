@@ -50,14 +50,15 @@ namespace RECON.Entities
                     case 2: { var ws = weapon.ValueRW; int before = ws.ReserveAmmo; ws.ReserveAmmo = math.min(300, ws.ReserveAmmo + loot.Amount); accepted = ws.ReserveAmmo > before; weapon.ValueRW = ws; if (accepted) { var activeInventory = inventory.ValueRW; StoreActiveAmmo(ref activeInventory, ws); inventory.ValueRW = activeInventory; } break; }
                     case 3:
                     {
-                        int slot = inventory.ValueRO.Slot1Type == 0 ? 1 : inventory.ValueRO.Slot2Type == 0 ? 2 : -1;
+                        int slot = inventory.ValueRO.Slot0Type == 0 ? 0 : inventory.ValueRO.Slot1Type == 0 ? 1 : inventory.ValueRO.Slot2Type == 0 ? 2 : -1;
                         if (slot < 0 || loot.WeaponClass < 1 || loot.WeaponClass > 5) break;
                         var inv = inventory.ValueRW;
                         int capacity = loot.WeaponClass == 2 ? 35 : loot.WeaponClass == 3 ? 8 : loot.WeaponClass == 4 ? 5 : loot.WeaponClass == 5 ? 15 : 30;
                         int defaultReserve = loot.WeaponClass == 1 ? 120 : loot.WeaponClass == 2 ? 90 : loot.WeaponClass == 3 ? 40 : loot.WeaponClass == 4 ? 25 : 60;
                         int magazine = loot.MagazineAmmo >= 0 ? math.clamp(loot.MagazineAmmo, 0, capacity) : capacity;
                         int reserve = loot.ReserveAmmo >= 0 ? math.clamp(loot.ReserveAmmo, 0, 300) : defaultReserve;
-                        if (slot == 1) { inv.Slot1Type = loot.WeaponClass; inv.Slot1Magazine = magazine; inv.Slot1Reserve = reserve; }
+                        if (slot == 0) { inv.Slot0Type = loot.WeaponClass; inv.Slot0Magazine = magazine; inv.Slot0Reserve = reserve; }
+                        else if (slot == 1) { inv.Slot1Type = loot.WeaponClass; inv.Slot1Magazine = magazine; inv.Slot1Reserve = reserve; }
                         else { inv.Slot2Type = loot.WeaponClass; inv.Slot2Magazine = magazine; inv.Slot2Reserve = reserve; }
                         inventory.ValueRW = inv;
                         accepted = true;
