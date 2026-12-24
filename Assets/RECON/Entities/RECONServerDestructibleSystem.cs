@@ -7,8 +7,8 @@ using Unity.Transforms;
 namespace RECON.Entities
 {
     /// <summary>
-    /// Resolves destroyed explosive barrels on the server. Ordinary props are despawned
-    /// by the weapon system; barrels remain replicated until this blast has been applied.
+    /// Resolves destroyed explosive props on the server. Nearby explosive barrels are
+    /// armed for the next simulation tick; weak props take radial blast damage.
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
@@ -23,6 +23,10 @@ namespace RECON.Entities
         public void OnUpdate(ref SystemState state)
         {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
+            var propsQuery = state.EntityManager.CreateEntityQuery(
+                ComponentType.ReadWrite<RECONDestructible>(),
+                ComponentType.ReadOnly<LocalTransform>());
+            var propEntities = propsQuery.ToEntityArray(Allocator.Temp);
 
             foreach (var (prop, transform, entity) in
                      SystemAPI.Query<RefRO<RECONDestructible>, RefRO<LocalTransform>>()
@@ -34,6 +38,7 @@ namespace RECON.Entities
 
                 float3 blastCenter = transform.ValueRO.Position;
                 float radius = math.max(0.1f, destructible.BlastRadius);
+                float chainRadius = math.max(0f, destructible.ChainReactionRadius);
                 int maximumDamage = math.max(1, destructible.BlastDamage);
 
                 foreach (var (vitalsRef, playerTransform) in
@@ -61,7 +66,7 @@ namespace RECON.Entities
                     {
                         vitals.LastArmorDamage = absorbed;
                         vitals.LastHealthDamage = healthDamage;
-                        vitals.LastDamageSource = 7; // destructible explosive prop
+                        vitals.LastDamageSource = 7;
                         vitals.DamageFeedbackSequence++;
                         vitals.DamageReceived += actualDamage;
                         if (armorBefore > 0 && vitals.Armor == 0)
@@ -69,7 +74,7 @@ namespace RECON.Entities
 
                         float3 towardBlast = math.normalizesafe(
                             blastCenter - playerTransform.ValueRO.Position,
-                            new float3(0f, 0f, 1f));
+                            new float3(0f, 0f, 0f));
                         float3 localDirection = math.mul(
                             math.inverse(playerTransform.ValueRO.Rotation), towardBlast);
                         float2 horizontal = math.normalizesafe(
@@ -84,11 +89,53 @@ namespace RECON.Entities
                     {
                         vitals.Health = 0;
                         vitals.IsEliminated = true;
-                        vitals.LastKillerNetworkId = 0; // world/environmental destruction
+                        vitals.LastKillerNetworkId = 0;
                         vitals.EliminationSequence++;
                     }
 
                     vitalsRef.ValueRW = vitals;
+                }
+
+                // Blast pressure damages weak structures and arms nearby barrels.
+                for (int i = 0; i < propEntities.Length; i++)
+                {
+                    Entity otherEntity = propEntities[i];
+                    if (otherEntity == entity || !state.EntityManager.Exists(otherEntity))
+                        continue;
+
+                    var other = state.EntityManager.GetComponentData<RECONDestructible>(otherEntity);
+                    if (other.IsDestroyed)
+                        continue;
+                    var otherTransform = state.EntityManager.GetComponentData<LocalTransform>(otherEntity);
+                    float distance = math.distance(blastCenter, otherTransform.Position);
+                    if (distance >= radius)
+                        continue;
+
+                    if (other.Kind == 4 && distance <= chainRadius)
+                    {
+                        other.Health = 0;
+                        other.IsDestroyed = true;
+                        other.DestructionSequence++;
+                        state.EntityManager.SetComponentData(otherEntity, other);
+                        continue;
+                    }
+
+                    float propFalloff = 1f - math.saturate(distance / radius);
+                    int propDamage = math.max(1, (int)math.round(maximumDamage * propFalloff));
+                    other.Health = math.max(0, other.Health - propDamage);
+                    if (other.Health == 0)
+                    {
+                        other.IsDestroyed = true;
+                        other.DestructionSequence++;
+                        if (other.Kind == 4)
+                            state.EntityManager.SetComponentData(otherEntity, other);
+                        else
+                            ecb.DestroyEntity(otherEntity);
+                    }
+                    else
+                    {
+                        state.EntityManager.SetComponentData(otherEntity, other);
+                    }
                 }
 
                 ecb.DestroyEntity(entity);
@@ -96,6 +143,8 @@ namespace RECON.Entities
 
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
+            propEntities.Dispose();
+            propsQuery.Dispose();
         }
     }
 }
