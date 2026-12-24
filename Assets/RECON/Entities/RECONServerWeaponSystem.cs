@@ -251,11 +251,22 @@ namespace RECON.Entities
                                     {
                                         int incomingDamage = math.max(1,
                                             (int)math.round(weaponConfig.Damage * damageMultiplier));
+                                        int armorBeforeHit = vitals.Armor;
                                         int absorbed = math.min(vitals.Armor, incomingDamage);
                                         vitals.Armor -= absorbed;
                                         int healthDamage = incomingDamage - absorbed;
-                                        int actualDamage = absorbed + math.min(vitals.Health, healthDamage);
-                                        vitals.Health = math.max(0, vitals.Health - healthDamage);
+                                        int appliedHealthDamage = math.min(vitals.Health, healthDamage);
+                                        int actualDamage = absorbed + appliedHealthDamage;
+                                        vitals.Health -= appliedHealthDamage;
+                                        vitals.LastArmorDamage = absorbed;
+                                        vitals.LastHealthDamage = appliedHealthDamage;
+                                        vitals.LastDamageSource = 1;
+                                        if (actualDamage > 0)
+                                        {
+                                            vitals.DamageFeedbackSequence++;
+                                            if (armorBeforeHit > 0 && vitals.Armor == 0)
+                                                vitals.ArmorBreakSequence++;
+                                        }
 
                                         if (actualDamage > 0)
                                         {
