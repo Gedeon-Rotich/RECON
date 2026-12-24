@@ -85,6 +85,7 @@ namespace RECON.Entities
         public InputEvent DisarmMine;
         public InputEvent DeployTripwire;
         public InputEvent DeployBarricade;
+        public InputEvent InteractDoor;
         public bool GrenadeHeld;
         public bool SmokeGrenadeHeld;
         public bool FlashbangHeld;
