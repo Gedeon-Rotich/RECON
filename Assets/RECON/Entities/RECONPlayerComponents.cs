@@ -77,6 +77,7 @@ namespace RECON.Entities
         public InputEvent DropWeapon;
         public InputEvent UseHeal;
         public InputEvent ThrowGrenade;
+        public InputEvent DisarmMine;
         public bool GrenadeHeld;
         public bool SmokeGrenadeHeld;
         public bool FlashbangHeld;
