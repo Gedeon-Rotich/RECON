@@ -1,0 +1,136 @@
+using Unity.Burst;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+using UnityEngine;
+
+namespace RECON.Entities
+{
+    /// <summary>
+    /// Collects local keyboard and RECON mobile HUD input for the locally owned Ghost.
+    /// Input is captured in Netcode's input group and sent through its command stream.
+    /// </summary>
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(GhostInputSystemGroup))]
+    public partial struct RECONPlayerInputSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<NetworkStreamInGame>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (input, config) in
+                     SystemAPI.Query<RefRW<RECONPlayerInput>, RefRO<RECONPlayerMovementConfig>>()
+                         .WithAll<GhostOwnerIsLocal>())
+            {
+                float2 move = new float2(
+                    Input.GetAxisRaw("Horizontal"),
+                    Input.GetAxisRaw("Vertical"));
+
+                Vector2 mobileMove = RECON.MobileInput.Move;
+                if (mobileMove.sqrMagnitude > 0.0001f)
+                    move = new float2(mobileMove.x, mobileMove.y);
+
+                move = math.normalizesafe(math.clamp(move, -1f, 1f));
+
+                float mobileYaw = RECON.MobileInput.Look.x * config.ValueRO.LookSensitivity;
+                float mouseYaw = Input.GetAxisRaw("Mouse X") * 2.5f;
+
+                input.ValueRW.Move = move;
+                input.ValueRW.LookYaw = mobileYaw + mouseYaw;
+                input.ValueRW.Jump =
+                    RECON.MobileInput.JumpPressed || Input.GetKeyDown(KeyCode.Space);
+                input.ValueRW.Sprint =
+                    RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
+                input.ValueRW.Crouch =
+                    RECON.MobileInput.CrouchHeld || Input.GetKey(KeyCode.LeftControl);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Predicted, deterministic basic locomotion. The same input is simulated by
+    /// the owning client and server so Netcode can reconcile predicted transforms.
+    /// Collision/ground probing will be added with the ECS physics integration.
+    /// </summary>
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation | WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+    public partial struct RECONPlayerMovementSystem : ISystem
+    {
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            float deltaTime = SystemAPI.Time.DeltaTime;
+            if (deltaTime <= 0f)
+                return;
+
+            foreach (var (input, movement, config, transform) in
+                     SystemAPI.Query<
+                         RefRO<RECONPlayerInput>,
+                         RefRW<RECONPlayerMovementState>,
+                         RefRO<RECONPlayerMovementConfig>,
+                         RefRW<LocalTransform>>()
+                         .WithAll<Simulate>())
+            {
+                var settings = config.ValueRO;
+                var command = input.ValueRO;
+                var movementState = movement.ValueRW;
+                var localTransform = transform.ValueRW;
+
+                // Apply camera-look yaw before calculating camera-relative movement.
+                if (math.abs(command.LookYaw) > 0.0001f)
+                {
+                    localTransform.Rotation = math.normalize(math.mul(
+                        localTransform.Rotation,
+                        quaternion.RotateY(math.radians(command.LookYaw))));
+                }
+
+                float3 forward = math.mul(localTransform.Rotation, new float3(0f, 0f, 1f));
+                float3 right = math.mul(localTransform.Rotation, new float3(1f, 0f, 0f));
+                float3 planarMove = right * command.Move.x + forward * command.Move.y;
+                planarMove = math.normalizesafe(planarMove) *
+                    (command.Crouch
+                        ? settings.CrouchSpeed
+                        : command.Sprint ? settings.SprintSpeed : settings.WalkSpeed);
+
+                localTransform.Position += planarMove * deltaTime;
+
+                movementState.IsCrouching = command.Crouch;
+
+                bool grounded = localTransform.Position.y <= settings.GroundHeight + 0.001f;
+                if (grounded)
+                {
+                    localTransform.Position.y = settings.GroundHeight;
+                    movementState.VerticalVelocity = 0f;
+                }
+
+                if (grounded && command.Jump && settings.Gravity > 0f)
+                {
+                    movementState.VerticalVelocity =
+                        math.sqrt(settings.JumpHeight * 2f * settings.Gravity);
+                    grounded = false;
+                }
+
+                if (!grounded)
+                {
+                    movementState.VerticalVelocity -= settings.Gravity * deltaTime;
+                    localTransform.Position.y += movementState.VerticalVelocity * deltaTime;
+
+                    if (localTransform.Position.y <= settings.GroundHeight)
+                    {
+                        localTransform.Position.y = settings.GroundHeight;
+                        movementState.VerticalVelocity = 0f;
+                        grounded = true;
+                    }
+                }
+
+                movementState.IsGrounded = grounded;
+                movement.ValueRW = movementState;
+                transform.ValueRW = localTransform;
+            }
+        }
+    }
+}
