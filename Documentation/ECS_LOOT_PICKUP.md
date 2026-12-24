@@ -3,7 +3,8 @@
 Status: Initial server-authoritative pickup path committed. Unity import, Ghost baking, compilation, multiplayer replication and Android tests remain pending.
 
 ## Implemented
-- Keyboard E and the existing mobile Pickup button produce a Netcode InputEvent on the player Ghost.
+- Keyboard E and the mobile Pickup button produce a Netcode InputEvent on the player Ghost.
+- Keyboard G and the mobile Drop button produce a separate server-validated weapon-drop InputEvent.
 - RECONLootItemAuthoring bakes pickup kind, amount and allowed pickup radius.
 - RECONServerLootPickupSystem runs on the server and accepts requests only during an active match from living players.
 - The server chooses the nearest item within its configured radius and applies health, armor or ammunition within capacity limits.
@@ -91,7 +92,7 @@ These are prototype tuning values, not final balance. The current hitscan implem
 - The dedicated server accepts only populated slot indices, saves the outgoing weapon's ammo, loads the selected slot's ammo and applies that weapon's server profile.
 - Switching is rejected while a reload is in progress.
 - The ECS HUD displays the active weapon and all three slot labels.
-- The player can hold up to three weapons. Weapon dropping, attachments, weapon-specific ammo types, magazine pickup matching and world weapon replacement are not implemented yet.
+- The player can hold up to three weapons. Weapon attachments, weapon-specific ammo pools and magazine pickup matching are not implemented yet.
 
 ### Weapon pickup prefab
 Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Class**. The server grants the new weapon a prototype magazine/reserve loadout (30/90) and inserts it into the first free extra slot. If no extra slot is free, the pickup is not consumed.
@@ -104,3 +105,26 @@ Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Cla
 - [ ] Each weapon uses the expected fire cadence, damage, range and magazine capacity.
 - [ ] Weapon pickups fill a free slot and remain available when inventory is full.
 - [ ] Dedicated server rejects malformed or unpopulated slot requests.
+## Server-authoritative weapon dropping
+
+`RECONServerWeaponDropSystem.cs` handles the Drop request on the dedicated server after the weapon simulation system.
+
+### Configure drop prefabs
+1. Create one replicated, non-owned Ghost pickup prefab for each weapon class you want players to drop.
+2. Each prefab must include `RECONLootItemAuthoring` configured as **Weapon**, its matching **Weapon Class**, and the Ghost Authoring Component. Register it in the Ghost collection.
+3. On the same `RECONLootSpawnerAuthoring` object in the shared multiplayer SubScene, populate **Weapon Drop Prefabs** with the class ID and matching prefab for every supported weapon.
+4. Keep these prefabs registered and available to both client and dedicated-server Ghost collections.
+
+### Drop behavior
+- Press **G** on keyboard or tap the mobile **DROP** control to drop the currently selected weapon.
+- The server rejects drops outside an active match, from eliminated players, during reload, when the selected slot is empty, or when no matching drop Ghost prefab is configured.
+- The server spawns the weapon pickup slightly in front of the player and carries the exact current magazine and reserve counts into the world pickup.
+- The dropped slot is cleared. If another weapon remains, the server automatically equips the next populated slot. If no weapon remains, firing is disabled until the player picks up another weapon.
+- Another player can collect the dropped Ghost through the existing server pickup system. The exact dropped ammunition is restored to the new owner's slot.
+- Dropped weapons use the configured Ghost prefab visuals and pickup radius. Add a collider and suitable visual model to each prefab.
+
+### Remaining limitations
+- The current implementation drops only the selected weapon; there is no inventory drag/drop or slot-specific drop selection.
+- No drop cooldown, world despawn timer, weapon collision settling, weapon-specific ammo pools, attachments or weapon swap-on-full behavior yet.
+- The server does not yet enforce a minimum distance from walls or prevent drops inside inaccessible geometry.
+- Validate Ghost prefab registration, server spawning, replicated despawn/pickup, ammo preservation and simultaneous player drops in Unity.
