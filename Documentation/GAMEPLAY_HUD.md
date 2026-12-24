@@ -79,3 +79,11 @@ The gameplay HUD includes a **HEAL** touch button and keyboard `H` request. The 
 The gameplay HUD draws a 24-segment circular progress ring while the server-replicated healing channel is active. Segments fill clockwise as HealProgress advances and disappear when the action ends or is interrupted. The ring is presentation-only; it does not drive the server timer.
 
 Assets/Scripts/RECON/RECONHealingAnimationBridge.cs is an optional presentation component for the player visual hierarchy. Add it beside the character Animator, assign the Animator, and ensure the Animator Controller has a Boolean parameter (default IsHealing) plus optional Trigger parameters (HealStart and HealStop). The bridge listens to the local owned-player Ghost snapshot and toggles the animation state on healing start/stop. Create and assign an appropriate first-aid/kneeling animation state and transitions in the Animator Controller; no animation clip or rig is bundled.
+
+## Character audio presentation
+
+Assets/Scripts/RECON/RECONAudioPresentation.cs provides an optional client-side spatial audio emitter. Attach it to each player character's visual root, assign an AudioSource and clips, and configure the minimum/maximum distance. The component exposes Animation Event-callable methods: PlayFootstep, PlayWeaponFire, and PlayReload. Add footstep events to the walk/run animation clips and fire/reload events to the matching character or weapon animation clips. Assign several footstep clips to enable light random variation.
+
+The healing animation bridge now plays optional start, completion, and interruption clips from replicated healing state. Completion is distinguished by the server-incremented HealSequence; a cancelled channel plays the cancel cue. Leave any clip unassigned to keep that cue silent. Audio is spatialized locally and is not itself replicated. For remote characters, their Animator/animation-event presentation must be active on each client; weapon fire/reload animation events still need to be connected to the final weapon animation controller. No audio assets are bundled.
+
+Validation: assign licensed audio assets and verify spatial rolloff, animation event timing, overlap/voice limits, and Android performance in Unity. The scripts are committed but have not been compiled or tested in Unity.
