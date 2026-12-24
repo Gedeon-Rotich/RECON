@@ -47,6 +47,8 @@ namespace RECON.Entities
         [GhostField] public int SmokeGrenades;
         [GhostField] public int Flashbangs;
         [GhostField] public int ProximityMines;
+        [GhostField] public int Tripwires;
+        [GhostField] public int Barricades;
         [GhostField] public float FlashRemaining;
         [GhostField] public bool IsHealing;
         [GhostField] public float HealProgress;
@@ -78,6 +80,8 @@ namespace RECON.Entities
         public InputEvent UseHeal;
         public InputEvent ThrowGrenade;
         public InputEvent DisarmMine;
+        public InputEvent DeployTripwire;
+        public InputEvent DeployBarricade;
         public bool GrenadeHeld;
         public bool SmokeGrenadeHeld;
         public bool FlashbangHeld;
@@ -212,6 +216,9 @@ namespace RECON.Entities
         public float2 Center;
     }
 
+    /// <summary>Server-local deployable placement cooldown.</summary>
+    public struct RECONDeployablePlacementState : IComponentData { public float NextAllowedTime; }
+
     /// <summary>Server-local cooldown state for throwable requests.</summary>
     public struct RECONGrenadeThrowState : IComponentData
     {
@@ -270,6 +277,29 @@ namespace RECON.Entities
         public float FlashDuration;
         public float MineTriggerRadius;
         public float MineDamage;
+    }
+
+    /// <summary>Replicated tripwire or barricade state.</summary>
+    public struct RECONDeployable : IComponentData
+    {
+        [GhostField] public int OwnerNetworkId;
+        [GhostField] public int Kind;
+        [GhostField] public bool Triggered;
+        [GhostField] public int TriggerSequence;
+        [GhostField] public int Health;
+        [GhostField] public int MaxHealth;
+        [GhostField] public float WireHalfLength;
+    }
+    public struct RECONDeployableConfig : IComponentData
+    {
+        public Entity TripwirePrefab;
+        public Entity BarricadePrefab;
+        public int MaximumTripwires;
+        public int MaximumBarricades;
+        public float PlacementDistance;
+        public float PlacementCooldown;
+        public float TripwireHalfLength;
+        public int BarricadeHealth;
     }
 
     [DisallowMultipleComponent]
@@ -355,6 +385,7 @@ namespace RECON.Entities
                 });
                 AddComponent<RECONPlayerInput>(entity);
                 AddComponent<RECONGrenadeThrowState>(entity);
+                AddComponent<RECONDeployablePlacementState>(entity);
                 AddComponent<RECONCombatStats>(entity);
                 AddComponent(entity, new RECONWeaponInventory
                 {
