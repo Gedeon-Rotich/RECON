@@ -125,6 +125,17 @@ namespace RECON.Entities
                         }
                         break;
                     }
+                    case 8:
+                    {
+                        int smokeCap = grenadeConfigQuery.IsEmptyIgnoreFilter
+                            ? 3 : grenadeConfigQuery.GetSingleton<RECONGrenadeConfig>().MaximumSmokeInventory;
+                        if (playerVitals.SmokeGrenades < smokeCap)
+                        {
+                            playerVitals.SmokeGrenades = math.min(smokeCap, playerVitals.SmokeGrenades + loot.Amount);
+                            accepted = true;
+                        }
+                        break;
+                    }
                 }
 
                 if (!accepted) continue;
