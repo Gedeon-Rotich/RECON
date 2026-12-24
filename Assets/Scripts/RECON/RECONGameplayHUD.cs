@@ -37,6 +37,7 @@ namespace RECON
         private Text healingStatusText;
         private Text healButtonText;
         private Text grenadeButtonText;
+        private Text smokeGrenadeButtonText;
         private readonly Image[] healingRingSegments = new Image[24];
         private Image screenFlash;
         private Color screenFlashColor = Color.clear;
@@ -351,7 +352,7 @@ namespace RECON
             grenadeRect.anchorMin = new Vector2(0.5f, 0f);
             grenadeRect.anchorMax = new Vector2(0.5f, 0f);
             grenadeRect.pivot = new Vector2(0.5f, 0f);
-            grenadeRect.anchoredPosition = new Vector2(220f, 245f);
+            grenadeRect.anchoredPosition = new Vector2(145f, 245f);
             grenadeRect.sizeDelta = new Vector2(170f, 58f);
             Image grenadeImage = grenadeButtonObject.GetComponent<Image>();
             grenadeImage.color = new Color(0.24f, 0.12f, 0.06f, 0.92f);
@@ -362,7 +363,25 @@ namespace RECON
                 Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
             grenadeButtonText.fontSize = Mathf.Max(16, textSize - 5);
             grenadeButtonText.raycastTarget = false;
-            grenadeButtonText.text = "HOLD TO COOK  [T]";
+            grenadeButtonText.text = "FRAG  [T]";
+            GameObject smokeButtonObject = new GameObject("ThrowSmokeGrenadeButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            smokeButtonObject.transform.SetParent(root, false);
+            RectTransform smokeRect = smokeButtonObject.GetComponent<RectTransform>();
+            smokeRect.anchorMin = new Vector2(0.5f, 0f);
+            smokeRect.anchorMax = new Vector2(0.5f, 0f);
+            smokeRect.pivot = new Vector2(0.5f, 0f);
+            smokeRect.anchoredPosition = new Vector2(330f, 245f);
+            smokeRect.sizeDelta = new Vector2(170f, 58f);
+            Image smokeImage = smokeButtonObject.GetComponent<Image>();
+            smokeImage.color = new Color(0.12f, 0.22f, 0.25f, 0.92f);
+            Button smokeButton = smokeButtonObject.GetComponent<Button>();
+            smokeButton.targetGraphic = smokeImage;
+            smokeButtonObject.AddComponent<MobileControlButton>().Configure(MobileControlAction.SmokeGrenade);
+            smokeGrenadeButtonText = CreateText("SmokeGrenadeButtonLabel", smokeRect, new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(160f, 48f), TextAnchor.MiddleCenter);
+            smokeGrenadeButtonText.fontSize = Mathf.Max(16, textSize - 5);
+            smokeGrenadeButtonText.raycastTarget = false;
+            smokeGrenadeButtonText.text = "SMOKE  [Y]";
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
             flashObject.transform.SetAsFirstSibling();
@@ -461,8 +480,11 @@ namespace RECON
                 lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                 healButtonText.text = "HEAL  B:" + ecsSnapshot.Bandages + "  M:" + ecsSnapshot.Medkits;
                 grenadeButtonText.text = MobileInput.GrenadeHeld
-                    ? "COOKING · RELEASE TO THROW  x" + ecsSnapshot.Grenades
-                    : "GRENADE  x" + ecsSnapshot.Grenades;
+                    ? "COOKING FRAG · RELEASE  x" + ecsSnapshot.Grenades
+                    : "FRAG  x" + ecsSnapshot.Grenades;
+                smokeGrenadeButtonText.text = MobileInput.SmokeGrenadeHeld
+                    ? "COOKING SMOKE · RELEASE  x" + ecsSnapshot.SmokeGrenades
+                    : "SMOKE  x" + ecsSnapshot.SmokeGrenades;
                 healingStatusText.text = ecsSnapshot.IsHealing
                     ? (ecsSnapshot.HealItemKind == 1 ? "USING BANDAGE" : "USING MEDKIT") + "  ·  MOVE/FIRE TO CANCEL"
                     : string.Empty;
@@ -511,7 +533,8 @@ namespace RECON
                     healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                     lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                     healButtonText.text = "HEAL  [ECS]";
-                    grenadeButtonText.text = "GRENADE  [ECS]";
+                    grenadeButtonText.text = "FRAG  [ECS]";
+                    smokeGrenadeButtonText.text = "SMOKE  [ECS]";
                     healingStatusText.text = string.Empty;
                     UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  " + Mathf.CeilToInt(playerHealth.CurrentArmor) + " / " + Mathf.CeilToInt(playerHealth.MaxArmor);
@@ -524,7 +547,8 @@ namespace RECON
                     healthText.color = healthColor;
                     lowHealthText.text = string.Empty;
                     healButtonText.text = "HEAL  [H]";
-                    grenadeButtonText.text = "GRENADE  [T]";
+                    grenadeButtonText.text = "FRAG  [T]";
+                    smokeGrenadeButtonText.text = "SMOKE  [Y]";
                     healingStatusText.text = string.Empty;
                     UpdateHealingRing(false, 0f);
                     armorText.text = "ARMOR  --";
