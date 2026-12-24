@@ -6,8 +6,8 @@ using UnityEngine;
 namespace RECON.Entities
 {
     /// <summary>
-    /// Turns replicated weapon state changes from every player Ghost into local 3D audio.
-    /// The server remains authoritative; this client-only system never writes Ghost state.
+    /// Converts replicated shot, reload and impact events from all player Ghosts
+    /// into local 3D audio. This presentation system never changes gameplay state.
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
@@ -16,6 +16,7 @@ namespace RECON.Entities
         private struct PlaybackState
         {
             public int ShotSequence;
+            public int ImpactSequence;
             public bool IsReloading;
         }
 
@@ -33,7 +34,6 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            // Reclaim state for despawned Ghosts so repeated matches cannot grow this map forever.
             var trackedEntities = playbackByGhost.GetKeyArray(Allocator.Temp);
             for (int i = 0; i < trackedEntities.Length; i++)
             {
@@ -49,27 +49,36 @@ namespace RECON.Entities
             {
                 var current = weapon.ValueRO;
                 var position = transform.ValueRO.Position;
+                var currentPosition = new Vector3(position.x, position.y, position.z);
 
                 if (!playbackByGhost.TryGetValue(entity, out var previous))
                 {
-                    // Establish a baseline on first observation; do not replay historical events.
+                    // Baseline prevents old combat sounds from replaying on join or Ghost relevancy entry.
                     playbackByGhost.TryAdd(entity, new PlaybackState
                     {
                         ShotSequence = current.ShotSequence,
+                        ImpactSequence = current.ImpactSequence,
                         IsReloading = current.IsReloading
                     });
                     continue;
                 }
 
                 if (current.ShotSequence != previous.ShotSequence)
-                    RECONWorldAudioEmitter.PlayWeaponFireAt(new Vector3(position.x, position.y, position.z));
+                    RECONWorldAudioEmitter.PlayWeaponFireAt(current.ShotWeaponType, currentPosition);
 
                 if (current.IsReloading && !previous.IsReloading)
-                    RECONWorldAudioEmitter.PlayReloadAt(new Vector3(position.x, position.y, position.z));
+                    RECONWorldAudioEmitter.PlayReloadAt(current.ShotWeaponType, currentPosition);
+
+                if (current.ImpactSequence != previous.ImpactSequence)
+                {
+                    var impactPosition = new Vector3(current.ImpactX, current.ImpactY, current.ImpactZ);
+                    RECONWorldAudioEmitter.PlayImpactAt(current.ImpactKind, impactPosition);
+                }
 
                 playbackByGhost[entity] = new PlaybackState
                 {
                     ShotSequence = current.ShotSequence,
+                    ImpactSequence = current.ImpactSequence,
                     IsReloading = current.IsReloading
                 };
             }
