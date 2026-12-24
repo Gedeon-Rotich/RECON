@@ -17,6 +17,7 @@ namespace RECON.Entities
         [GhostField] public float ChainReactionRadius;
         [GhostField] public bool DoorOpen;
         [GhostField] public bool DoorLocked;
+        [GhostField] public int RequiredKeycard; // 0 none, 1 blue, 2 red, 3 gold
         [GhostField] public float DespawnRemaining;
         public int ClientPresentedSequence;
     }
@@ -34,6 +35,7 @@ namespace RECON.Entities
         [SerializeField, Min(1)] private int blastDamage = 100;
         [SerializeField, Min(0f)] private float chainReactionRadius = 5f;
         [SerializeField] private bool doorLocked;
+        [SerializeField, Range(0, 3)] private int requiredKeycard;
 
         private sealed class Baker : Baker<RECONDestructibleAuthoring>
         {
@@ -48,7 +50,8 @@ namespace RECON.Entities
                     BlastRadius = Mathf.Max(1f, authoring.blastRadius),
                     BlastDamage = Mathf.Max(1, authoring.blastDamage),
                     ChainReactionRadius = Mathf.Max(0f, authoring.chainReactionRadius),
-                    DoorLocked = authoring.doorLocked
+                    DoorLocked = authoring.doorLocked,
+                    RequiredKeycard = Mathf.Clamp(authoring.requiredKeycard, 0, 3)
                 });
             }
         }
