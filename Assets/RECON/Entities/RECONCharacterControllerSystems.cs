@@ -99,7 +99,6 @@ public partial struct RECONCharacterPhysicsUpdateSystem : ISystem
 
 [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
 [UpdateAfter(typeof(PredictedFixedStepSimulationSystemGroup))]
-[UpdateAfter(typeof(RECONCharacterControllerInputSystem))]
 [UpdateBefore(typeof(TransformSystemGroup))]
 [BurstCompile]
 public partial struct RECONCharacterVariableUpdateSystem : ISystem
