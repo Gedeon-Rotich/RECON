@@ -7,6 +7,7 @@ namespace RECON.Entities
     public struct RECONLootSpawner : IComponentData { public uint RandomSeed; }
     public struct RECONLootSpawnPoint : IBufferElementData { public float3 Position; }
     public struct RECONLootTableEntry : IBufferElementData { public Entity Prefab; public float Weight; }
+    public struct RECONWeaponDropPrefab : IBufferElementData { public int WeaponClass; public Entity Prefab; }
     public struct RECONLootSpawnedTag : IComponentData { }
 
     /// <summary>Bakes server loot spawn points and a weighted table of Ghost pickup prefabs.</summary>
@@ -14,8 +15,10 @@ namespace RECON.Entities
     public sealed class RECONLootSpawnerAuthoring : MonoBehaviour
     {
         [System.Serializable] private struct LootEntry { public GameObject prefab; [Min(0.01f)] public float weight; }
+        [System.Serializable] private struct WeaponDropEntry { [Range(1, 5)] public int weaponClass; public GameObject prefab; }
         [SerializeField] private Transform[] spawnPoints;
         [SerializeField] private LootEntry[] lootTable;
+        [SerializeField] private WeaponDropEntry[] weaponDropPrefabs;
         [SerializeField, Min(1)] private uint randomSeed = 73421;
         private sealed class Baker : Baker<RECONLootSpawnerAuthoring>
         {
@@ -27,6 +30,13 @@ namespace RECON.Entities
                 if (authoring.spawnPoints != null)
                     foreach (var point in authoring.spawnPoints)
                         if (point != null) points.Add(new RECONLootSpawnPoint { Position = point.position });
+                var drops = AddBuffer<RECONWeaponDropPrefab>(entity);
+                if (authoring.weaponDropPrefabs != null)
+                    foreach (var entry in authoring.weaponDropPrefabs)
+                    {
+                        if (entry.prefab == null || entry.weaponClass < 1 || entry.weaponClass > 5) continue;
+                        drops.Add(new RECONWeaponDropPrefab { WeaponClass = entry.weaponClass, Prefab = GetEntity(entry.prefab, TransformUsageFlags.Dynamic) });
+                    }
                 var table = AddBuffer<RECONLootTableEntry>(entity);
                 if (authoring.lootTable != null)
                     foreach (var entry in authoring.lootTable)
