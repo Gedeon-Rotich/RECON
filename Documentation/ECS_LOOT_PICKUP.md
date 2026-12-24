@@ -232,4 +232,16 @@ Assign separate weighted loot table entries and use the existing Ghost pickup pr
 - Pickup kind **11** grants tripwire charges (cap 3); kind **12** grants barricade charges (cap 2).
 - Press **O** or tap **WIRE** to place an alarm tripwire ahead of the player. It spans 3 metres and triggers once when a non-owner player crosses within 0.45 metres of its line. The triggered state replicates; this first version does not deal damage.
 - Press **P** or tap **COVER** to place a barricade ahead of the player. The barricade prefab needs a Ghost Authoring Component, `RECONDeployableGhostAuthoring`, and a baked Unity Physics collider. Weapon hits reduce its 250-point default durability until it despawns.
-- Add `RECONDeployableAuthoring` once to the shared multiplayer Entities SubScene and assign both prefabs. Register both in the Ghost Collection. Placement uses a fixed forward offset and cooldown; terrain snapping, overlap validation, team filtering and placement preview remain future work.
+- Add `RECONDeployableAuthoring` once to the shared multiplayer Entities SubScene and assign both prefabs. Register both in the Ghost Collection. Placement uses a server-validated forward offset and cooldown. The server raycasts down to snap the item to walkable ground, rejects steep surfaces and obstructed approach paths, prevents overlap with existing deployables, and avoids spawning inside another player. Placement rotation follows the ground normal. The client shows a lightweight placement footprint preview; it is advisory only, while the server performs the final checks.
+
+
+### Deployable placement validation and preview
+
+`RECONServerDeployableSystem` now requires the Unity Physics world and validates each request before consuming an item:
+- A downward server raycast must find a surface with an upward normal of at least 0.75.
+- The approach corridor must be clear of blocking colliders.
+- The placement footprint must not overlap another deployable or another player's body.
+- The placed Ghost is snapped to the hit point and rotated to align with the ground.
+- Failed requests do not consume the tripwire/barricade or start the cooldown.
+
+The local preview draws a wire line and barricade footprint near the player's forward placement point when the corresponding inventory is available. Its collision test is only a visual hint; the server remains authoritative and may reject a preview that differs due to latency, collider setup or physics-world differences.
