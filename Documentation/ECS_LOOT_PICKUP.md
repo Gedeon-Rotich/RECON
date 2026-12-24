@@ -45,3 +45,27 @@ The system processes loot entities present in the server ECS world. A server-sid
 - [ ] Ammo pickup updates the replicated HUD reserve count.
 - [ ] Server despawn is visible to every client.
 - [ ] Two-client and dedicated-server tests pass.
+
+
+## Server-side loot spawning
+
+Source files: `RECONLootSpawnerAuthoring.cs` and `RECONServerLootSpawnSystem.cs`.
+
+The spawner authoring component bakes a list of world-space spawn point positions and a weighted table of pickup Ghost prefabs. When the match enters warmup, the dedicated server selects one prefab per spawn point using the configured weights and instantiates the Ghosts. A server-side marker prevents the same world from spawning the initial loot set twice.
+
+### Editor setup
+1. Create a `RECON_LootSpawner` GameObject in the shared multiplayer Entities SubScene.
+2. Add `RECONLootSpawnerAuthoring`.
+3. Create empty child transforms at the locations where loot should appear and assign them to **Spawn Points**. The baked positions are world-space coordinates.
+4. Add each health, armor and ammunition pickup Ghost prefab to **Loot Table** and assign a positive weight. Higher weights make an item more likely; weights are relative, not percentages.
+5. Every listed prefab must include `RECONLootItemAuthoring`, Ghost Authoring Component and a visible representation. Register each in the Ghost collection.
+6. Ensure the shared SubScene is loaded by the dedicated server.
+
+The initial spawn is one item per configured point. This first pass does not yet respawn consumed loot, randomize point occupancy, enforce per-zone loot density, or use biome/building-specific tables. Use enough spawn points to cover the intended playable map and avoid placing them inside geometry.
+
+### Current limitations
+- The spawner uses a deterministic configured seed, so the same seed and table produce the same initial sequence. Change the seed between server allocations if varied layouts are desired.
+- Spawn points are baked once as world positions; moving the spawner GameObject after baking does not move them.
+- This system waits for the first player Ghost to enter warmup. If the match never starts, no loot is created.
+- Loot is currently spawned once per server world. A production multi-match process will need a per-match spawn lifecycle/reset.
+- Unity Ghost baking, server instantiation, client visibility and dedicated-server execution still require Editor/runtime validation.
