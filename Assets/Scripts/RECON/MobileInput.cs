@@ -25,6 +25,7 @@ namespace RECON
         public static bool PickupPressed { get; private set; }
         public static bool DropWeaponPressed { get; private set; }
         public static bool UseHealPressed { get; private set; }
+        public static bool ThrowGrenadePressed { get; private set; }
 
         /// <summary>Zero-based weapon slot request; -1 means none this frame.</summary>
         public static int WeaponSlotPressed { get; private set; } = -1;
@@ -64,6 +65,7 @@ namespace RECON
         public static void PressPickup() => PickupPressed = true;
         public static void PressDropWeapon() => DropWeaponPressed = true;
         public static void PressUseHeal() => UseHealPressed = true;
+        public static void PressThrowGrenade() => ThrowGrenadePressed = true;
 
         public static void PressWeaponSlot(int slotIndex)
         {
@@ -82,6 +84,7 @@ namespace RECON
             PickupPressed = false;
             DropWeaponPressed = false;
             UseHealPressed = false;
+            ThrowGrenadePressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
