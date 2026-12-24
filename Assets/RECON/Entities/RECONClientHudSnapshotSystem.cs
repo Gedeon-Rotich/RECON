@@ -1,6 +1,9 @@
 using System;
+using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Netcode;
+using Unity.Transforms;
 
 namespace RECON
 {
@@ -67,6 +70,10 @@ namespace RECON
         public float SafeZoneShrinkRemaining;
         public float SafeZoneCenterX;
         public float SafeZoneCenterY;
+        public bool NearbyArmedMine;
+        public float NearbyMineDistance;
+        public float NearbyMineDirectionX;
+        public float NearbyMineDirectionZ;
     }
 
     /// <summary>
@@ -90,9 +97,12 @@ namespace RECON.Entities
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial struct RECONClientHudSnapshotSystem : ISystem
     {
+        private EntityQuery mineQuery;
+
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<RECONPlayerTag>();
+            mineQuery = state.GetEntityQuery(ComponentType.ReadOnly<RECONGrenade>(), ComponentType.ReadOnly<LocalTransform>());
         }
 
         public void OnUpdate(ref SystemState state)
@@ -103,7 +113,8 @@ namespace RECON.Entities
                          RefRO<RECONWeaponState>,
                          RefRO<RECONWeaponInventory>,
                          RefRO<RECONCombatStats>,
-                         RefRO<RECONMatchRuntime>>()
+                         RefRO<RECONMatchRuntime>,
+                         RefRO<LocalTransform>>()
                          .WithAll<RECONPlayerTag, GhostOwnerIsLocal>())
             {
                 var health = vitals.ValueRO;
@@ -111,6 +122,30 @@ namespace RECON.Entities
                 var loadout = inventory.ValueRO;
                 var stats = combat.ValueRO;
                 var matchState = match.ValueRO;
+                bool nearbyArmedMine = false;
+                float nearestMineDistance = 12f;
+                float mineDirectionX = 0f;
+                float mineDirectionZ = 0f;
+                float3 playerPosition = transform.ValueRO.Position;
+                using (var mines = mineQuery.ToEntityArray(Allocator.Temp))
+                {
+                    for (int i = 0; i < mines.Length; i++)
+                    {
+                        Entity mineEntity = mines[i];
+                        var mine = state.EntityManager.GetComponentData<RECONGrenade>(mineEntity);
+                        if (mine.GrenadeType != 4 || !mine.MineArmed || mine.Exploded)
+                            continue;
+                        float3 delta = state.EntityManager.GetComponentData<LocalTransform>(mineEntity).Position - playerPosition;
+                        float distance = math.length(delta);
+                        if (distance >= nearestMineDistance)
+                            continue;
+                        float3 localDirection = math.mul(math.inverse(transform.ValueRO.Rotation), new float3(delta.x, 0f, delta.z));
+                        nearbyArmedMine = true;
+                        nearestMineDistance = distance;
+                        mineDirectionX = localDirection.x;
+                        mineDirectionZ = localDirection.z;
+                    }
+                }
 
                 RECONClientHudEvents.Publish(new RECONClientHudSnapshot
                 {
@@ -173,7 +208,11 @@ namespace RECON.Entities
                     SafeZoneWaitRemaining = matchState.SafeZoneWaitRemaining,
                     SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining,
                     SafeZoneCenterX = matchState.SafeZoneCenter.x,
-                    SafeZoneCenterY = matchState.SafeZoneCenter.y
+                    SafeZoneCenterY = matchState.SafeZoneCenter.y,
+                    NearbyArmedMine = nearbyArmedMine,
+                    NearbyMineDistance = nearbyArmedMine ? nearestMineDistance : 0f,
+                    NearbyMineDirectionX = mineDirectionX,
+                    NearbyMineDirectionZ = mineDirectionZ
                 });
 
                 // There should be exactly one locally owned player Ghost.
