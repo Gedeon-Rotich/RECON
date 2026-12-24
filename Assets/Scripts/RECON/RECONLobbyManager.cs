@@ -81,6 +81,7 @@ namespace RECON
         [SerializeField] private RECONSquadSize selectedSquadSize = RECONSquadSize.Squad;
         [SerializeField] private string localPlayerId = "local-player";
         [SerializeField] private string localDisplayName = "Player";
+        [SerializeField] private CharacterSelectionManager characterSelectionManager;
 
         private readonly List<RECONLobbyPlayer> partyMembers =
             new List<RECONLobbyPlayer>();
@@ -94,6 +95,7 @@ namespace RECON
         public RECONSquadSize SelectedSquadSize => selectedSquadSize;
         public int CurrentSquadCapacity => (int)selectedSquadSize;
         public string PartyId => partyId;
+        public string LocalPlayerId => localPlayerId;
         public string LastError => lastError;
         public int PartyCapacity => partyCapacity;
         public int PartyCount => partyMembers.Count;
@@ -225,6 +227,16 @@ namespace RECON
             if (player == null)
                 return Fail("Player was not found in this party.");
 
+            // Only the local player's selection can drive this client's preview.
+            // Remote selections are replicated later through the online session.
+            if (playerId == localPlayerId && characterSelectionManager != null)
+            {
+                if (!characterSelectionManager.CanSelectOperator(operatorIndex))
+                    return Fail("That operator is locked or has no configured character prefab.");
+
+                characterSelectionManager.SelectOperator(operatorIndex);
+            }
+
             player.SetOperator(operatorIndex);
             lastError = string.Empty;
             OnPartyChanged?.Invoke();
@@ -232,6 +244,11 @@ namespace RECON
         }
 
         /// <summary>Sets the Battle Royale queue size. The current party must fit.</summary>
+        public void SetCharacterSelectionManager(CharacterSelectionManager manager)
+        {
+            characterSelectionManager = manager;
+        }
+
         public bool SetSquadSize(RECONSquadSize size)
         {
             if (!IsPartyLeader)
