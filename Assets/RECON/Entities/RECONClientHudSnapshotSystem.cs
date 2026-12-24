@@ -51,6 +51,8 @@ namespace RECON
         public int SmokeGrenades;
         public int Flashbangs;
         public int ProximityMines;
+        public int Tripwires;
+        public int Barricades;
         public float FlashRemaining;
         public bool IsHealing;
         public float HealProgress;
@@ -74,6 +76,7 @@ namespace RECON
         public float NearbyMineDistance;
         public float NearbyMineDirectionX;
         public float NearbyMineDirectionZ;
+        public bool NearbyTriggeredTripwire;
     }
 
     /// <summary>
@@ -98,16 +101,18 @@ namespace RECON.Entities
     public partial struct RECONClientHudSnapshotSystem : ISystem
     {
         private EntityQuery mineQuery;
+        private EntityQuery deployableQuery;
 
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<RECONPlayerTag>();
             mineQuery = state.GetEntityQuery(ComponentType.ReadOnly<RECONGrenade>(), ComponentType.ReadOnly<LocalTransform>());
+            deployableQuery = state.GetEntityQuery(ComponentType.ReadOnly<RECONDeployable>(), ComponentType.ReadOnly<LocalTransform>());
         }
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (vitals, weapon, inventory, combat, match) in
+            foreach (var (vitals, weapon, inventory, combat, match, transform) in
                      SystemAPI.Query<
                          RefRO<RECONPlayerVitals>,
                          RefRO<RECONWeaponState>,
@@ -127,6 +132,24 @@ namespace RECON.Entities
                 float mineDirectionX = 0f;
                 float mineDirectionZ = 0f;
                 float3 playerPosition = transform.ValueRO.Position;
+                bool nearbyTriggeredTripwire = false;
+                using (var deployables = deployableQuery.ToEntityArray(Allocator.Temp))
+                {
+                    for (int i = 0; i < deployables.Length; i++)
+                    {
+                        Entity deployableEntity = deployables[i];
+                        var deployable = state.EntityManager.GetComponentData<RECONDeployable>(deployableEntity);
+                        if (deployable.Kind != 1 || !deployable.Triggered)
+                            continue;
+                        float distanceSq = math.distancesq(playerPosition,
+                            state.EntityManager.GetComponentData<LocalTransform>(deployableEntity).Position);
+                        if (distanceSq <= 25f * 25f)
+                        {
+                            nearbyTriggeredTripwire = true;
+                            break;
+                        }
+                    }
+                }
                 using (var mines = mineQuery.ToEntityArray(Allocator.Temp))
                 {
                     for (int i = 0; i < mines.Length; i++)
@@ -190,6 +213,8 @@ namespace RECON.Entities
                     SmokeGrenades = health.SmokeGrenades,
                     Flashbangs = health.Flashbangs,
                     ProximityMines = health.ProximityMines,
+                    Tripwires = health.Tripwires,
+                    Barricades = health.Barricades,
                     FlashRemaining = health.FlashRemaining,
                     IsHealing = health.IsHealing,
                     HealProgress = health.HealProgress,
@@ -212,7 +237,8 @@ namespace RECON.Entities
                     NearbyArmedMine = nearbyArmedMine,
                     NearbyMineDistance = nearbyArmedMine ? nearestMineDistance : 0f,
                     NearbyMineDirectionX = mineDirectionX,
-                    NearbyMineDirectionZ = mineDirectionZ
+                    NearbyMineDirectionZ = mineDirectionZ,
+                    NearbyTriggeredTripwire = nearbyTriggeredTripwire
                 });
 
                 // There should be exactly one locally owned player Ghost.
