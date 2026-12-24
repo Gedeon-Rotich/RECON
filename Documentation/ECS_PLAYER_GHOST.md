@@ -251,7 +251,7 @@ The prefab should be visual-only for the initial implementation. The server swee
 - Post-explosion Ghost lifetime: 1.5 seconds
 - Inventory starts at zero; grenade pickups add up to four.
 
-The mobile HUD exposes a GRENADE button and shows the replicated inventory count. Desktop uses **T**. A successful throw consumes one grenade. Requests are accepted only while the match is active, the player is alive, inventory is positive, and the server cooldown has elapsed.
+The mobile HUD exposes a hold-to-cook GRENADE button and shows the replicated inventory count. Desktop uses **hold T, release to throw**. The fuse cooks while the button/key is held; the server automatically releases the grenade near fuse expiry to prevent indefinite cooking. A successful launch consumes one grenade. Cooking/launch is accepted only while the match is active, the player is alive, inventory is positive, and the server cooldown has elapsed.
 
 ### Damage and attribution
 
@@ -272,3 +272,16 @@ Validation checklist:
 - [ ] Fuse, radial falloff, armor-first damage, self-damage and kill attribution are correct.
 - [ ] Explosion audio plays once at the replicated position.
 - [ ] Test simultaneous throws, 100-player load, Ghost relevancy, dedicated-server build and Android HUD/audio.
+
+
+### Cooking and trajectory preview
+
+- `RECONPlayerInput.GrenadeHeld` carries the held state through Netcode's command stream.
+- The server starts the cook timer when a valid hold begins. Releasing launches the projectile with the remaining fuse time; holding to the configured fuse limit causes an automatic release shortly before detonation.
+- Mobile uses pointer-down/pointer-up on the GRENADE control. Desktop uses the T key.
+- `Assets/Scripts/RECON/RECONGrenadeTrajectoryPreview.cs` is an optional client-only LineRenderer preview. Attach it to the active gameplay camera (or another scene object), assign the camera, and match launch speed/gravity to the shared SubScene's `RECONGrenadeAuthoring`.
+- The preview is approximate and cosmetic. It uses regular GameObject Physics linecasts, not the server's Unity Physics collision world; it does not predict ECS-only colliders, bounce, or final server corrections. The server remains authoritative.
+
+### Explosion visual effects
+
+Assign an optional Particle System/VFX prefab to `RECONWorldAudioEmitter.Explosion Vfx Prefab` alongside the explosion audio clip. The client spawns it at the replicated explosion position and destroys the instance after the configured lifetime. Use a self-terminating particle effect and tune the lifetime to its duration. This effect is cosmetic and is not replicated as gameplay state.
