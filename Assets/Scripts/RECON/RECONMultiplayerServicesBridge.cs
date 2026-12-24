@@ -14,12 +14,14 @@ namespace RECON
         public string PlayerId;
         public string DisplayName;
         public bool IsReady;
+        public int SelectedOperatorIndex;
 
-        public RECONOnlinePartyMember(string playerId, string displayName, bool isReady)
+        public RECONOnlinePartyMember(string playerId, string displayName, bool isReady, int selectedOperatorIndex)
         {
             PlayerId = playerId;
             DisplayName = displayName;
             IsReady = isReady;
+            SelectedOperatorIndex = selectedOperatorIndex;
         }
     }
 
@@ -293,6 +295,34 @@ namespace RECON
             }
         }
 
+        /// <summary>Publishes this player's operator selection to the party roster.</summary>
+        public async Task<bool> SetLocalOperatorAsync(int operatorIndex)
+        {
+            if (currentSession == null)
+                return Complete(false, "Join an online party before selecting an operator.");
+            if (operatorIndex < 0)
+                return Complete(false, "Invalid operator selection.");
+
+            try
+            {
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_operator",
+                    new PlayerProperty(visibility: VisibilityOptions.Member, value: operatorIndex.ToString()));
+                // Changing operator resets readiness so the player must confirm again.
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_ready",
+                    new PlayerProperty(visibility: VisibilityOptions.Member, value: "false"));
+                await currentSession.SaveCurrentPlayerDataAsync();
+                PublishPartyRoster();
+                return Complete(true, "Operator selection synchronized.");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                return Complete(false, "Could not synchronize operator: " + exception.Message);
+            }
+        }
+
         /// <summary>Only the actual Unity session host can change shared queue settings.</summary>
         public async Task<bool> SetPartySettingsAsync(int gameMode, int squadSize)
         {
@@ -375,7 +405,11 @@ namespace RECON
 
                 bool isReady = player.Properties.TryGetValue("recon_ready", out var readyProperty) &&
                                string.Equals(readyProperty.Value, "true", StringComparison.OrdinalIgnoreCase);
-                members.Add(new RECONOnlinePartyMember(player.Id, displayName, isReady));
+                int selectedOperatorIndex = -1;
+                if (player.Properties.TryGetValue("recon_operator", out var operatorProperty))
+                    int.TryParse(operatorProperty.Value, out selectedOperatorIndex);
+                members.Add(new RECONOnlinePartyMember(
+                    player.Id, displayName, isReady, selectedOperatorIndex));
             }
 
             string localId = AuthenticationService.Instance.PlayerId;
