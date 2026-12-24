@@ -157,3 +157,48 @@ The party session and match session are separate session types. A player can rem
 - Matchmaker party ticket support (multiple players per ticket): https://docs.unity.org.cn/ugs/en-us/manual/matchmaker/manual/advanced-topics-parties
 - Sessions and separate session types: https://docs.unity.com/en-us/mps-sdk/sessions-overview
 - Multiplayer Services 2.x change notes: https://docs.unity.cn/Packages/com.unity.services.multiplayer%402.2/changelog/CHANGELOG.html
+
+
+## Implemented server admission gate and squad mapping
+
+The ECS player-spawn path now supports a trusted, server-owned match admission roster.
+
+### Data contract
+
+`RECONMatchAdmissionAuthoring` bakes a singleton containing:
+
+- `RECONMatchAdmissionConfig.RequireAdmissionRoster`
+- A dynamic `RECONMatchAdmissionEntry` buffer (capacity 100)
+
+Each entry contains the Netcode connection `NetworkId`, validated positive `SquadId`, and `IsAdmitted` flag. The dedicated-server allocation/identity adapter must populate this buffer after the transport connection has been correlated with an authenticated Unity player ID from the signed allocation roster.
+
+The client GoInGame RPC contains no squad ID, party ID, player ID, or admission claim. The server resolves the connection's NetworkId and checks its own roster. If roster enforcement is enabled, missing, denied, or invalid entries do not spawn a player Ghost. When roster enforcement is disabled, the existing solo fallback uses each connection's NetworkId as its unique squad ID; this mode is for local development only.
+
+### Production wiring sequence
+
+1. Add `RECONMatchAdmissionAuthoring` to the shared server Entities SubScene.
+2. Keep **Require Admission Roster** enabled in production.
+3. The trusted allocator adapter verifies the allocation signature/secret and extracts the expected authenticated Unity player IDs and party/squad membership.
+4. When each client connects, the server-side identity adapter validates its authenticated identity against the expected roster; it must not trust a display name or a client-supplied squad ID.
+5. The adapter maps that authenticated identity to the Netcode `NetworkId`, then adds exactly one `RECONMatchAdmissionEntry` with the server-assigned squad ID and `IsAdmitted=true`.
+6. Only then may the client send the GoInGame request and receive a player Ghost.
+7. Reject and disconnect any connection not present in the allocation roster; also reject duplicate identities, duplicate roster claims, a squad larger than the selected mode permits, and total players above the match capacity.
+8. Clear the roster on match teardown. Never carry squad IDs or player mappings between match allocations.
+
+### Current boundary
+
+This commit adds the ECS admission gate and its server-owned roster contract. It does **not** yet implement the Cloud Code ticket endpoint, Edgegap allocation callback, signed allocation token verification, Unity Authentication-to-Netcode connection identity proof, or party-session-to-match roster transfer. Until that adapter exists, production admission must remain enabled and no client should be admitted without a populated trusted entry. Do not disable the gate on a public dedicated server.
+
+### Validation checklist
+
+- [ ] The authoring object is baked into the server world.
+- [ ] An admitted connection with a valid roster entry spawns with the assigned squad ID.
+- [ ] An unlisted connection does not spawn.
+- [ ] A denied or zero-squad entry does not spawn.
+- [ ] A client cannot change the roster through the GoInGame RPC.
+- [ ] Four authenticated party members map to one shared squad ID.
+- [ ] Separate parties map to distinct squad IDs.
+- [ ] Solo and Duo queue settings reject invalid party compositions.
+- [ ] The adapter rejects duplicate player identities and oversized rosters.
+- [ ] Disconnect cleanup and match teardown clear the server roster.
+- [ ] Dedicated-server integration tests verify the identity-to-NetworkId binding.
