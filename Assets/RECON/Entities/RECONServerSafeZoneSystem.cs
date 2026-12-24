@@ -1,7 +1,7 @@
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.NetCode;
+using Unity.Netcode;
 using Unity.Transforms;
 
 namespace RECON.Entities
@@ -94,7 +94,7 @@ namespace RECON.Entities
                 runtime.SafeZoneShrinkRemaining = math.max(0f, runtime.SafeZoneShrinkRemaining - dt);
                 float elapsed = config.ShrinkDuration - runtime.SafeZoneShrinkRemaining;
                 float progress = math.saturate(elapsed / math.max(1f, config.ShrinkDuration));
-                float startRadius = runtime.SafeZonePhase == 1
+                float startRadius = runtime.SafeZonePhase == 0
                     ? config.InitialRadius
                     : GetTargetRadius(config, runtime.SafeZonePhase - 1);
                 runtime.SafeZoneRadius = math.lerp(startRadius, runtime.SafeZoneTargetRadius, progress);
