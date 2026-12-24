@@ -1,0 +1,95 @@
+# RECON Cloud Code Party Matchmaking
+
+Status: Source implementation added; not deployed to a Unity project/environment. The party queue endpoint is a backend foundation, not a live matchmaking service.
+
+## What this endpoint does
+
+Deploy `CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js` as a Unity Cloud Code JavaScript script named `RECONPartyMatchmaking`.
+
+It supports three actions:
+
+- `start`: validates the authenticated caller, party host, current roster, readiness, Battle Royale mode, and squad-size constraints; then creates one Matchmaker ticket containing every authenticated player ID in the party.
+- `status`: retrieves the stored ticket status for a party member.
+- `cancel`: allows only the current party host who created the ticket to delete it.
+
+The client supplies only `action` and `partySessionId`. It cannot supply an arbitrary player list, host identity, squad identity, or ticket ID.
+
+## Service SDKs
+
+The script uses these Cloud Code JavaScript SDKs:
+
+- `@unity-services/lobby-1.2` to read the party session roster and properties.
+- `@unity-services/matchmaker-2.0` to create, inspect, and delete tickets.
+- `@unity-services/cloud-save-1.4` to store the active ticket record in private custom data.
+
+Cloud Code uses service-token authentication for the cross-player Lobby, Matchmaker, and private Cloud Save operations. The Matchmaker call impersonates the authenticated party leader as the ticket owner, while the ticket's `players` array is built exclusively from the server-read party roster.
+
+## Expected party session properties
+
+The script reads the existing RECON property keys:
+
+| Scope | Key | Expected value |
+|---|---|---|
+| Player | `recon_ready` | `true` for every member |
+| Player | `recon_operator` | selected operator ID/index |
+| Session | `recon_game_mode` | `0` for Battle Royale |
+| Session | `recon_squad_size` | `1`, `2`, or `4` |
+
+The script fails closed if the caller is not the current session host, any party member is not ready, the party roster is invalid, or the mode/size is unsupported. A party cannot exceed four members or the selected squad size.
+
+## Matchmaker ticket
+
+Queue name is fixed in source as `recon-br-100`. Create this queue in the Unity Dashboard before deploying/testing the endpoint.
+
+The ticket attributes are:
+
+- `gameMode = battle-royale`
+- `platform = android`
+- `partySize = 1..4`
+- `squadSize = 1, 2, or 4`
+
+Each ticket player carries `partySessionId`, `partySlot`, `squadSize`, and `operatorId` custom data. Do not put access tokens, passwords, or private profile information in ticket data.
+
+The queue/pool must be configured for hosting via Cloud Code. Unity's Matchmaker hosting flow calls a separate allocation function and polling function to request and confirm a dedicated server. This script does not yet implement the Edgegap allocator or polling callbacks.
+
+## Deploy and test
+
+1. Link the Unity project to the correct Unity Dashboard project and environment.
+2. Enable Cloud Code, Lobby, Matchmaker, and Cloud Save.
+3. Ensure the Cloud Code environment has the Lobby 1.2, Matchmaker 2.0, and Cloud Save 1.4 JavaScript SDK integrations available.
+4. Create the `recon-br-100` Matchmaker queue and Android pool. Configure a Cloud Code hosting module for the Edgegap allocator when that integration is ready.
+5. Upload/deploy `RECONPartyMatchmaking.js` as `RECONPartyMatchmaking`.
+6. Configure Cloud Code access control so authenticated players can invoke this endpoint, but cannot invoke privileged allocator functions directly.
+7. Test with two to four separate Unity Authentication identities in one `recon-party` session.
+8. Verify a non-host cannot start or cancel; a not-ready member blocks start; a ready host creates one ticket; all party IDs appear on that single ticket; cancellation removes it.
+9. Test host migration, member departure during search, ticket timeout, duplicate requests, and service failures before enabling public matchmaking.
+
+Example invocation parameters:
+
+```json
+{
+  "action": "start",
+  "partySessionId": "YOUR_PARTY_SESSION_ID"
+}
+```
+
+Use `status` or `cancel` for the other actions, with the same party session ID.
+
+## Important production gaps
+
+- **Atomic duplicate protection:** the current active-ticket check and Cloud Save write are not a distributed compare-and-swap transaction. Simultaneous start calls can race. Before public release, add an atomic lock/idempotency mechanism (for example, a transactional backend store or a Cloud Save write-lock protocol that reserves the party key before ticket creation). The current check prevents ordinary repeated taps but is not a race-proof lock.
+- **Party changes during queue:** this first version validates the roster at ticket creation. A production session-event/heartbeat policy must cancel or invalidate a ticket if a member leaves, changes readiness, or changes queue settings while searching.
+- **Host migration:** cancellation is intentionally blocked if a new host did not create the ticket. Add a trusted host-transfer operation rather than trusting a client-supplied ticket ID.
+- **Queue completion cleanup:** ticket status is returned to the caller, but the active record is not automatically removed on assignment/error/timeout. Add lifecycle cleanup and publish the final assignment to all party members.
+- **Edgegap allocation:** no Edgegap API token or allocation secret belongs in this repository. The Cloud Code allocator/poll functions and deployment secret configuration are still outstanding.
+- **Match identity:** the match server must consume trusted Matchmaker matchmaking results, correlate authenticated Unity player IDs to Netcode connection IDs, and populate `RECONMatchAdmissionEntry`. Never accept client-provided squad IDs.
+- **Identity proof:** the existing admission roster is only a contract. The Unity Authentication identity must be securely bound to each Netcode transport connection before the server inserts an admission entry.
+- **Client integration:** the lobby Find Match and Cancel Search buttons are still prototype/local events. Add a client Cloud Code caller, queue status/timer UI, ticket polling at no more than once per second, assignment/reconnect flow, and visible failure handling.
+- **Tests:** this source has not been deployed or executed against a Unity environment. Verify SDK method signatures and actual serialized Lobby session property shapes in the linked project before production use.
+
+## Security rules
+
+- Never trust a client-supplied player list, host ID, ticket ID, squad ID, operator entitlement, or allocation payload.
+- Never expose service account credentials, Edgegap tokens, or Cloud Code service tokens in the client or repository.
+- Keep the match admission roster enabled on production dedicated servers.
+- Use Matchmaker's server-side match result/expected-player roster as the authoritative source for player-to-team assignment.
