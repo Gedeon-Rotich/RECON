@@ -358,3 +358,38 @@ Current limitations: keycards are not dropped on elimination, traded, consumed, 
 - [ ] Dead players and pre-match players cannot operate secure doors.
 - [ ] Loot behind the door is spawned by the server and can be collected normally after entry.
 - [ ] Dedicated-server and two-client tests confirm no client can forge a keycard or door state.
+
+## Five-tier loot rarity and spawn economy
+
+Every ECS pickup Ghost now carries a replicated rarity tier through `RECONLootItem.Rarity`. Set **Rarity** on `RECONLootItemAuthoring` for each prefab:
+
+| Tier | Numeric value | Suggested role |
+|---|---:|---|
+| Common | 0 | Basic ammunition and routine supplies |
+| Uncommon | 1 | Better supplies and entry-level attachments |
+| Rare | 2 | Stronger weapons and useful attachments |
+| Epic | 3 | High-impact equipment and premium attachments |
+| Legendary | 4 | Scarce top-tier equipment and secure-room rewards |
+
+The server loot spawner combines each prefab's existing **Loot Table Weight** with a tier multiplier on `RECONLootSpawnerAuthoring`. Default relative multipliers are Common **1.0**, Uncommon **0.55**, Rare **0.22**, Epic **0.08**, and Legendary **0.025**. These are relative weights, not guaranteed percentages; the actual probability also depends on the number and base weights of prefabs in each tier. Set a tier multiplier to zero to disable that tier in that spawner. Keep the total loot table broad enough that every spawn point has at least one eligible prefab.
+
+### Suggested map economy
+
+- Use separate `RECONLootSpawnerAuthoring` instances/tables for ordinary buildings, high-risk compounds and secure rooms, each with its own spawn points and tier multipliers.
+- Ordinary buildings should be dominated by Common and Uncommon items. Rare should be occasional; Epic and Legendary should be scarce.
+- Put Epic/Legendary weapon and attachment Ghosts behind Red/Gold keycard doors, and tune their room-specific table independently.
+- Keep consumables, ammunition and deployables in the ordinary pool so a player can gear up without finding a premium weapon.
+- Avoid treating rarity as a substitute for weapon balance: rarity currently changes spawn frequency only. It does not increase damage, magazine size, armor, healing, attachment strength or weapon stats.
+
+The same rarity data is Ghost-replicated with the pickup. Existing pickup validation and inventory caps remain unchanged. This milestone does not yet add a shop, currency, buyback/selling, supply-drop aircraft, or guaranteed rarity pity system. Supply drops and any guaranteed high-tier reward should be a separate server-authoritative feature so ordinary map loot remains predictable and balanced.
+
+### Rarity validation checklist
+
+- [ ] Each pickup prefab has the intended Rarity value baked into its Ghost.
+- [ ] A Common pickup can spawn when Common weight is positive.
+- [ ] Setting a tier multiplier to zero prevents that tier from spawning from that table.
+- [ ] Increasing a tier multiplier increases its relative selection chance without changing the base prefab weight.
+- [ ] A zero/invalid tier weight cannot cause a missing-prefab spawn.
+- [ ] Separate ordinary and secure-room tables produce their configured rarity distributions.
+- [ ] Two-client and dedicated-server tests confirm that only the server chooses and instantiates loot.
+- [ ] Unity compilation, Ghost baking and Android presentation tests pass.
