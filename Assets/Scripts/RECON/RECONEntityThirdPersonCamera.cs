@@ -1,0 +1,181 @@
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Netcode;
+using Unity.Transforms;
+using UnityEngine;
+
+namespace RECON
+{
+    /// <summary>
+    /// Client presentation camera for the locally owned ECS player Ghost.
+    /// It reads the predicted Ghost transform but never writes gameplay state.
+    /// Attach this to the Main Camera in the regular (non-SubScene) client scene.
+    /// </summary>
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(Camera))]
+    public sealed class RECONEntityThirdPersonCamera : MonoBehaviour
+    {
+        [Header("Orbit")]
+        [SerializeField, Min(0.01f)] private float lookSensitivity = 1f;
+        [SerializeField] private float minimumPitch = -35f;
+        [SerializeField] private float maximumPitch = 70f;
+        [SerializeField, Min(0f)] private float cameraHeight = 1.45f;
+
+        [Header("Third Person")]
+        [SerializeField, Min(0.2f)] private float followDistance = 3.6f;
+        [SerializeField] private Vector2 shoulderOffset = new Vector2(0.38f, 0.08f);
+        [SerializeField, Range(40f, 100f)] private float thirdPersonFov = 70f;
+
+        [Header("Aim")]
+        [SerializeField, Min(0.2f)] private float aimDistance = 2.0f;
+        [SerializeField] private Vector2 aimShoulderOffset = new Vector2(0.58f, 0.02f);
+        [SerializeField, Range(30f, 90f)] private float aimFov = 52f;
+
+        [Header("Collision and Smoothing")]
+        [SerializeField, Min(0.01f)] private float collisionRadius = 0.2f;
+        [SerializeField, Min(0f)] private float positionSharpness = 18f;
+        [SerializeField, Min(0f)] private float rotationSharpness = 22f;
+        [SerializeField] private LayerMask collisionMask = Physics.DefaultRaycastLayers;
+
+        private Camera targetCamera;
+        private World cachedWorld;
+        private EntityManager entityManager;
+        private EntityQuery localPlayerQuery;
+        private bool queryCreated;
+        private Entity localPlayerEntity;
+        private float pitch = 12f;
+        private float currentDistance;
+        private float currentFov;
+
+        private void Awake()
+        {
+            targetCamera = GetComponent<Camera>();
+            currentDistance = followDistance;
+            currentFov = thirdPersonFov;
+            targetCamera.fieldOfView = currentFov;
+        }
+
+        private void LateUpdate()
+        {
+            if (!TryGetLocalPlayer(out LocalTransform playerTransform))
+                return;
+
+            // The ECS movement system owns body yaw. The camera owns only pitch.
+            float yaw = playerTransform.Rotation.eulerAngles.y;
+            Vector2 mobileLook = MobileInput.Look;
+            float mouseY = Input.GetAxisRaw("Mouse Y") * lookSensitivity;
+            pitch = Mathf.Clamp(
+                pitch - (mobileLook.y * lookSensitivity) - mouseY,
+                minimumPitch,
+                maximumPitch);
+
+            bool aiming = MobileInput.AimHeld || Input.GetMouseButton(1);
+            float desiredDistance = aiming ? aimDistance : followDistance;
+            Vector2 offset = aiming ? aimShoulderOffset : shoulderOffset;
+            float desiredFov = aiming ? aimFov : thirdPersonFov;
+
+            Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
+            Vector3 pivot = (Vector3)playerTransform.Position + Vector3.up * cameraHeight;
+            Vector3 localOffset = new Vector3(offset.x, offset.y, -desiredDistance);
+            Vector3 desiredPosition = pivot + orbitRotation * localOffset;
+
+            Vector3 toCamera = desiredPosition - pivot;
+            float unobstructedDistance = toCamera.magnitude;
+            if (unobstructedDistance > 0.001f &&
+                Physics.SphereCast(
+                    pivot,
+                    collisionRadius,
+                    toCamera / unobstructedDistance,
+                    out RaycastHit hit,
+                    unobstructedDistance,
+                    collisionMask,
+                    QueryTriggerInteraction.Ignore))
+            {
+                desiredPosition = pivot +
+                    (toCamera / unobstructedDistance) *
+                    Mathf.Max(0.12f, hit.distance - collisionRadius);
+            }
+
+            float positionFactor = GetSharpnessFactor(positionSharpness);
+            float rotationFactor = GetSharpnessFactor(rotationSharpness);
+
+            transform.position = Vector3.Lerp(
+                transform.position, desiredPosition, positionFactor);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation, orbitRotation, rotationFactor);
+
+            currentDistance = Mathf.Lerp(currentDistance, desiredDistance, positionFactor);
+            currentFov = Mathf.Lerp(currentFov, desiredFov, rotationFactor);
+            targetCamera.fieldOfView = currentFov;
+        }
+
+        private float GetSharpnessFactor(float sharpness)
+        {
+            return sharpness <= 0f
+                ? 1f
+                : 1f - Mathf.Exp(-sharpness * Time.deltaTime);
+        }
+
+        private bool TryGetLocalPlayer(out LocalTransform playerTransform)
+        {
+            playerTransform = default;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+                return false;
+
+            if (cachedWorld != world)
+            {
+                if (queryCreated && cachedWorld != null && cachedWorld.IsCreated)
+                    localPlayerQuery.Dispose();
+
+                cachedWorld = world;
+                entityManager = world.EntityManager;
+                localPlayerQuery = entityManager.CreateEntityQuery(
+                    ComponentType.ReadOnly<RECON.Entities.RECONPlayerTag>(),
+                    ComponentType.ReadOnly<GhostOwnerIsLocal>(),
+                    ComponentType.ReadOnly<LocalTransform>());
+                queryCreated = true;
+                localPlayerEntity = Entity.Null;
+            }
+
+            if (localPlayerEntity == Entity.Null ||
+                !entityManager.Exists(localPlayerEntity) ||
+                !entityManager.HasComponent<GhostOwnerIsLocal>(localPlayerEntity))
+            {
+                localPlayerEntity = Entity.Null;
+                using NativeArray<Entity> players =
+                    localPlayerQuery.ToEntityArray(Allocator.Temp);
+
+                if (players.Length == 0)
+                    return false;
+
+                // One locally owned player is expected in a normal client world.
+                localPlayerEntity = players[0];
+            }
+
+            if (!entityManager.HasComponent<LocalTransform>(localPlayerEntity))
+                return false;
+
+            playerTransform = entityManager.GetComponentData<LocalTransform>(localPlayerEntity);
+            return true;
+        }
+
+        private void OnDisable()
+        {
+            if (queryCreated && cachedWorld != null && cachedWorld.IsCreated)
+                localPlayerQuery.Dispose();
+
+            queryCreated = false;
+            cachedWorld = null;
+            localPlayerEntity = Entity.Null;
+        }
+
+        /// <summary>Useful for future weapon raycasts and crosshair alignment.</summary>
+        public Ray GetAimRay()
+        {
+            return targetCamera != null
+                ? targetCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f))
+                : new Ray(transform.position, transform.forward);
+        }
+    }
+}
