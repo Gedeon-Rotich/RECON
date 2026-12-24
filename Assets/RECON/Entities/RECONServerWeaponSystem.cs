@@ -47,9 +47,7 @@ namespace RECON.Entities
                 var command = input.ValueRO;
                 weaponState.IsAiming = command.AimHeld;
                 // Recover accumulated server recoil continuously; clients never submit recoil values.
-                float recoveryDelta = weaponState.LastShotTime > 0f
-                    ? math.max(0f, now - weaponState.LastShotTime)
-                    : SystemAPI.Time.DeltaTime;
+                float recoveryDelta = math.max(0f, SystemAPI.Time.DeltaTime);
                 weaponState.RecoilPitch = math.max(0f,
                     weaponState.RecoilPitch - weaponConfig.RecoilRecoveryPerSecond * recoveryDelta);
                 weaponState.RecoilYaw = math.lerp(weaponState.RecoilYaw, 0f,
