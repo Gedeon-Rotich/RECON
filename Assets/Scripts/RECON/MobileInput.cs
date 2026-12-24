@@ -87,7 +87,6 @@ namespace RECON
             DropWeaponPressed = false;
             UseHealPressed = false;
             ThrowGrenadePressed = false;
-            GrenadeHeld = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
@@ -105,6 +104,8 @@ namespace RECON
             PickupPressed = false;
             DropWeaponPressed = false;
             UseHealPressed = false;
+            GrenadeHeld = false;
+            ThrowGrenadePressed = false;
             WeaponSlotPressed = -1;
             WeaponSwitchDelta = 0;
         }
