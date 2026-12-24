@@ -70,3 +70,7 @@ These generators create a local prototype sandbox. They do not provide final cha
 8. Record the exact Editor patch and package versions after successful import.
 
 Do not treat the project as build-ready until these checks pass.
+
+## ECS camera
+
+The client-side third-person camera bridge and Editor setup command are documented in [ECS_THIRD_PERSON_CAMERA.md](ECS_THIRD_PERSON_CAMERA.md). Keep the Main Camera in the regular client scene, outside the Entities SubScene; do not include it in the dedicated-server build.
