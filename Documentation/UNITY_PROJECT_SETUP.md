@@ -87,3 +87,6 @@ The player Ghost now carries a compact weapon command payload alongside movement
 The player Ghost also bakes a starter **RECONWeaponConfig** and **RECONWeaponState**. The config holds starter damage, range, fire rate, magazine capacity, reload duration and reserve ammunition. Ammo and reload state are marked for Ghost replication; fire/reload timers remain server-side.
 
 These are data and input foundations only. They do not yet fire a projectile, raycast, apply damage, or implement a server reload/fire-rate validator. The next ECS weapon step must consume these commands on the server, perform the hit query against the Entities physics world, and update vitals/ammo authoritatively. Do not use the legacy WeaponController raycast as multiplayer damage authority.
+
+
+The ECS starter weapon data and server hitscan system are documented in [ECS_PLAYER_GHOST.md](ECS_PLAYER_GHOST.md). The server system requires a baked PhysicsCollider on player Ghosts and static level colliders in the shared Entities SubScene.
