@@ -16,6 +16,10 @@ namespace RECON.Entities
         [GhostField] public bool IsOpened;
         [GhostField] public bool IsContested;
         [GhostField] public float OpenProgress;
+        [GhostField] public int OpeningPlayerNetworkId;
+        [GhostField] public int OpeningSquadId;
+        [GhostField] public int RewardSquadId;
+        [GhostField] public float RewardUnlockAt;
         public float LandingY;
         public Entity OpeningPlayer;
         public float3 OpeningStartPosition;
