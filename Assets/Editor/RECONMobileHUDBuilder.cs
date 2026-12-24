@@ -61,6 +61,8 @@ namespace RECON.EditorTools
                 new Vector2(1f, 0f), new Vector2(-345f, 205f), new Vector2(95f, 85f));
             CreateControl(canvasObject.transform, "PICKUP", MobileControlAction.Pickup,
                 new Vector2(1f, 0f), new Vector2(-480f, 250f), new Vector2(100f, 85f));
+            CreateControl(canvasObject.transform, "DOOR", MobileControlAction.DoorInteract,
+                new Vector2(1f, 0f), new Vector2(-230f, 205f), new Vector2(95f, 80f));
             CreateControl(canvasObject.transform, "DROP", MobileControlAction.DropWeapon,
                 new Vector2(1f, 0f), new Vector2(-480f, 350f), new Vector2(100f, 80f));
 
