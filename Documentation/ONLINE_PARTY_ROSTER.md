@@ -1,6 +1,6 @@
 # RECON Online Party Roster
 
-Status: Session membership, display names, ready status, and host-controlled queue settings are wired into the lobby. Unity compilation and two-client runtime validation are pending.
+Status: Session membership, display names, ready status, operator selections, and host-controlled queue settings are wired into the lobby. Unity compilation and two-client runtime validation are pending.
 
 ## Data flow
 
@@ -11,7 +11,7 @@ Status: Session membership, display names, ready status, and host-controlled que
 5. Each member is represented by the authenticated Unity player ID and synchronized display name. If a name is unavailable, a shortened ID fallback is shown.
 6. The bridge publishes the roster, current session host ID, authenticated local player ID, and session ID.
 7. `RECONLobbyManager.ApplyOnlinePartyRoster` replaces the local roster, imports each member's ready flag, assigns squad slots, and marks the current service session host.
-8. Each player writes their own member-visible `recon_ready` property and saves current-player data. The session host writes member-visible `recon_game_mode` and `recon_squad_size` properties; clients read these values from the session snapshot.
+8. Each player writes their own member-visible `recon_ready` and `recon_operator` properties and saves current-player data. Changing operator also resets that player's ready flag. The session host writes member-visible `recon_game_mode` and `recon_squad_size` properties; clients read these values from the session snapshot.
 8. Leaving or being removed from the online session clears the online roster and returns the lobby model to its main-menu state.
 
 ## What is authoritative
@@ -20,11 +20,12 @@ Status: Session membership, display names, ready status, and host-controlled que
 - Current session host: Unity Multiplayer Services session host field.
 - Display name: member-visible player-name property; a fallback is used if unavailable.
 - Ready/unready: each authenticated player can update only their own member-visible player property; other members read it from the session roster.
+- Operator selection: each authenticated player can update their own member-visible `recon_operator` property; other members see the selected operator index/name in the squad roster. The local client's preview is updated from its own synchronized selection.
 - Game mode and squad size: session-level member-visible properties writable only through the SDK host handle. Team Deathmatch forces squad size 4, and a queue size cannot be smaller than the current party.
 
 ## What is not synchronized yet
 
-- Operator selection and unlock validation.
+- Server-side operator unlock validation and cosmetics.
 - Party kicks and additional moderation controls.
 - Matchmaking requests and dedicated-server allocation.
 - Gameplay state or Netcode for Entities connections.
@@ -58,3 +59,10 @@ This is a session roster, not a gameplay connection. Session events can arrive o
 | `recon_squad_size` | Session | Member | Current session host |
 
 Game mode values are `0` (Battle Royale) and `1` (Team Deathmatch). Squad size values are `1`, `2`, and `4`. The SDK session host is the party settings authority only; it is not the future dedicated match server.
+
+
+## Operator selection
+
+The lobby writes the selected operator index as a string in the member-visible player property `recon_operator`. A selection change also writes `recon_ready=false`, forcing the player to confirm readiness again after changing character. The bridge refreshes the party roster from the session's player snapshot, and the HUD displays the operator name when that index exists in the local operator catalog.
+
+This is display/coordination data, not an entitlement check. The dedicated match server must validate that the selected operator is allowed for that account and game mode before spawning the player. Operator indices must refer to a consistent catalog/version across clients; production should use stable operator IDs rather than relying on array positions.
