@@ -339,6 +339,7 @@ namespace RECON
             healButtonText = CreateText("HealButtonLabel", healRect, new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(180f, 48f), TextAnchor.MiddleCenter);
             healButtonText.fontSize = Mathf.Max(16, textSize - 5);
+            healButtonText.raycastTarget = false;
             healButtonText.text = "USE HEAL  [H]";
             GameObject flashObject = new GameObject("DamageHealScreenFlash", typeof(RectTransform), typeof(Image));
             flashObject.transform.SetParent(root, false);
