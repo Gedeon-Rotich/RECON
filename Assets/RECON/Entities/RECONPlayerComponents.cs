@@ -116,9 +116,9 @@ namespace RECON.Entities
         [GhostField] public int ReserveAmmo;
         [GhostField] public bool IsReloading;
         [GhostField] public bool IsAiming;
+        [GhostField] public float RecoilPitch;
+        [GhostField] public float RecoilYaw;
         public int ShotSequence;
-        public float RecoilPitch;
-        public float RecoilYaw;
         public float LastShotTime;
         public float NextAllowedShotTime;
         public float ReloadEndTime;
