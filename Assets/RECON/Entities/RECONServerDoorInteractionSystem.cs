@@ -60,7 +60,17 @@ namespace RECON.Entities
 
                 var selectedDoor = state.EntityManager.GetComponentData<RECONDestructible>(nearestDoor);
                 if (selectedDoor.DoorLocked)
-                    continue;
+                {
+                    int requiredCard = selectedDoor.RequiredKeycard;
+                    if (requiredCard < 1 || requiredCard > 3)
+                        continue;
+                    int requiredBit = 1 << (requiredCard - 1);
+                    var playerVitals = SystemAPI.GetComponentRW<RECONPlayerVitals>(
+                        SystemAPI.GetEntityQuery(ComponentType.ReadOnly<RECONPlayerTag>()).GetSingletonEntity());
+                    if ((playerVitals.ValueRO.KeycardMask & requiredBit) == 0)
+                        continue;
+                    selectedDoor.DoorLocked = false;
+                }
 
                 var doorTransform = state.EntityManager.GetComponentData<LocalTransform>(nearestDoor);
                 if (selectedDoor.DoorOpen)
