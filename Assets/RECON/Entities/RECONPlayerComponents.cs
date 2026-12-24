@@ -30,7 +30,7 @@ namespace RECON.Entities
     {
         public float2 Move;
         public float LookYaw;
-        public bool Jump;
+        public InputEvent Jump;
         public bool Sprint;
         public bool Crouch;
     }
