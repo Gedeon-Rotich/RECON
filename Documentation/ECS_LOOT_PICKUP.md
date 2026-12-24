@@ -393,3 +393,42 @@ The same rarity data is Ghost-replicated with the pickup. Existing pickup valida
 - [ ] Separate ordinary and secure-room tables produce their configured rarity distributions.
 - [ ] Two-client and dedicated-server tests confirm that only the server chooses and instantiates loot.
 - [ ] Unity compilation, Ghost baking and Android presentation tests pass.
+
+
+## Aircraft flyover and parachute delivery
+
+The server-authoritative supply drop now uses three replicated Ghost prefabs: the crate, the aircraft and the parachute canopy. Configure all three on `RECONSupplyDropAuthoring` in the shared multiplayer Entities SubScene.
+
+### Prefab setup
+
+- **Aircraft:** Add Ghost Authoring Component, configure as a replicated non-owned Ghost, add `RECONSupplyAircraftGhostAuthoring`, and register it in the Ghost Collection. Orient the aircraft mesh nose along local +Z so it faces the configured flyover direction.
+- **Crate:** Keep Ghost Authoring Component and `RECONSupplyDropGhostAuthoring` on the crate root, and register it in the Ghost Collection.
+- **Parachute:** Add Ghost Authoring Component, configure as a replicated non-owned Ghost, add `RECONSupplyParachuteGhostAuthoring`, and register it in the Ghost Collection. Use a canopy mesh with suspension lines; the server positions the canopy four metres above its linked crate.
+- Assign all three prefabs to `RECONSupplyDropAuthoring`, together with premium reward Ghost prefabs and map landing points.
+
+### Flyover and descent defaults
+
+| Setting | Default |
+|---|---:|
+| Aircraft lead distance before landing point | 350 m |
+| Aircraft exit distance after release | 350 m |
+| Aircraft speed | 55 m/s |
+| Spawn altitude | 100 m |
+| Free-fall speed | 18 m/s |
+| Parachute deployment height | 75 m above landing point |
+| Parachute descent speed | 8 m/s |
+
+The configured flyover direction is normalized and kept horizontal. The aircraft crosses the landing point, releases the crate overhead, then continues beyond the target before despawning. The crate free-falls until it reaches the parachute deployment height. The server spawns the canopy Ghost, then moves it above the crate until the crate lands; the canopy is then despawned. Crate state, aircraft movement, canopy movement and reward spawning are server-authoritative and replicated to clients.
+
+### Validation checklist
+
+- [ ] Aircraft, crate and parachute Ghosts bake in the shared multiplayer SubScene.
+- [ ] Aircraft travels along the configured direction, crosses the landing point and despawns after the exit distance.
+- [ ] Crate releases at the landing point's horizontal coordinates and configured altitude.
+- [ ] Parachute deploys at the configured height and follows the crate.
+- [ ] Canopy despawns after the crate lands.
+- [ ] Clients observe consistent aircraft, crate and canopy transforms.
+- [ ] Dedicated-server and two-client tests confirm clients cannot spawn or redirect supply drops.
+- [ ] Unity compilation, Ghost baking, and Android rendering tests pass.
+
+Aircraft engine audio, smoke beacon, crate-opening interaction, minimap icon, team lock and supply-drop contest rules remain future work.
