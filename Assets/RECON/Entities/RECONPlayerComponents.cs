@@ -150,6 +150,12 @@ namespace RECON.Entities
         [GhostField] public float RecoilPitch;
         [GhostField] public float RecoilYaw;
         [GhostField] public int ShotSequence;
+        [GhostField] public int ShotWeaponType;
+        [GhostField] public int ImpactSequence;
+        [GhostField] public int ImpactKind; // 1 player/flesh, 2 world surface
+        [GhostField] public float ImpactX;
+        [GhostField] public float ImpactY;
+        [GhostField] public float ImpactZ;
         public float LastShotTime;
         public float NextAllowedShotTime;
         public float ReloadEndTime;
