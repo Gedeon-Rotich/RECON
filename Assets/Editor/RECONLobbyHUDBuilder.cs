@@ -37,12 +37,16 @@ namespace RECON.EditorTools
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(canvasObject, PrefabPath);
             Object.DestroyImmediate(canvasObject);
 
-            if (Object.FindFirstObjectByType<RECONLobbyManager>() == null)
+            RECONLobbyManager lobbyManager = Object.FindFirstObjectByType<RECONLobbyManager>();
+            if (lobbyManager == null)
             {
                 GameObject manager = new GameObject("RECON_LobbyManager");
-                manager.AddComponent<RECONLobbyManager>();
+                lobbyManager = manager.AddComponent<RECONLobbyManager>();
                 Undo.RegisterCreatedObjectUndo(manager, "Create RECON Lobby Manager");
             }
+
+            if (lobbyManager.GetComponent<RECONMultiplayerServicesBridge>() == null)
+                Undo.AddComponent<RECONMultiplayerServicesBridge>(lobbyManager.gameObject);
 
             if (Object.FindFirstObjectByType<EventSystem>() == null)
             {
