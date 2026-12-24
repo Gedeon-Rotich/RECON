@@ -1,58 +1,111 @@
-# RECON ECS Collision and Character Controller Foundation
+# RECON ECS Collision and Character Controller
 
-Status: Collision package dependencies are pinned in the project manifest. The character controller has not yet been attached to the RECON Ghost prefab or wired into predicted movement. No Unity import, compilation, baking, or runtime test has been performed.
+Status: The first collision-aware ECS character controller integration is committed. It is based on Unity's official Entities Character Controller Standard Characters / Netcode sample pattern. It is source-level work only: Unity import, compilation, Ghost baking, and multiplayer collision tests are still pending.
 
-## Packages added
+## Packages
 
-- `com.unity.physics` 1.4.3 — ECS collision world and physics queries.
-- `com.unity.charactercontroller` 1.4.1 — Unity's customizable Entities character controller.
+- `com.unity.physics` 1.4.3
+- `com.unity.charactercontroller` 1.4.1
+- `com.unity.netcode` 7.1.0
 
-Unity describes Unity Physics as a network-ready ECS physics library. Unity's Character Controller package provides a customizable character controller for Entities and includes a **Standard Characters** sample intended as a starting point.
+Unity describes Character Controller as a customizable controller solution for Entities. The package's **Standard Characters** sample is the intended starting point for custom characters.
 
-References:
-- Unity Physics package: https://docs.unity3d.com/6000.0/Documentation/Manual/com.unity.physics.html
-- Entities Character Controller package: https://docs.unity3d.com/6000.0/Documentation/Manual/com.unity.charactercontroller.html
+## New RECON implementation
 
-## Import the reference sample in Unity
+- `Assets/RECON/Entities/RECONCharacterControllerComponents.cs`
+  - Character controller settings and control components.
+  - Walk, sprint, crouch speed multipliers, jump, gravity, air movement and slope settings.
+- `Assets/RECON/Entities/RECONCharacterControllerAuthoring.cs`
+  - Calls `KinematicCharacterUtilities.BakeCharacter`.
+  - Adds the RECON controller tag, settings and control data.
+- `Assets/RECON/Entities/RECONCharacterControllerProcessor.cs`
+  - Uses Unity's kinematic character utilities for grounding, slope/step handling, movement collision resolution and overlap decollision.
+  - Preserves look-driven facing so RECON can strafe while aiming.
+- `Assets/RECON/Entities/RECONCharacterControllerSystems.cs`
+  - Runs the physics update in `KinematicCharacterPhysicsUpdateGroup`.
+  - Runs the variable-rate character update in Netcode's predicted simulation group.
+- `Assets/RECON/Entities/RECONCharacterControllerInputSystem.cs`
+  - Transfers RECON's networked input command into the character controller's fixed-step control component.
+- `Assets/RECON/Entities/RECONCharacterGhostVariants.cs`
+  - Registers Ghost variants for `KinematicCharacterBody`, `CharacterInterpolation`, and `TrackedTransform`.
+- `Assets/RECON/Entities/RECONPlayerMovementSystems.cs`
+  - Keeps the old flat-ground movement as a fallback for entities without `RECONCharacterControllerTag`; it is skipped for Ghosts with the new controller.
 
-1. Open the RECON project in the pinned Unity Editor version.
-2. Open **Window → Package Manager**.
-3. Select **Character Controller** in the In Project list.
-4. Open the **Samples** section.
-5. Import **Standard Characters**.
-6. Inspect the sample character prefab, authoring components, baking setup, and simulation systems before adapting them.
-7. Keep the sample files in their sample folder; do not overwrite RECON's own scripts.
+## Required player Ghost prefab setup
 
-## RECON integration rules
+The authoring script expects a real Physics Shape collider on the same GameObject.
 
-- The ECS Ghost remains the network-owned player entity.
-- Character movement must run in the predicted simulation path and on the server.
-- Client-only camera and touch UI remain presentation/input layers; they must not authoritatively move the Ghost.
-- Collision queries and character-controller state must be simulated consistently during client prediction and server simulation.
-- Static level geometry must be baked into the ECS physics world. Do not assume ordinary GameObject colliders automatically become Unity Physics collision bodies.
-- The existing MonoBehaviour `PlayerMotor` stays as a local prototype and must not run on the ECS Ghost.
-- Do not add a second independent movement controller to the same Ghost.
+1. Open the ECS player Ghost prefab under `Assets/Prefabs/`.
+2. Add **Physics Shape Authoring** to the root GameObject.
+3. Set Shape Type to **Capsule**.
+4. Start with a capsule radius around `0.4` and height around `1.8` metres. Keep the root transform scale at `(1, 1, 1)`.
+5. Set collision response to **Collide**.
+6. Add `RECONPlayerAuthoring` and `RECONCharacterControllerAuthoring` to the same root.
+7. Keep the Ghost Authoring Component on the root:
+   - Default Ghost Mode: **Owner Predicted**.
+   - Has Owner: enabled.
+   - Support Auto Command Target: enabled.
+   - Keep the transform synchronized.
+8. Make sure the prefab is in the Ghost Collection.
+9. Re-bake the player prefab and the shared Entities SubScene.
+10. Keep the old MonoBehaviour `PlayerMotor` off this ECS Ghost. Do not add a second controller to it.
 
-## Next implementation steps
+The `RECONCharacterControllerAuthoring` Baker invokes Unity's `KinematicCharacterUtilities.BakeCharacter`, which creates the kinematic character body, character properties, hit/impulse buffers and physics body state. The Physics Shape Authoring component supplies the capsule PhysicsCollider.
 
-1. Compare the imported Standard Characters sample against RECON's current `RECONPlayerInput` and `RECONPlayerMovementState`.
-2. Add the sample's required character body, collider, and authoring components to the RECON player Ghost.
-3. Replace the temporary flat-ground movement with the sample's collision-aware character update, preserving RECON's walk/sprint/crouch/jump inputs.
-4. Ensure the character controller update participates correctly in Netcode prediction and rollback.
-5. Add a baked test floor, wall, ramp, and step to the shared SubScene.
-6. Validate collision on a host/server and at least two clients before moving to camera integration.
+## Required level collision setup
+
+1. Open the shared Entities SubScene.
+2. Add a floor, walls, ramps and steps.
+3. Add **Physics Shape Authoring** to each static level collider.
+4. Ensure the level geometry is included in the same baked physics world used by the server and clients.
+5. Keep a clear floor under the initial spawn grid. The current spawner positions players at Y=1.
+
+Ordinary GameObject colliders outside the baked Entities physics world are not automatically valid collision geometry for the ECS character controller.
+
+## Current control behavior
+
+- Existing left joystick: movement.
+- Existing right look area: rotates body yaw.
+- Sprint button: increases ground speed.
+- Crouch button: reduces ground speed.
+- Jump button: one-shot Netcode InputEvent.
+- Desktop fallback: WASD/arrow keys, mouse X, Left Shift, Left Control, Space.
+
+Crouch currently changes movement speed only. The capsule remains standing height; crouch collider resizing and ceiling clearance checks are a later step. The ECS camera rig has not yet been integrated, so look currently rotates the player body rather than a complete orbit camera.
+
+## Prediction and replication
+
+The input is collected for the locally owned Ghost, sent as Netcode input, and applied in the predicted fixed-step group. The character controller's physics update runs in the package's kinematic character physics group, which is integrated with Netcode prediction. The variable update is scheduled after the predicted fixed-step group.
+
+Ghost variants are registered for the character controller's internal body, interpolation, and tracked-transform data. Confirm the resulting variants in the Ghost Authoring Inspection component after baking.
 
 ## Validation checklist
 
-- [ ] Both packages resolve in Package Manager without dependency conflicts.
-- [ ] Standard Characters sample imports successfully.
-- [ ] RECON Ghost bakes with the required character controller components.
-- [ ] A player stops against a wall.
-- [ ] A player walks up a supported slope and step.
-- [ ] A player remains grounded on uneven geometry.
-- [ ] Jumping and falling work with collision.
-- [ ] Crouch changes the collision shape and can stand only when there is headroom.
-- [ ] Two clients see consistent collision-aware movement.
+- [ ] Package Manager resolves all three packages without version conflicts.
+- [ ] Physics Shape Authoring bakes a capsule PhysicsCollider on the player Ghost.
+- [ ] The Ghost bakes KinematicCharacterBody, KinematicCharacterProperties and all required buffers.
+- [ ] Ghost Authoring Inspection shows the RECON variants.
+- [ ] Player stops at walls and does not pass through static collision.
+- [ ] Player walks up supported ramps and steps.
+- [ ] Grounding and slope limits behave correctly.
+- [ ] Jump and gravity work with collision.
+- [ ] Sprint and crouch speeds work.
+- [ ] Two clients see consistent movement under prediction and simulated latency.
 - [ ] Dedicated server and clients agree after prediction correction.
+- [ ] 100-player load test confirms acceptable physics CPU cost.
 
-Until these checks pass, RECON's ECS movement is still the temporary flat-ground prototype described in `ECS_PLAYER_MOVEMENT.md`.
+## Known limitations
+
+- No Unity Editor compilation or baking has been performed yet.
+- Crouch collision resizing and headroom checks are not implemented in ECS.
+- Camera orbit and animation integration are still pending.
+- Input delta handling must be tested under low FPS and multiple fixed simulation ticks.
+- Server-side movement sanity checks / anti-cheat validation are not implemented.
+- The copied processor follows Unity's public Standard Characters sample pattern; it must be compiled against the exact package versions in this project before being treated as validated.
+
+## References
+
+- Unity Character Controller package: https://docs.unity.com/en-us/engine/6000.0/manual/packages-list/packages-all/pack-safe/com-unity-charactercontroller
+- Unity's Standard Characters networking tutorial: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters.md
+- Third-person Ghost prefab setup: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters-ghostprefab-thirdperson.md
+- Third-person prediction setup: https://github.com/Unity-Technologies/CharacterControllerSamples/blob/master/_Documentation/Tutorial/tutorial-netcodecharacters-prediction-thirdperson.md
