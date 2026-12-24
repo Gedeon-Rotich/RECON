@@ -37,6 +37,16 @@ namespace RECON.Entities
                 var p = transform.ValueRO.Position;
                 Vector3 worldPosition = new Vector3(p.x, p.y, p.z);
 
+                // Establish a baseline on first observation so late joiners do not replay
+                // an opening, contest or reveal event that happened before they saw this Ghost.
+                if (!drop.ClientPresentationInitialized)
+                {
+                    drop.ClientPresentedOpening = drop.IsOpening;
+                    drop.ClientPresentedOpened = drop.IsOpened;
+                    drop.ClientPresentedContest = drop.IsContested;
+                    drop.ClientPresentationInitialized = true;
+                }
+
                 if (drop.IsLanded && !drop.ClientPresentedBeacon)
                 {
                     drop.ClientPresentedBeacon = true;
