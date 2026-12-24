@@ -71,6 +71,10 @@ namespace RECON.Entities
                     RECON.MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
                 input.ValueRW.SmokeGrenadeHeld =
                     RECON.MobileInput.SmokeGrenadeHeld || Input.GetKey(KeyCode.Y);
+                input.ValueRW.FlashbangHeld =
+                    RECON.MobileInput.FlashbangHeld || Input.GetKey(KeyCode.U);
+                input.ValueRW.ProximityMineHeld =
+                    RECON.MobileInput.ProximityMineHeld || Input.GetKey(KeyCode.I);
                 input.ValueRW.WeaponSlotRequest = RECON.MobileInput.WeaponSlotPressed;
                 if (Input.GetKeyDown(KeyCode.Alpha1)) input.ValueRW.WeaponSlotRequest = 0;
                 if (Input.GetKeyDown(KeyCode.Alpha2)) input.ValueRW.WeaponSlotRequest = 1;
