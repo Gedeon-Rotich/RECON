@@ -259,7 +259,7 @@ Kind values:
 - **3 — Window:** weapon damage reduces health; at zero the Ghost despawns. Glass shards and repair are not included.
 - **4 — Explosive barrel:** weapon damage reduces health; at zero the server applies a radial blast and despawns the barrel. Default tuning is 150 health, 8 metre radius and 100 maximum damage, with linear distance falloff and armor-first damage.
 
-All health changes and destruction decisions are server-authoritative. Clients receive Ghost state/despawn updates. Explosive-barrel damage is labelled EXPLOSIVE PROP in the damage HUD and is treated as environmental damage (no player kill credit). This first pass does not yet include blast line-of-sight, chain reactions, fire propagation, structural collapse, door interaction, material-specific weapon resistance, or destruction debris/audio/VFX.
+All health changes and destruction decisions are server-authoritative. Clients receive Ghost state/despawn updates. Explosive-barrel damage is labelled EXPLOSIVE PROP in the damage HUD and is treated as environmental damage (no player kill credit). This pass does not yet include blast line-of-sight, fire propagation, structural collapse, material-specific weapon resistance, physical glass shards, or repair.
 
 ### Editor setup
 1. Create a visible prop prefab with its collider and RECONDestructibleAuthoring on the collider entity/root.
@@ -315,3 +315,19 @@ Locked doors reject interaction but can still be destroyed by weapon damage. Doo
 - [ ] Multiple nearby doors select the nearest door deterministically enough for the test layout.
 - [ ] Dedicated server and two-client tests confirm identical door state and transform.
 - [ ] Android safe-area testing confirms the DOOR control does not overlap other controls.
+
+## Window glass and structure break presentation
+
+`RECONServerWeaponSystem` now leaves destroyed wall/door/window Ghosts alive for 0.65 seconds after lethal damage. The replicated `IsDestroyed` and `DestructionSequence` fields let each client play one local break effect before the server despawns the Ghost. The client presentation system does not decide damage or destruction; those remain server-authoritative.
+
+`RECONWorldAudioEmitter` now exposes optional `Window Break Clip`, `Window Break VFX Prefab`, `Structure Break Clip`, and `Structure Break VFX Prefab` fields. Assign a glass-shatter sound and a particle prefab for windows. Assign a suitable concrete/wood/metal break sound and dust/debris-style particle prefab for walls and doors. Prefabs are instantiated locally at the replicated prop position and destroyed after the configured VFX lifetime.
+
+Physical glass shards, persistent rubble, navmesh updates, structural collapse, and repair/building reset are not implemented. Effects are cosmetic and do not create networked debris or alter collision independently. The destroyed prop collider remains until the brief Ghost despawn completes; if this causes an undesirable delay in doorway/window traversal, tune the 0.65-second server presentation window after playtesting.
+
+### Validation checklist
+- [ ] A window reaches zero health and all clients receive one glass-break effect.
+- [ ] A wall or door reaches zero health and plays the configured structure effect.
+- [ ] A late-joining/relevancy-entering client does not repeatedly replay an already presented event.
+- [ ] The server despawns the destroyed prop after the presentation window.
+- [ ] Missing optional audio/VFX references do not break gameplay.
+- [ ] Test with two clients and a dedicated server; confirm no client can author destruction.
