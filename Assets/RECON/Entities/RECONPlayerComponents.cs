@@ -115,6 +115,11 @@ namespace RECON.Entities
         [GhostField] public int MagazineAmmo;
         [GhostField] public int ReserveAmmo;
         [GhostField] public bool IsReloading;
+        [GhostField] public bool IsAiming;
+        public int ShotSequence;
+        public float RecoilPitch;
+        public float RecoilYaw;
+        public float LastShotTime;
         public float NextAllowedShotTime;
         public float ReloadEndTime;
     }
@@ -256,13 +261,22 @@ namespace RECON.Entities
                     FireRate = Mathf.Max(0.1f, authoring.weaponFireRate),
                     ReloadDuration = Mathf.Max(0f, authoring.weaponReloadDuration),
                     MagazineCapacity = Mathf.Max(1, authoring.weaponMagazineCapacity),
-                    StartingReserveAmmo = Mathf.Max(0, authoring.weaponStartingReserveAmmo)
+                    StartingReserveAmmo = Mathf.Max(0, authoring.weaponStartingReserveAmmo),
+                    SpreadDegrees = 1.25f,
+                    AimSpreadMultiplier = 0.45f,
+                    RecoilPerShot = 0.65f,
+                    RecoilRecoveryPerSecond = 2.2f
                 });
                 AddComponent(entity, new RECONWeaponState
                 {
                     MagazineAmmo = Mathf.Max(1, authoring.weaponMagazineCapacity),
                     ReserveAmmo = Mathf.Max(0, authoring.weaponStartingReserveAmmo),
                     IsReloading = false,
+                    IsAiming = false,
+                    ShotSequence = 0,
+                    RecoilPitch = 0f,
+                    RecoilYaw = 0f,
+                    LastShotTime = 0f,
                     NextAllowedShotTime = 0f,
                     ReloadEndTime = 0f
                 });
