@@ -73,7 +73,8 @@ namespace RECON.Entities
                          RefRW<RECONPlayerMovementState>,
                          RefRO<RECONPlayerMovementConfig>,
                          RefRW<LocalTransform>>()
-                         .WithAll<Simulate>())
+                         .WithAll<Simulate>()
+                         .WithNone<RECONCharacterControllerTag>())
             {
                 var settings = config.ValueRO;
                 var command = input.ValueRO;
