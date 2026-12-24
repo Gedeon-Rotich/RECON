@@ -119,22 +119,22 @@ namespace RECON.Entities
                         commandBuffer.AddComponent<NetworkStreamInGame>(connection);
 
                         var player = commandBuffer.Instantiate(prefab);
-                    commandBuffer.SetComponent(player, new GhostOwner
-                    {
-                        NetworkId = networkId
-                    });
-                    commandBuffer.AddComponent(player, new RECONSquadMembership
-                    {
-                        SquadId = assignedSquadId
-                    });
+                        commandBuffer.SetComponent(player, new GhostOwner
+                        {
+                            NetworkId = networkId
+                        });
+                        commandBuffer.AddComponent(player, new RECONSquadMembership
+                        {
+                            SquadId = assignedSquadId
+                        });
 
-                    // Deterministic temporary staging positions prevent all test players overlapping.
-                    var column = networkId % 10;
-                    var row = networkId / 10;
-                    commandBuffer.SetComponent(player, LocalTransform.FromPosition(
-                        new float3(column * 3f, 1f, row * 3f)));
+                        // Deterministic temporary staging positions prevent all test players overlapping.
+                        var column = networkId % 10;
+                        var row = networkId / 10;
+                        commandBuffer.SetComponent(player, LocalTransform.FromPosition(
+                            new float3(column * 3f, 1f, row * 3f)));
 
-                    // Destroy the spawned player automatically when its owning connection is removed.
+                        // Destroy the spawned player automatically when its owning connection is removed.
                         commandBuffer.AppendToBuffer(connection, new LinkedEntityGroup
                         {
                             Value = player
