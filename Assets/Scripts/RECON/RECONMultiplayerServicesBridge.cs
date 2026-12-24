@@ -230,6 +230,8 @@ namespace RECON
             currentSession.PlayerJoined += OnSessionPlayerChanged;
             currentSession.PlayerHasLeft += OnSessionPlayerChanged;
             currentSession.PlayerPropertiesChanged += OnSessionPlayerPropertiesChanged;
+            currentSession.SessionPropertiesChanged += OnSessionPropertiesChanged;
+            currentSession.SessionHostChanged += OnSessionHostChanged;
             currentSession.RemovedFromSession += OnRemovedFromSession;
         }
 
@@ -241,6 +243,8 @@ namespace RECON
             currentSession.PlayerJoined -= OnSessionPlayerChanged;
             currentSession.PlayerHasLeft -= OnSessionPlayerChanged;
             currentSession.PlayerPropertiesChanged -= OnSessionPlayerPropertiesChanged;
+            currentSession.SessionPropertiesChanged -= OnSessionPropertiesChanged;
+            currentSession.SessionHostChanged -= OnSessionHostChanged;
             currentSession.RemovedFromSession -= OnRemovedFromSession;
         }
 
@@ -252,7 +256,19 @@ namespace RECON
         private void OnSessionPlayerPropertiesChanged()
         {
             PublishPartyRoster();
+        }
+
+        private void OnSessionPropertiesChanged()
+        {
             PublishPartySettings();
+            PublishPartyRoster();
+        }
+
+        private void OnSessionHostChanged(string newHostId)
+        {
+            PublishPartyRoster();
+            PublishPartySettings();
+            SetStatus("Party host changed.");
         }
 
         /// <summary>Publishes this player's ready state to all party members.</summary>
