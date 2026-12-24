@@ -189,3 +189,10 @@ This is an initial deterministic hitscan model, not a complete weapon presentati
 - Optic zoom and crosshair changes are client presentation only; the server still calculates all hit directions and damage.
 
 The FOV and bloom values require device testing and tuning. A rendered scope reticle, weapon model animation and optic-specific ballistic zeroing are not included yet.
+
+
+## Healing consumables (ECS)
+
+Loot kinds `5` and `6` are Bandage and Medkit. A bandage pickup adds one item up to a five-item cap; a medkit adds one up to a three-item cap. Configure their Ghost loot prefabs with `RECONLootItemAuthoring`, Kind Bandage/Medkit, and an amount value is not used. Players request use with the HUD **HEAL** button or keyboard `H`. The server prefers a bandage when available, otherwise a medkit. A bandage channels for 2.5 seconds and restores up to 40 health; a medkit channels for 5 seconds and restores up to 100 health. Healing never exceeds MaxHealth.
+
+The server consumes the item only after successful completion. Any new damage event (including safe-zone damage), firing, or movement interrupts the channel and preserves the item. The server owns the timer, inventory count, cancellation, and health change; clients only submit a one-shot request and display replicated progress. Current limits: no healing while at full health, no armor restoration, no revive, no use while eliminated or outside an active match, and no animation/hand prop yet. Set up separate bandage and medkit Ghost prefabs and include both in the loot table to make them spawn.
