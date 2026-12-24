@@ -85,6 +85,7 @@ namespace RECON
                 case MobileControlAction.DeployBarricade: MobileInput.PressDeployBarricade(); break;
                 case MobileControlAction.DoorInteract: MobileInput.PressDoorInteract(); break;
                 case MobileControlAction.SupplyDropInteract: MobileInput.PressOpenSupplyDrop(); break;
+                case MobileControlAction.SupplyDropInteract: MobileInput.PressOpenSupplyDrop(); break;
             }
         }
 
