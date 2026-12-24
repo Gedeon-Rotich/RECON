@@ -1,0 +1,368 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RECON
+{
+    public enum RECONLobbyState
+    {
+        Disconnected,
+        MainMenu,
+        CreatingParty,
+        InParty,
+        Searching,
+        MatchFound,
+        Connecting,
+        LoadingMatch,
+        InMatch,
+        ReturningToParty,
+        Error
+    }
+
+    [Serializable]
+    public class RECONLobbyPlayer
+    {
+        [SerializeField] private string playerId;
+        [SerializeField] private string displayName;
+        [SerializeField] private int selectedOperatorIndex = -1;
+        [SerializeField] private bool isReady;
+        [SerializeField] private bool isPartyLeader;
+
+        public string PlayerId => playerId;
+        public string DisplayName => displayName;
+        public int SelectedOperatorIndex => selectedOperatorIndex;
+        public bool IsReady => isReady;
+        public bool IsPartyLeader => isPartyLeader;
+
+        public RECONLobbyPlayer(string id, string name, bool partyLeader)
+        {
+            playerId = id;
+            displayName = name;
+            isPartyLeader = partyLeader;
+            selectedOperatorIndex = -1;
+            isReady = false;
+        }
+
+        internal void SetReady(bool ready) => isReady = ready;
+        internal void SetOperator(int index)
+        {
+            selectedOperatorIndex = index;
+            isReady = false;
+        }
+        internal void SetPartyLeader(bool leader) => isPartyLeader = leader;
+    }
+
+    /// <summary>
+    /// Local lobby/party prototype. This class does not create online sessions
+    /// or perform matchmaking; those operations will be connected to Unity
+    /// Multiplayer Services in a later integration step.
+    /// </summary>
+    public class RECONLobbyManager : MonoBehaviour
+    {
+        [Header("Party Rules")]
+        [SerializeField, Min(1)] private int partyCapacity = 4;
+        [SerializeField] private GameMode selectedGameMode = GameMode.BattleRoyale;
+        [SerializeField] private string localPlayerId = "local-player";
+        [SerializeField] private string localDisplayName = "Player";
+
+        private readonly List<RECONLobbyPlayer> partyMembers =
+            new List<RECONLobbyPlayer>();
+
+        private RECONLobbyState lobbyState = RECONLobbyState.MainMenu;
+        private string partyId;
+        private string lastError = string.Empty;
+
+        public RECONLobbyState State => lobbyState;
+        public GameMode SelectedGameMode => selectedGameMode;
+        public string PartyId => partyId;
+        public string LastError => lastError;
+        public int PartyCapacity => partyCapacity;
+        public int PartyCount => partyMembers.Count;
+        public bool IsPartyLeader => FindPlayer(localPlayerId)?.IsPartyLeader ?? false;
+        public IReadOnlyList<RECONLobbyPlayer> PartyMembers => partyMembers;
+
+        public event Action<RECONLobbyState> OnLobbyStateChanged;
+        public event Action OnPartyChanged;
+        public event Action<RECONLobbyPlayer> OnPlayerJoined;
+        public event Action<string> OnPlayerLeft;
+        public event Action<GameMode> OnGameModeChanged;
+        public event Action OnMatchmakingRequested;
+        public event Action OnMatchmakingCancelled;
+
+        private void Awake()
+        {
+            partyCapacity = Mathf.Max(1, partyCapacity);
+            if (string.IsNullOrWhiteSpace(localPlayerId))
+                localPlayerId = Guid.NewGuid().ToString("N");
+            if (string.IsNullOrWhiteSpace(localDisplayName))
+                localDisplayName = "Player";
+        }
+
+        public bool CreateParty()
+        {
+            if (lobbyState != RECONLobbyState.MainMenu &&
+                lobbyState != RECONLobbyState.ReturningToParty)
+                return Fail("A party can only be created from the main menu.");
+
+            SetState(RECONLobbyState.CreatingParty);
+            partyMembers.Clear();
+            partyId = Guid.NewGuid().ToString("N");
+
+            RECONLobbyPlayer leader = new RECONLobbyPlayer(
+                localPlayerId, localDisplayName, true);
+            partyMembers.Add(leader);
+
+            lastError = string.Empty;
+            SetState(RECONLobbyState.InParty);
+            OnPlayerJoined?.Invoke(leader);
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Adds a member to the local prototype party. Online identity and
+        /// invite validation must be supplied by Multiplayer Services later.
+        /// </summary>
+        public bool AddPartyMember(string playerId, string displayName)
+        {
+            if (lobbyState != RECONLobbyState.InParty)
+                return Fail("Players can only join while the party is open.");
+            if (string.IsNullOrWhiteSpace(playerId))
+                return Fail("Player ID is required.");
+            if (FindPlayer(playerId) != null)
+                return Fail("That player is already in this party.");
+            if (partyMembers.Count >= partyCapacity)
+                return Fail("The party is full.");
+
+            RECONLobbyPlayer member = new RECONLobbyPlayer(
+                playerId,
+                string.IsNullOrWhiteSpace(displayName) ? "Player" : displayName,
+                false);
+
+            partyMembers.Add(member);
+            lastError = string.Empty;
+            OnPlayerJoined?.Invoke(member);
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool RemovePartyMember(string playerId)
+        {
+            if (lobbyState != RECONLobbyState.InParty &&
+                lobbyState != RECONLobbyState.Searching)
+                return Fail("Players cannot leave during this lobby state.");
+
+            RECONLobbyPlayer member = FindPlayer(playerId);
+            if (member == null)
+                return Fail("Player was not found in this party.");
+
+            if (lobbyState == RECONLobbyState.Searching)
+                CancelMatchmaking();
+
+            partyMembers.Remove(member);
+            OnPlayerLeft?.Invoke(playerId);
+
+            if (partyMembers.Count == 0)
+            {
+                partyId = null;
+                SetState(RECONLobbyState.MainMenu);
+            }
+            else if (member.IsPartyLeader)
+            {
+                partyMembers[0].SetPartyLeader(true);
+                partyMembers[0].SetReady(false);
+            }
+
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool SetReady(string playerId, bool ready)
+        {
+            if (lobbyState != RECONLobbyState.InParty)
+                return Fail("Ready status can only change while in the party.");
+
+            RECONLobbyPlayer player = FindPlayer(playerId);
+            if (player == null)
+                return Fail("Player was not found in this party.");
+
+            player.SetReady(ready);
+            lastError = string.Empty;
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool SetSelectedOperator(string playerId, int operatorIndex)
+        {
+            if (lobbyState != RECONLobbyState.InParty)
+                return Fail("Operators can only be changed while in the party.");
+            if (operatorIndex < 0)
+                return Fail("Operator index must be zero or greater.");
+
+            RECONLobbyPlayer player = FindPlayer(playerId);
+            if (player == null)
+                return Fail("Player was not found in this party.");
+
+            player.SetOperator(operatorIndex);
+            lastError = string.Empty;
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool SetGameMode(GameMode mode)
+        {
+            if (!IsPartyLeader)
+                return Fail("Only the party leader can change the game mode.");
+            if (lobbyState != RECONLobbyState.InParty)
+                return Fail("Game mode can only change while in the party.");
+            if (!Enum.IsDefined(typeof(GameMode), mode))
+                return Fail("Invalid game mode.");
+
+            selectedGameMode = mode;
+            lastError = string.Empty;
+            OnGameModeChanged?.Invoke(mode);
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool RequestMatchmaking()
+        {
+            if (lobbyState != RECONLobbyState.InParty)
+                return Fail("The party is not available for matchmaking.");
+            if (!IsPartyLeader)
+                return Fail("Only the party leader can start matchmaking.");
+            if (partyMembers.Count == 0)
+                return Fail("The party is empty.");
+
+            for (int i = 0; i < partyMembers.Count; i++)
+            {
+                if (!partyMembers[i].IsReady)
+                    return Fail(partyMembers[i].DisplayName + " is not ready.");
+            }
+
+            lastError = string.Empty;
+            SetState(RECONLobbyState.Searching);
+            OnMatchmakingRequested?.Invoke();
+            return true;
+        }
+
+        public bool CancelMatchmaking()
+        {
+            if (lobbyState != RECONLobbyState.Searching)
+                return Fail("Matchmaking is not currently active.");
+
+            SetState(RECONLobbyState.InParty);
+            OnMatchmakingCancelled?.Invoke();
+            return true;
+        }
+
+        public bool SetMatchFound()
+        {
+            if (lobbyState != RECONLobbyState.Searching)
+                return Fail("A match can only be found while searching.");
+
+            SetState(RECONLobbyState.MatchFound);
+            return true;
+        }
+
+        public bool SetConnecting()
+        {
+            if (lobbyState != RECONLobbyState.MatchFound)
+                return Fail("A match must be allocated before connecting.");
+
+            SetState(RECONLobbyState.Connecting);
+            return true;
+        }
+
+        public bool SetLoadingMatch()
+        {
+            if (lobbyState != RECONLobbyState.Connecting)
+                return Fail("The client must connect before loading the match.");
+
+            SetState(RECONLobbyState.LoadingMatch);
+            return true;
+        }
+
+        public bool SetInMatch()
+        {
+            if (lobbyState != RECONLobbyState.LoadingMatch)
+                return Fail("The match scene must load before entering the match.");
+
+            SetState(RECONLobbyState.InMatch);
+            return true;
+        }
+
+        public bool ReturnToParty()
+        {
+            if (lobbyState != RECONLobbyState.InMatch &&
+                lobbyState != RECONLobbyState.Error)
+                return Fail("There is no active match to return from.");
+
+            SetState(RECONLobbyState.ReturningToParty);
+            for (int i = 0; i < partyMembers.Count; i++)
+                partyMembers[i].SetReady(false);
+
+            SetState(partyMembers.Count > 0
+                ? RECONLobbyState.InParty
+                : RECONLobbyState.MainMenu);
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool ReportError(string message)
+        {
+            lastError = string.IsNullOrWhiteSpace(message)
+                ? "An unknown lobby error occurred."
+                : message;
+            SetState(RECONLobbyState.Error);
+            return true;
+        }
+
+        public RECONLobbyPlayer GetPlayer(string playerId)
+        {
+            return FindPlayer(playerId);
+        }
+
+        private RECONLobbyPlayer FindPlayer(string playerId)
+        {
+            if (string.IsNullOrWhiteSpace(playerId))
+                return null;
+
+            for (int i = 0; i < partyMembers.Count; i++)
+            {
+                if (partyMembers[i].PlayerId == playerId)
+                    return partyMembers[i];
+            }
+
+            return null;
+        }
+
+        private bool Fail(string message)
+        {
+            lastError = message;
+            Debug.LogWarning("[RECON Lobby] " + message, this);
+            return false;
+        }
+
+        private void SetState(RECONLobbyState newState)
+        {
+            if (lobbyState == newState)
+                return;
+
+            lobbyState = newState;
+            OnLobbyStateChanged?.Invoke(lobbyState);
+        }
+
+        private void OnDestroy()
+        {
+            OnLobbyStateChanged = null;
+            OnPartyChanged = null;
+            OnPlayerJoined = null;
+            OnPlayerLeft = null;
+            OnGameModeChanged = null;
+            OnMatchmakingRequested = null;
+            OnMatchmakingCancelled = null;
+            partyMembers.Clear();
+        }
+    }
+}
