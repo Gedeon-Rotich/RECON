@@ -44,13 +44,11 @@ namespace RECON
         private bool queryCreated;
         private Entity localPlayerEntity;
         private float pitch = 12f;
-        private float currentDistance;
         private float currentFov;
 
         private void Awake()
         {
             targetCamera = GetComponent<Camera>();
-            currentDistance = followDistance;
             currentFov = thirdPersonFov;
             targetCamera.fieldOfView = currentFov;
         }
@@ -61,7 +59,12 @@ namespace RECON
                 return;
 
             // The ECS movement system owns body yaw. The camera owns only pitch.
-            float yaw = playerTransform.Rotation.eulerAngles.y;
+            UnityEngine.Quaternion playerRotation = new UnityEngine.Quaternion(
+                playerTransform.Rotation.value.x,
+                playerTransform.Rotation.value.y,
+                playerTransform.Rotation.value.z,
+                playerTransform.Rotation.value.w);
+            float yaw = playerRotation.eulerAngles.y;
             Vector2 mobileLook = MobileInput.Look;
             float mouseY = Input.GetAxisRaw("Mouse Y") * lookSensitivity;
             pitch = Mathf.Clamp(
@@ -75,7 +78,11 @@ namespace RECON
             float desiredFov = aiming ? aimFov : thirdPersonFov;
 
             Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
-            Vector3 pivot = (Vector3)playerTransform.Position + Vector3.up * cameraHeight;
+            Vector3 playerPosition = new Vector3(
+                playerTransform.Position.x,
+                playerTransform.Position.y,
+                playerTransform.Position.z);
+            Vector3 pivot = playerPosition + Vector3.up * cameraHeight;
             Vector3 localOffset = new Vector3(offset.x, offset.y, -desiredDistance);
             Vector3 desiredPosition = pivot + orbitRotation * localOffset;
 
@@ -104,7 +111,6 @@ namespace RECON
             transform.rotation = Quaternion.Slerp(
                 transform.rotation, orbitRotation, rotationFactor);
 
-            currentDistance = Mathf.Lerp(currentDistance, desiredDistance, positionFactor);
             currentFov = Mathf.Lerp(currentFov, desiredFov, rotationFactor);
             targetCamera.fieldOfView = currentFov;
         }
