@@ -136,6 +136,12 @@ namespace RECON.Entities
                         }
                         break;
                     }
+                    case 9:
+                        if (playerVitals.Flashbangs < 3) { playerVitals.Flashbangs = math.min(3, playerVitals.Flashbangs + loot.Amount); accepted = true; }
+                        break;
+                    case 10:
+                        if (playerVitals.ProximityMines < 2) { playerVitals.ProximityMines = math.min(2, playerVitals.ProximityMines + loot.Amount); accepted = true; }
+                        break;
                 }
 
                 if (!accepted) continue;
