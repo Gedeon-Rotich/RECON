@@ -119,6 +119,12 @@ namespace RECON.Entities
         [GhostField] public int Slot2Optic; [GhostField] public int Slot2Barrel; [GhostField] public int Slot2AttachmentMagazine; [GhostField] public int Slot2Grip;
     }
 
+    /// <summary>Server-assigned squad identity. Party backend must assign the same ID to party members.</summary>
+    public struct RECONSquadMembership : IComponentData
+    {
+        [GhostField] public int SquadId;
+    }
+
     /// <summary>Replicated match lifecycle snapshot, copied to each player Ghost by the server.</summary>
     public struct RECONMatchRuntime : IComponentData
     {
