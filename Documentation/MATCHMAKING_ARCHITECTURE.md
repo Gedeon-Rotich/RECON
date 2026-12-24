@@ -202,3 +202,61 @@ This commit adds the ECS admission gate and its server-owned roster contract. It
 - [ ] The adapter rejects duplicate player identities and oversized rosters.
 - [ ] Disconnect cleanup and match teardown clear the server roster.
 - [ ] Dedicated-server integration tests verify the identity-to-NetworkId binding.
+
+
+## Edgegap allocator integration (official Unity module)
+
+Use Unity's maintained Edgegap allocator rather than writing a second implementation of the provider API. Unity and Edgegap document this as the supported UGS Matchmaker hosting path. The upstream module exposes exactly two Cloud Code functions:
+
+- `Matchmaker_AllocateServer`: reads the `EDGEGAP_API_TOKEN` Cloud Code secret, requests one Edgegap deployment for the formed match, and returns its request ID as allocation data.
+- `Matchmaker_PollAllocation`: polls the Edgegap deployment status and returns `pending`, `allocated`, or `error`. On readiness it returns the public IP and the external port mapped for the configured port name.
+
+Upstream source: https://github.com/Unity-Technologies/matchmaker-hosting-providers/tree/main/modules/EdgegapAllocator
+
+### RECON deployment configuration
+
+1. Clone the upstream repository next to the Unity project:
+   `git clone https://github.com/Unity-Technologies/matchmaker-hosting-providers.git`
+2. Open `modules/EdgegapAllocator/Project/EdgegapAllocator.cs`.
+3. Set `ApplicationName` and `VersionName` to the exact Edgegap dashboard values for the RECON dedicated-server build.
+4. Set `PortName` to the exact named port exposed by the Edgegap application version. The upstream default is `gameport`; it is only correct if the Edgegap app version uses that name.
+5. In the same Unity Cloud environment as the module and queue, create the Cloud Code secret `EDGEGAP_API_TOKEN`. Paste the Edgegap API token into the secret value only. Never commit it, put it in a Unity asset, or ship it to Android.
+6. Use the .NET 8 SDK or newer, create a Cloud Code C# Module Reference to the upstream Edgegap allocator solution, and deploy the module with the UGS CLI/Unity Services Deployment workflow.
+7. Confirm the deployed module reports both `Matchmaker_AllocateServer` and `Matchmaker_PollAllocation` with the allocator response types. A generic string endpoint usually means the wrong module/solution was referenced.
+8. In the `recon-br-100` Matchmaker pool, select Cloud Code hosting and set the module name plus those exact allocate and poll function names.
+9. Keep the queue, module, and `EDGEGAP_API_TOKEN` secret in the same Unity Cloud project and environment.
+
+### Server port contract
+
+- The Edgegap application version must expose a UDP port for the Netcode for Entities transport.
+- The name configured as `PortName` must match the app version's named port exactly.
+- The container's server process must bind the internal UDP port on all interfaces, not only localhost.
+- Edgegap returns the external mapped port to Matchmaker. The client connects to the returned public IP/external port; it must not assume the internal port is externally reachable.
+- RECON has not yet completed a verified Linux Dedicated Server build or a transport port-binding test. Do not guess the final port or mark the Edgegap app version ready until that test passes.
+
+### Match metadata and admission
+
+The official allocator adds `MATCH_ID` to the deployment environment. RECON's future dedicated-server bootstrap must read this value, retrieve the authoritative Matchmaker matchmaking results for that match using server-side credentials, and derive the expected player/team roster from those results. It must then correlate each authenticated Unity player identity with a Netcode connection and populate the server-owned `RECONMatchAdmissionEntry` buffer.
+
+Do not put the Edgegap API token or Unity service access token into the deployment environment. Do not treat `MATCH_ID` alone as proof that a connecting client is admitted. A match ID is a lookup key, not a player credential.
+
+### Placement data
+
+Edgegap's allocator uses player public IPs from the Matchmaker result's per-player custom data key `player_ip` to choose a deployment location. If valid IPs are absent, the upstream allocator falls back to a placeholder geographic location. That fallback is unsuitable for production RECON matchmaking. Add a privacy-reviewed client-to-backend flow that associates each authenticated player with their own public IP, and include it as `player_ip` in that player's Matchmaker custom data. Do not accept one party member's IP as the location for every party member, and do not use IP as identity or admission proof.
+
+### Current status
+
+This repository documents and links the official allocator; it does not vendor or modify Unity's upstream C# module. No Edgegap account, app, version, API token, Cloud Code module, queue/pool, Linux server container, or deployment has been configured from this chat. The allocator cannot work until those dashboard and build prerequisites are completed.
+
+### Verification checklist
+
+- [ ] Linux Dedicated Server build starts and listens on its configured UDP port.
+- [ ] Edgegap app version exposes the same UDP port under the exact configured port name.
+- [ ] Cloud Code module deploys with the two expected typed endpoints.
+- [ ] Secret exists in the same environment and is not present in source control.
+- [ ] Matchmaker pool references the correct module and function names.
+- [ ] One two-player test match creates exactly one Edgegap deployment.
+- [ ] Polling returns pending while deploying and allocated only after the named port and public IP are available.
+- [ ] Both clients receive the same assignment and connect to the same dedicated server.
+- [ ] The server retrieves the match roster and rejects unlisted or unauthenticated connections.
+- [ ] Server shutdown stops the Edgegap deployment after match completion.
