@@ -4,9 +4,7 @@ Status: The first collision-aware ECS character controller integration is commit
 
 ## Packages
 
-- `com.unity.physics` 1.4.3
-- `com.unity.charactercontroller` 1.4.1
-- `com.unity.netcode` 7.1.0
+For the Unity 6000.7 editor baseline, **Entities**, **Unity Physics**, and **Character Controller** are editor-managed core packages. They should not be pinned to older 1.x versions in `Packages/manifest.json`; the editor supplies the compatible versions. The project manifest keeps Netcode for Entities at 7.1.0.
 
 Unity describes Character Controller as a customizable controller solution for Entities. The package's **Standard Characters** sample is the intended starting point for custom characters.
 
