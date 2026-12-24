@@ -41,8 +41,9 @@ namespace RECON.Entities
 
                 input.ValueRW.Move = move;
                 input.ValueRW.LookYaw = mobileYaw + mouseYaw;
-                input.ValueRW.Jump =
-                    RECON.MobileInput.JumpPressed || Input.GetKeyDown(KeyCode.Space);
+                input.ValueRW.Jump = default;
+                if (RECON.MobileInput.JumpPressed || Input.GetKeyDown(KeyCode.Space))
+                    input.ValueRW.Jump.Set();
                 input.ValueRW.Sprint =
                     RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
                 input.ValueRW.Crouch =
