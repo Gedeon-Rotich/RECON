@@ -1,7 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 using Unity.Services.Lobbies;
@@ -134,22 +132,34 @@ namespace RECON.Online
                 yield break;
 
             isRefreshing = true;
-            Task<Lobby> request = LobbyService.Instance.GetLobbyAsync(lobbyId);
+            Task<Lobby> request;
+
+            try
+            {
+                request = LobbyService.Instance.GetLobbyAsync(lobbyId);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[RECON] Unable to start online squad refresh: " + exception.Message);
+                isRefreshing = false;
+                yield break;
+            }
 
             while (!request.IsCompleted)
                 yield return null;
 
-            try
+            if (request.IsFaulted || request.IsCanceled)
             {
-                if (request.IsFaulted || request.IsCanceled || request.Result == null)
-                    yield break;
-
-                ApplyLobby(request.Result);
-            }
-            finally
-            {
+                Debug.LogWarning("[RECON] Online squad refresh failed: " +
+                    (request.Exception != null ? request.Exception.GetBaseException().Message : "request cancelled"));
                 isRefreshing = false;
+                yield break;
             }
+
+            if (request.Result != null && lobbyId != null)
+                ApplyLobby(request.Result);
+
+            isRefreshing = false;
         }
 
         private void ApplyLobby(Lobby lobby)
