@@ -501,3 +501,30 @@ Only after the server marks the crate opened does the existing supply-drop syste
 - [ ] Unity compilation, Ghost baking, multiplayer replication and Android HUD tests pass.
 
 Known limitation: there is no squad-aware interaction ownership yet, and the opener is not automatically locked into an animation. The player must remain stationary by gameplay validation; a dedicated opening animation can be connected later.
+
+
+## Supply crate opening, contest and reward presentation
+
+The client presentation system now reacts to the replicated crate state without taking part in opening validation or reward selection.
+
+Configure these optional fields on the scene's `RECONWorldAudioEmitter`:
+
+- **Supply Crate Opening Clip:** short latch/metal mechanism sound when a crate enters the opening state.
+- **Supply Crate Opening Animation Prefab:** local animated lid/hinge overlay aligned to the crate pivot. Use an animation that plays once and has no gameplay collider or network authority. The effect is spawned once when opening begins and cleaned up after the configured lifetime.
+- **Supply Crate Contested Clip / VFX:** warning cue and local visual pulse when the server marks the crate contested.
+- **Supply Crate Opened Clip / Reveal VFX:** reward reveal cue and optional burst when the replicated `IsOpened` state becomes true.
+
+The presentation system keeps local one-shot guards on each observed crate Ghost. The opening cue can play again after a cancelled attempt is restarted; the contest cue can play again after the contested state clears and is raised again. The reveal cue plays once per locally observed crate. Missing clips or prefabs are safely ignored.
+
+The opening animation prefab is a cosmetic overlay, not a networked lid transform. For a fully articulated lid that remains open, create a dedicated crate visual prefab/animation controller and connect its open state to the Ghost presentation layer in a later visual-integration pass. Keep the authoritative crate collider and reward spawning on the server.
+
+### Validation checklist
+
+- [ ] Opening audio and lid animation play once when a crate begins opening.
+- [ ] Cancelling and restarting an opening plays the opening cue again.
+- [ ] A contest produces one warning cue/VFX per contested event.
+- [ ] Successful opening plays one reveal cue/VFX after replicated `IsOpened`.
+- [ ] Late joiners do not replay opening/reveal history as new events where the Ghost is first observed already in that state.
+- [ ] Missing optional audio/VFX assets do not throw errors or affect rewards.
+- [ ] Effects are local-only and have no gameplay collider or network authority.
+- [ ] Android performance and spatial audio are tested with multiple nearby crates.
