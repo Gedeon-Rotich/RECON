@@ -125,3 +125,10 @@ The dedicated server now owns safe-zone timing, radius changes and out-of-zone d
 ## ECS weapon dropping
 
 The mobile HUD generator adds a **DROP** button, and keyboard **G** is the desktop test binding. Configure the `Weapon Drop Prefabs` list on `RECONLootSpawnerAuthoring` with one Ghost pickup prefab per weapon class. The dedicated server validates the request, spawns the matching pickup with the weapon's current magazine/reserve ammunition, clears the inventory slot and equips another available weapon. See [ECS_LOOT_PICKUP.md](ECS_LOOT_PICKUP.md) for the required prefab setup and validation checklist.
+
+
+## Dedicated match admission authoring
+
+For the server-side shared Entities SubScene, add `RECONMatchAdmissionAuthoring` alongside the player spawner. Keep **Require Admission Roster** enabled for production. The trusted server adapter must populate the baked `RECONMatchAdmissionEntry` buffer after validating the authenticated connection against the match allocation roster. Do not populate this buffer from client RPC fields. See [MATCHMAKING_ARCHITECTURE.md](MATCHMAKING_ARCHITECTURE.md) for the complete contract and remaining backend work.
+
+For local isolated development only, the roster requirement may be disabled to retain the existing unique-solo fallback. Never ship a public server with that bypass enabled.
