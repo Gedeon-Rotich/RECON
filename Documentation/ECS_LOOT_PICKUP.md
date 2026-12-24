@@ -179,3 +179,13 @@ These are provisional gameplay modifiers, not final balance. Optics currently mo
 - The HUD appends ADS while the server-replicated weapon state reports that the player is aiming.
 
 This is an initial deterministic hitscan model, not a complete weapon presentation system. Local camera/weapon kick, crosshair bloom, optic-specific zoom, scope reticles, lag compensation and aim-pitch rate validation remain outstanding. Tune spread/recoil values with actual mobile device tests before competitive release.
+
+
+## Visual recoil, crosshair and optic zoom
+
+- Server-replicated recoil pitch/yaw drives a smoothed local camera presentation offset. The camera does not write gameplay state or submit its visual offset as client-authored recoil.
+- A four-segment HUD crosshair expands with recoil and tightens while aiming.
+- Optic attachment ID 1 selects a red-dot FOV while ADS; ID 2 selects a magnified FOV. No optic uses the standard ADS FOV.
+- Optic zoom and crosshair changes are client presentation only; the server still calculates all hit directions and damage.
+
+The FOV and bloom values require device testing and tuning. A rendered scope reticle, weapon model animation and optic-specific ballistic zeroing are not included yet.
