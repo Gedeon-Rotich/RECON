@@ -47,7 +47,7 @@ namespace RECON.Entities
                 {
                     case 0: { int before = playerVitals.Health; playerVitals.Health = math.min(playerVitals.MaxHealth, playerVitals.Health + loot.Amount); accepted = playerVitals.Health > before; break; }
                     case 1: { int before = playerVitals.Armor; playerVitals.Armor = math.min(playerVitals.MaxArmor, playerVitals.Armor + loot.Amount); accepted = playerVitals.Armor > before; break; }
-                    case 2: { var ws = weapon.ValueRW; int before = ws.ReserveAmmo; ws.ReserveAmmo = math.min(300, ws.ReserveAmmo + loot.Amount); accepted = ws.ReserveAmmo > before; weapon.ValueRW = ws; if (accepted) StoreActiveAmmo(ref inventory.ValueRW, ws); break; }
+                    case 2: { var ws = weapon.ValueRW; int before = ws.ReserveAmmo; ws.ReserveAmmo = math.min(300, ws.ReserveAmmo + loot.Amount); accepted = ws.ReserveAmmo > before; weapon.ValueRW = ws; if (accepted) { var activeInventory = inventory.ValueRW; StoreActiveAmmo(ref activeInventory, ws); inventory.ValueRW = activeInventory; } break; }
                     case 3:
                     {
                         int slot = inventory.ValueRO.Slot1Type == 0 ? 1 : inventory.ValueRO.Slot2Type == 0 ? 2 : -1;
