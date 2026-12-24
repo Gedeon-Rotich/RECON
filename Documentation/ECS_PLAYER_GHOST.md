@@ -219,3 +219,56 @@ Validation checklist:
 - [ ] Dedicated server builds exclude client-only audio playback.
 - [ ] Test Android audio performance and mix levels with multiple nearby combatants.
 
+
+
+## Server-authoritative grenade projectiles
+
+Source files:
+- `Assets/RECON/Entities/RECONGrenadeAuthoring.cs`
+- `Assets/RECON/Entities/RECONServerGrenadeSystem.cs`
+- `Assets/RECON/Entities/RECONClientGrenadeAudioSystem.cs`
+
+### Required Unity setup
+
+1. Create a grenade visual prefab with a root `LocalTransform` and **Ghost Authoring Component**. Use a visible mesh/renderer; do not add a dynamic Rigidbody. The projectile movement is simulated by the server ECS system.
+2. Register the grenade prefab in the project's Ghost Collection.
+3. Add `RECONGrenadeAuthoring` to an object inside the shared multiplayer Entities SubScene and assign the grenade Ghost prefab.
+4. Keep the shared SubScene loaded in both client and dedicated-server worlds. The authoring component bakes the server grenade configuration and prefab entity reference.
+5. Add `RECONWorldAudioEmitter` to the client gameplay scene and assign its Explosion Clip.
+
+The prefab should be visual-only for the initial implementation. The server sweeps a ray between projectile positions against the Unity Physics collision world, reflects velocity on collision, applies gravity, and detonates when its fuse expires. Ensure level colliders are present in the server Physics world. This initial projectile sweep has no dedicated grenade collision shape or material-specific bounce tuning.
+
+### Initial tuning
+
+- Launch speed: 14 m/s
+- Fuse: 3 seconds
+- Gravity: 9.81 m/s²
+- Blast radius: 8 m
+- Maximum damage at the blast centre: 100
+- Linear falloff to zero at the blast radius
+- Throw cooldown: 1 second
+- Bounce damping: 0.55
+- Post-explosion Ghost lifetime: 1.5 seconds
+- Inventory starts at zero; grenade pickups add up to four.
+
+The mobile HUD exposes a GRENADE button and shows the replicated inventory count. Desktop uses **T**. A successful throw consumes one grenade. Requests are accepted only while the match is active, the player is alive, inventory is positive, and the server cooldown has elapsed.
+
+### Damage and attribution
+
+The server applies radial damage to every living player Ghost inside the blast radius, including the thrower. Armor absorbs damage before health. Damage feedback and directional indicators are updated from the explosion position. Eliminations record the thrower's current Netcode NetworkId when that player's Ghost still exists; this is a transient connection ID, not a persistent account identity. Damage and kill totals are attributed to the thrower when their Ghost is present.
+
+The client audio system observes the replicated grenade explosion state and calls `RECONWorldAudioEmitter.PlayExplosionAt` at the replicated projectile position. Audio remains presentation-only; no client controls explosion timing or damage.
+
+### Known limitations and validation
+
+This is a first playable implementation, not final production tuning. There is no grenade cooking/hold-to-throw, trajectory preview, animation, hand attachment, fuse UI, smoke/fire effect, occlusion, friendly-fire toggle, team damage rule, anti-cheat telemetry, or material-specific collision response. A projectile can bounce from any collider in the collision world. Explosion events are state-based and may be missed if a Ghost becomes irrelevant before a client observes the event.
+
+Validation checklist:
+- [ ] The grenade prefab bakes and appears in the Ghost Collection.
+- [ ] The grenade config singleton exists in client and server SubScenes.
+- [ ] Server and clients compile with the editor-managed Entities/Netcode/Physics versions.
+- [ ] A client throw request creates exactly one server-owned Ghost.
+- [ ] Projectile transform replication and collision sweeps are correct.
+- [ ] Fuse, radial falloff, armor-first damage, self-damage and kill attribution are correct.
+- [ ] Explosion audio plays once at the replicated position.
+- [ ] Test simultaneous throws, 100-player load, Ghost relevancy, dedicated-server build and Android HUD/audio.
