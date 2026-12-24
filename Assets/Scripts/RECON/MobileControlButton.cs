@@ -16,7 +16,8 @@ namespace RECON
         PreviousWeapon,
         WeaponSlot,
         DropWeapon,
-        Grenade
+        Grenade,
+        SmokeGrenade
     }
 
     /// <summary>
@@ -69,6 +70,7 @@ namespace RECON
                 case MobileControlAction.PreviousWeapon: MobileInput.PressPreviousWeapon(); break;
                 case MobileControlAction.WeaponSlot: MobileInput.PressWeaponSlot(weaponSlotIndex); break;
                 case MobileControlAction.Grenade: MobileInput.SetGrenadeHeld(true); break;
+                case MobileControlAction.SmokeGrenade: MobileInput.SetSmokeGrenadeHeld(true); break;
             }
         }
 
@@ -81,6 +83,7 @@ namespace RECON
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(false); break;
                 case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(false); break;
                 case MobileControlAction.Grenade: MobileInput.SetGrenadeHeld(false); break;
+                case MobileControlAction.SmokeGrenade: MobileInput.SetSmokeGrenadeHeld(false); break;
             }
 
             activePointerId = int.MinValue;
