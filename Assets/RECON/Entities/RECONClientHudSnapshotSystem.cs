@@ -13,6 +13,10 @@ namespace RECON
         public int MaxArmor;
         public int MagazineAmmo;
         public int ReserveAmmo;
+        public int SelectedWeaponSlot;
+        public int Slot0WeaponType;
+        public int Slot1WeaponType;
+        public int Slot2WeaponType;
         public bool IsReloading;
         public bool IsEliminated;
         public int Kills;
@@ -61,16 +65,18 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (vitals, weapon, combat, match) in
+            foreach (var (vitals, weapon, inventory, combat, match) in
                      SystemAPI.Query<
                          RefRO<RECONPlayerVitals>,
                          RefRO<RECONWeaponState>,
+                         RefRO<RECONWeaponInventory>,
                          RefRO<RECONCombatStats>,
                          RefRO<RECONMatchRuntime>>()
                          .WithAll<RECONPlayerTag, GhostOwnerIsLocal>())
             {
                 var health = vitals.ValueRO;
                 var ammo = weapon.ValueRO;
+                var loadout = inventory.ValueRO;
                 var stats = combat.ValueRO;
                 var matchState = match.ValueRO;
 
@@ -82,6 +88,10 @@ namespace RECON.Entities
                     MaxArmor = health.MaxArmor,
                     MagazineAmmo = ammo.MagazineAmmo,
                     ReserveAmmo = ammo.ReserveAmmo,
+                    SelectedWeaponSlot = loadout.SelectedSlot,
+                    Slot0WeaponType = loadout.Slot0Type,
+                    Slot1WeaponType = loadout.Slot1Type,
+                    Slot2WeaponType = loadout.Slot2Type,
                     IsReloading = ammo.IsReloading,
                     IsEliminated = health.IsEliminated,
                     Kills = stats.Kills,
