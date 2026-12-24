@@ -31,6 +31,8 @@ namespace RECON
         private Text zoneText;
         private Text combatText;
         private Text supplyDropText;
+        private Text supplyDropOpenButtonText;
+        private Button supplyDropOpenButton;
         private Text hitFeedbackText;
         private Text damageDirectionText;
         private Text damageTakenText;
@@ -351,6 +353,25 @@ namespace RECON
                 new Vector2(0f, -150f), new Vector2(520f, 38f), TextAnchor.MiddleCenter);
             supplyDropText.color = new Color(1f, 0.78f, 0.28f, 1f);
             supplyDropText.text = string.Empty;
+            GameObject supplyOpenObject = new GameObject("OpenSupplyDropButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            supplyOpenObject.transform.SetParent(root, false);
+            RectTransform supplyOpenRect = supplyOpenObject.GetComponent<RectTransform>();
+            supplyOpenRect.anchorMin = new Vector2(0.5f, 0f);
+            supplyOpenRect.anchorMax = new Vector2(0.5f, 0f);
+            supplyOpenRect.pivot = new Vector2(0.5f, 0f);
+            supplyOpenRect.anchoredPosition = new Vector2(0f, 320f);
+            supplyOpenRect.sizeDelta = new Vector2(230f, 58f);
+            Image supplyOpenImage = supplyOpenObject.GetComponent<Image>();
+            supplyOpenImage.color = new Color(0.34f, 0.19f, 0.06f, 0.94f);
+            supplyDropOpenButton = supplyOpenObject.GetComponent<Button>();
+            supplyDropOpenButton.targetGraphic = supplyOpenImage;
+            supplyDropOpenButton.onClick.AddListener(() => MobileInput.PressOpenSupplyDrop());
+            supplyDropOpenButtonText = CreateText("OpenSupplyDropButtonLabel", supplyOpenRect,
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220f, 48f), TextAnchor.MiddleCenter);
+            supplyDropOpenButtonText.fontSize = Mathf.Max(16, textSize - 4);
+            supplyDropOpenButtonText.raycastTarget = false;
+            supplyDropOpenButtonText.text = "OPEN CRATE  [B]";
+            supplyOpenObject.SetActive(false);
             combatText = CreateText("CombatStatsText", root, new Vector2(1f, 1f),
                 new Vector2(-28f, -325f), new Vector2(260f, 70f), TextAnchor.MiddleRight);
             BuildCrosshair(root);
@@ -608,6 +629,18 @@ namespace RECON
                       GetDamageDirectionArrow(ecsSnapshot.SupplyDropDirectionX, ecsSnapshot.SupplyDropDirectionZ) +
                       "  " + ecsSnapshot.SupplyDropDistance.ToString("0") + " m"
                     : string.Empty;
+                bool showOpenButton = ecsSnapshot.SupplyDropCanOpen && !ecsSnapshot.SupplyDropOpened;
+                if (supplyDropOpenButton != null)
+                    supplyDropOpenButton.gameObject.SetActive(showOpenButton);
+                if (supplyDropOpenButtonText != null)
+                {
+                    if (ecsSnapshot.SupplyDropContested)
+                        supplyDropOpenButtonText.text = "CONTESTED · RETRY  [B]";
+                    else if (ecsSnapshot.SupplyDropOpening)
+                        supplyDropOpenButtonText.text = "OPENING  " + Mathf.RoundToInt(ecsSnapshot.SupplyDropOpenProgress * 100f) + "%";
+                    else
+                        supplyDropOpenButtonText.text = "OPEN CRATE  [B]";
+                }
                 aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
                 if (ecsSnapshot.MatchState == 1)
                     matchText.text = "MATCH STARTS IN  " + FormatTime(ecsSnapshot.WarmupRemaining);
