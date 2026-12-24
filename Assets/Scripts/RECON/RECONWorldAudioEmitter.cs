@@ -23,6 +23,10 @@ namespace RECON
         [SerializeField] private AudioClip flashbangClip;
         [SerializeField] private GameObject flashbangVfxPrefab;
         [SerializeField] private GameObject smokeCloudVfxPrefab;
+        [SerializeField] private AudioClip windowBreakClip;
+        [SerializeField] private GameObject windowBreakVfxPrefab;
+        [SerializeField] private AudioClip structureBreakClip;
+        [SerializeField] private GameObject structureBreakVfxPrefab;
 
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
@@ -118,6 +122,19 @@ namespace RECON
             float diameter = Mathf.Max(1f, radius * 2f);
             effect.transform.localScale = Vector3.one * diameter;
             Destroy(effect, Mathf.Max(0.5f, duration));
+        }
+
+        /// <summary>Plays replicated break audio/VFX for a destroyed window or structure.</summary>
+        public static void PlayDestructionAt(int kind, Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            bool isWindow = kind == 3;
+            AudioClip clip = isWindow ? instance.windowBreakClip : instance.structureBreakClip;
+            GameObject prefab = isWindow ? instance.windowBreakVfxPrefab : instance.structureBreakVfxPrefab;
+            instance.PlayAt(clip, worldPosition);
+            if (prefab == null) return;
+            GameObject effect = Instantiate(prefab, worldPosition, Quaternion.identity);
+            Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
         }
 
         private static AudioClip GetWeaponClip(AudioClip[] clips, int weaponType)
