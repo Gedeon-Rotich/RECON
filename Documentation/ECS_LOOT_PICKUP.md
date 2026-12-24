@@ -196,3 +196,10 @@ The FOV and bloom values require device testing and tuning. A rendered scope ret
 Loot kinds `5` and `6` are Bandage and Medkit. A bandage pickup adds one item up to a five-item cap; a medkit adds one up to a three-item cap. Configure their Ghost loot prefabs with `RECONLootItemAuthoring`, Kind Bandage/Medkit, and an amount value is not used. Players request use with the HUD **HEAL** button or keyboard `H`. The server prefers a bandage when available, otherwise a medkit. A bandage channels for 2.5 seconds and restores up to 40 health; a medkit channels for 5 seconds and restores up to 100 health. Healing never exceeds MaxHealth.
 
 The server consumes the item only after successful completion. Any new damage event (including safe-zone damage), firing, or movement interrupts the channel and preserves the item. The server owns the timer, inventory count, cancellation, and health change; clients only submit a one-shot request and display replicated progress. Current limits: no healing while at full health, no armor restoration, no revive, no use while eliminated or outside an active match, and no animation/hand prop yet. Set up separate bandage and medkit Ghost prefabs and include both in the loot table to make them spawn.
+
+
+## Grenade pickups
+
+Grenades use pickup kind **7**. Configure a world pickup prefab with `RECONLootItemAuthoring`, set Kind to Grenade, and choose the amount. The server adds the amount to the player's replicated grenade inventory up to the current four-grenade cap. Full inventories reject the pickup and leave it in the world. The pickup prefab must be a Ghost and registered in the Ghost Collection like other networked loot.
+
+Grenade pickup and throw are server-authoritative. The mobile HUD has a GRENADE action; desktop uses **T**. The initial inventory is zero, so players must find grenade loot. A successful throw consumes one grenade and observes the server cooldown. Clients cannot spawn projectiles or submit damage values.
