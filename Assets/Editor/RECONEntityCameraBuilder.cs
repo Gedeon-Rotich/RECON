@@ -21,6 +21,20 @@ namespace RECON.EditorTools
                 Undo.AddComponent<AudioListener>(cameraObject);
             }
 
+            if (camera.GetComponent<AudioListener>() == null)
+                Undo.AddComponent<AudioListener>(camera.gameObject);
+
+            // Do not let the legacy MonoBehaviour camera and ECS camera write
+            // to the same Transform during LateUpdate.
+            CameraPerspectiveController prototypeCamera =
+                camera.GetComponent<CameraPerspectiveController>();
+            if (prototypeCamera != null && prototypeCamera.enabled)
+            {
+                Undo.RecordObject(prototypeCamera, "Disable Prototype Camera Controller");
+                prototypeCamera.enabled = false;
+                EditorUtility.SetDirty(prototypeCamera);
+            }
+
             if (camera.GetComponent<RECONEntityThirdPersonCamera>() == null)
                 Undo.AddComponent<RECONEntityThirdPersonCamera>(camera.gameObject);
 
