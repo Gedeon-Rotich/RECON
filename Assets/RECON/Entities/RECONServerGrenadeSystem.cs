@@ -107,6 +107,7 @@ namespace RECON.Entities
                     Exploded = false,
                     ExplosionSequence = 0,
                     GrenadeType = thrownType,
+                    SmokeDuration = thrownType == 2 ? config.SmokeCloudDuration : 0f,
                     Velocity = direction * config.LaunchSpeed + new float3(0f, 1.5f, 0f),
                     Gravity = config.Gravity,
                     BlastRadius = thrownType == 2 ? config.SmokeCloudRadius : config.BlastRadius,
