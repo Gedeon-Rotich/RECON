@@ -44,6 +44,7 @@ namespace RECON.Entities
         public float AimPitchDegrees;
         public InputEvent Reload;
         public InputEvent Pickup;
+        public InputEvent DropWeapon;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
