@@ -597,7 +597,7 @@ namespace RECON
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
                 UpdateCrosshair(ecsSnapshot.RecoilPitch, ecsSnapshot.IsAiming, ecsSnapshot.SelectedOptic);\n                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
-                combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt);
+                combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt) + "\nKEYCARDS  " + BuildKeycardLine(ecsSnapshot.KeycardMask);
                 aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
                 if (ecsSnapshot.MatchState == 1)
                     matchText.text = "MATCH STARTS IN  " + FormatTime(ecsSnapshot.WarmupRemaining);
@@ -767,6 +767,15 @@ namespace RECON
         {
             RectTransform rect = crosshairSegments[index].rectTransform;
             rect.anchoredPosition = position;
+        }
+
+        private static string BuildKeycardLine(int mask)
+        {
+            string cards = string.Empty;
+            if ((mask & 1) != 0) cards += "BLUE ";
+            if ((mask & 2) != 0) cards += "RED ";
+            if ((mask & 4) != 0) cards += "GOLD ";
+            return string.IsNullOrEmpty(cards) ? "NONE" : cards.TrimEnd();
         }
 
         private static int GetSelectedWeaponType(RECONClientHudSnapshot snapshot)
