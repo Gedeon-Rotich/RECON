@@ -528,3 +528,40 @@ The opening animation prefab is a cosmetic overlay, not a networked lid transfor
 - [ ] Missing optional audio/VFX assets do not throw errors or affect rewards.
 - [ ] Effects are local-only and have no gameplay collider or network authority.
 - [ ] Android performance and spatial audio are tested with multiple nearby crates.
+
+
+## Squad-aware supply crate opening and reward protection
+
+The supply crate now replicates the opener's network ID and squad ID. The server reads both from the player Ghost; clients cannot claim a squad or opener identity in the interaction request.
+
+### Squad membership integration
+
+`RECONSquadMembership` is a replicated player component with a server-assigned `SquadId`. The current player-spawn foundation initializes each player to a unique solo squad using its network ID. This is deliberately fail-closed: until authenticated party membership is passed into the match server, players are treated as separate squads rather than accidentally sharing loot access.
+
+When the party/match backend is connected, it must assign the same non-zero squad ID to every member of the validated party before match start. Never accept a client-supplied arbitrary squad ID. The backend should validate party membership and host authority, then provide the mapping to the dedicated server.
+
+### Opening and reward protection
+
+- The replicated crate exposes `OpeningPlayerNetworkId` and `OpeningSquadId` while an opening is in progress, allowing the HUD/presentation layer to identify the opener without exposing unrelated player identity during ordinary damage.
+- On successful opening, the server records the opener's squad as `RewardSquadId`.
+- Spawned premium reward Ghosts carry `ExclusiveSquadId` and `ExclusiveUntil`.
+- For the first **30 seconds** after opening, only members of the opener's squad can collect those rewards.
+- After the protection window expires, any living player may collect remaining rewards.
+- The pickup system checks the restriction both while choosing the nearest pickup and immediately before applying it. A blocked pickup is not consumed.
+
+The protection is squad-based, not individual ownership. If the opener is eliminated after the crate opens, surviving squadmates can still collect the protected rewards.
+
+### Important integration limitation
+
+The current standalone ECS spawn path assigns unique solo squad IDs because authenticated party-to-match squad mapping is not yet wired into the player Ghost spawn RPC. Therefore the 30-second protection currently behaves as opener-only in standalone testing. It becomes shared with teammates once the trusted backend assigns a common squad ID to party members. Do not present squad sharing as production-ready until that integration is complete.
+
+### Validation checklist
+
+- [ ] Every spawned player receives a non-zero server-assigned SquadId.
+- [ ] Standalone players receive unique IDs and cannot access another player's protected crate rewards.
+- [ ] Backend-assigned party members receive the same SquadId before match start.
+- [ ] A party member can collect protected rewards after the opener is eliminated.
+- [ ] An enemy cannot collect protected rewards during the 30-second window.
+- [ ] Any player can collect remaining rewards after the protection expires.
+- [ ] A client cannot alter its own SquadId or a reward's exclusive fields.
+- [ ] Dedicated-server, party matchmaking, Ghost replication and two-squad tests pass.
