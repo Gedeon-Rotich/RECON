@@ -235,6 +235,7 @@ namespace RECON.Entities
     {
         public static int Get(RECONWeaponInventory inventory, int slot, int category)
         {
+            if (slot < 0 || slot > 2) return 0;
             if (slot == 0)
                 return category == 1 ? inventory.Slot0Optic : category == 2 ? inventory.Slot0Barrel : category == 3 ? inventory.Slot0AttachmentMagazine : inventory.Slot0Grip;
             if (slot == 1)
