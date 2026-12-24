@@ -37,6 +37,11 @@ namespace RECON
         public int DamageDirectionSequence;
         public float DamageDirectionX;
         public float DamageDirectionZ;
+        public int DamageFeedbackSequence;
+        public int LastArmorDamage;
+        public int LastHealthDamage;
+        public int LastDamageSource;
+        public int ArmorBreakSequence;
         public int AlivePlayers;
         public float MatchRemainingTime;
         public float WarmupRemaining;
@@ -127,6 +132,11 @@ namespace RECON.Entities
                     DamageDirectionSequence = health.DamageDirectionSequence,
                     DamageDirectionX = health.DamageDirectionX,
                     DamageDirectionZ = health.DamageDirectionZ,
+                    DamageFeedbackSequence = health.DamageFeedbackSequence,
+                    LastArmorDamage = health.LastArmorDamage,
+                    LastHealthDamage = health.LastHealthDamage,
+                    LastDamageSource = health.LastDamageSource,
+                    ArmorBreakSequence = health.ArmorBreakSequence,
                     AlivePlayers = matchState.AlivePlayers,
                     MatchRemainingTime = matchState.RemainingTime,
                     WarmupRemaining = matchState.WarmupRemaining,
