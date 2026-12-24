@@ -90,3 +90,8 @@ These are data and input foundations only. They do not yet fire a projectile, ra
 
 
 The ECS starter weapon data and server hitscan system are documented in [ECS_PLAYER_GHOST.md](ECS_PLAYER_GHOST.md). The server system requires a baked PhysicsCollider on player Ghosts and static level colliders in the shared Entities SubScene.
+
+
+## ECS gameplay HUD
+
+The gameplay HUD now reads local-player health, armor, ammunition, reload state, kills, damage dealt, and elimination status from a replicated ECS Ghost snapshot. See [ECS_GAMEPLAY_HUD.md](ECS_GAMEPLAY_HUD.md) for the data flow, setup, limitations, and validation checklist. Alive count, match state/timer, and safe-zone information remain on the legacy prototype path until their ECS systems are implemented.
