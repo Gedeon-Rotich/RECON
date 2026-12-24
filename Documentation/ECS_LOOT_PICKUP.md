@@ -18,7 +18,7 @@ Status: Initial server-authoritative pickup path committed. Unity import, Ghost 
 | Ammunition | 2 | Adds reserve ammo to the active weapon |
 | Weapon | 3 | Adds a weapon to the first free inventory slot |
 
-The ECS player now has three replicated weapon slots. Slot 1 starts with an assault rifle; slots 2 and 3 begin empty. Weapon pickup Ghosts can grant an SMG, shotgun, sniper rifle, pistol or another rifle. The server inserts the pickup into the first free slot and leaves it in the world if both extra slots are occupied.
+The ECS player now has three replicated weapon slots. Slot 1 starts with an assault rifle; slots 2 and 3 begin empty. Weapon pickup Ghosts can grant an SMG, shotgun, sniper rifle, pistol or another rifle. The server inserts the pickup into the first free slot. If all three slots are occupied, the currently selected slot becomes the replacement target; the server drops the outgoing weapon with its exact ammunition and equips the picked-up weapon in that slot.
 
 ## Unity Editor setup
 1. Create visible pickup prefabs with appropriate colliders.
@@ -103,7 +103,7 @@ Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Cla
 - [ ] Mobile buttons and keyboard keys 1–3 select only populated slots.
 - [ ] Ammo is preserved when switching away and back.
 - [ ] Each weapon uses the expected fire cadence, damage, range and magazine capacity.
-- [ ] Weapon pickups fill a free slot and remain available when inventory is full.
+- [ ] Weapon pickups fill a free slot; when full, selecting a slot and picking up a weapon drops the outgoing weapon with exact ammo and equips the new one.
 - [ ] Dedicated server rejects malformed or unpopulated slot requests.
 ## Server-authoritative weapon dropping
 
@@ -125,6 +125,6 @@ Set `RECONLootItemAuthoring` to **Weapon**, then select the desired **Weapon Cla
 
 ### Remaining limitations
 - The current implementation drops only the selected weapon; there is no inventory drag/drop or slot-specific drop selection.
-- No drop cooldown, world despawn timer, weapon collision settling, weapon-specific ammo pools, attachments or weapon swap-on-full behavior yet.
+- No drop cooldown, world despawn timer, weapon collision settling, weapon-specific ammo pools or attachments yet. Full-inventory replacement uses the currently selected slot and requires a matching old-weapon Ghost in **Weapon Drop Prefabs**.
 - The server does not yet enforce a minimum distance from walls or prevent drops inside inaccessible geometry.
 - Validate Ghost prefab registration, server spawning, replicated despawn/pickup, ammo preservation and simultaneous player drops in Unity.
