@@ -39,12 +39,15 @@ namespace RECON.Entities
         [GhostField] public int DamageFeedbackSequence;
         [GhostField] public int LastArmorDamage;
         [GhostField] public int LastHealthDamage;
-        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment, 3 = grenade pressure blast, 4 = grenade shrapnel
+        [GhostField] public int LastDamageSource; // 1 = player weapon, 2 = safe zone/environment, 3 = grenade pressure blast, 4 = grenade shrapnel, 5 = proximity mine
         [GhostField] public int ArmorBreakSequence;
         [GhostField] public int Bandages;
         [GhostField] public int Medkits;
         [GhostField] public int Grenades;
         [GhostField] public int SmokeGrenades;
+        [GhostField] public int Flashbangs;
+        [GhostField] public int ProximityMines;
+        [GhostField] public float FlashRemaining;
         [GhostField] public bool IsHealing;
         [GhostField] public float HealProgress;
         [GhostField] public int HealItemKind; // 1 bandage, 2 medkit
@@ -76,6 +79,8 @@ namespace RECON.Entities
         public InputEvent ThrowGrenade;
         public bool GrenadeHeld;
         public bool SmokeGrenadeHeld;
+        public bool FlashbangHeld;
+        public bool ProximityMineHeld;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
     }
 
@@ -212,7 +217,7 @@ namespace RECON.Entities
         public float NextAllowedThrowTime;
         public float CookStartTime;
         public bool IsCooking;
-        public int CookingType; // 1 fragmentation, 2 smoke
+        public int CookingType; // 1 fragmentation, 2 smoke, 3 flashbang, 4 proximity mine
     }
 
     /// <summary>Replicated grenade projectile state; velocity and lifetime are server-owned.</summary>
@@ -224,9 +229,15 @@ namespace RECON.Entities
         [GhostField] public int ExplosionSequence;
         [GhostField] public int GrenadeType; // 1 fragmentation, 2 smoke
         [GhostField] public float SmokeDuration;
+        [GhostField] public bool MineArmed;
+        public float TriggerRadius;
         public int FragmentCount;
         public float FragmentRange;
         public int FragmentDamage;
+        public float FlashRadius;
+        public float FlashDuration;
+        public float MineTriggerRadius;
+        public float MineDamage;
         public float3 Velocity;
         public float Gravity;
         public float BlastRadius;
