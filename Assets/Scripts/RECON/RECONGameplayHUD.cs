@@ -105,7 +105,7 @@ namespace RECON
                 new Vector2(35f, -158f), armorColor);
 
             ammoText = CreateText("AmmoText", root, new Vector2(1f, 0f),
-                new Vector2(-35f, 45f), new Vector2(360f, 58f), TextAnchor.MiddleRight);
+                new Vector2(-35f, 58f), new Vector2(420f, 92f), TextAnchor.MiddleRight);
             aliveText = CreateText("AliveText", root, new Vector2(1f, 1f),
                 new Vector2(-28f, -275f), new Vector2(230f, 42f), TextAnchor.MiddleRight);
             matchText = CreateText("MatchText", root, new Vector2(0.5f, 1f),
@@ -283,6 +283,19 @@ namespace RECON
                 case 2: return snapshot.Slot2WeaponType;
                 default: return snapshot.Slot0WeaponType;
             }
+        }
+
+        private static string BuildAttachmentLine(RECONClientHudSnapshot snapshot)
+        {
+            return "ATTACHMENTS  OPT " + AttachmentLabel(snapshot.SelectedOptic) +
+                   "  BAR " + AttachmentLabel(snapshot.SelectedBarrel) +
+                   "  MAG " + AttachmentLabel(snapshot.SelectedMagazineAttachment) +
+                   "  GRIP " + AttachmentLabel(snapshot.SelectedGrip);
+        }
+
+        private static string AttachmentLabel(int id)
+        {
+            return id == 0 ? "-" : id == 1 ? "I" : id == 2 ? "II" : "?";
         }
 
         private static string BuildSlotLine(RECONClientHudSnapshot snapshot)
