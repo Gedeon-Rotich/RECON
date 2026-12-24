@@ -103,6 +103,7 @@ namespace RECON.Entities
         [Header("Vitals")]
         [SerializeField, Min(1)] private int startingHealth = 200;
         [SerializeField, Min(0)] private int startingArmor = 0;
+        [SerializeField, Min(0)] private int maximumArmor = 100;
 
         [Header("Starter Weapon")]
         [SerializeField, Min(0f)] private float weaponDamage = 25f;
@@ -132,8 +133,8 @@ namespace RECON.Entities
                 {
                     Health = Mathf.Max(1, authoring.startingHealth),
                     MaxHealth = Mathf.Max(1, authoring.startingHealth),
-                    Armor = Mathf.Max(0, authoring.startingArmor),
-                    MaxArmor = Mathf.Max(0, authoring.startingArmor),
+                    Armor = Mathf.Clamp(authoring.startingArmor, 0, Mathf.Max(0, authoring.maximumArmor)),
+                    MaxArmor = Mathf.Max(0, authoring.maximumArmor),
                     IsEliminated = false
                 });
                 AddComponent<RECONPlayerInput>(entity);
