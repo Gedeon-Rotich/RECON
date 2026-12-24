@@ -8,7 +8,7 @@ namespace RECON.Entities
     [DisallowMultipleComponent]
     public sealed class RECONLootItemAuthoring : MonoBehaviour
     {
-        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4, Bandage = 5, Medkit = 6, Grenade = 7, SmokeGrenade = 8, Flashbang = 9, ProximityMine = 10, Tripwire = 11, Barricade = 12 }
+        public enum PickupKind { Health = 0, Armor = 1, Ammunition = 2, Weapon = 3, Attachment = 4, Bandage = 5, Medkit = 6, Grenade = 7, SmokeGrenade = 8, Flashbang = 9, ProximityMine = 10, Tripwire = 11, Barricade = 12, Keycard = 13 }
         public enum AttachmentCategory { Optic = 1, Barrel = 2, Magazine = 3, Grip = 4 }
         public enum WeaponClass { Rifle = 1, SMG = 2, Shotgun = 3, Sniper = 4, Pistol = 5 }
         [SerializeField] private PickupKind kind = PickupKind.Ammunition;
@@ -17,6 +17,7 @@ namespace RECON.Entities
         [SerializeField] private WeaponClass weaponClass = WeaponClass.Rifle;
         [SerializeField] private AttachmentCategory attachmentCategory = AttachmentCategory.Optic;
         [SerializeField, Range(1, 2)] private int attachmentId = 1;
+        [SerializeField, Range(1, 3)] private int keycardType = 1;
         private sealed class Baker : Baker<RECONLootItemAuthoring>
         {
             public override void Bake(RECONLootItemAuthoring authoring)
@@ -30,7 +31,8 @@ namespace RECON.Entities
                     MagazineAmmo = -1,
                     ReserveAmmo = -1,
                     AttachmentCategory = (int)authoring.attachmentCategory,
-                    AttachmentId = Mathf.Clamp(authoring.attachmentId, 1, 2)
+                    AttachmentId = Mathf.Clamp(authoring.attachmentId, 1, 2),
+                    KeycardType = Mathf.Clamp(authoring.keycardType, 1, 3)
                 });
             }
         }
@@ -50,5 +52,6 @@ namespace RECON.Entities
         [GhostField] public int BarrelAttachment;
         [GhostField] public int MagazineAttachment;
         [GhostField] public int GripAttachment;
+        [GhostField] public int KeycardType; // 1 blue, 2 red, 3 gold
     }
 }
