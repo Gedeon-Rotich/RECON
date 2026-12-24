@@ -203,3 +203,11 @@ The server consumes the item only after successful completion. Any new damage ev
 Grenades use pickup kind **7**. Configure a world pickup prefab with `RECONLootItemAuthoring`, set Kind to Grenade, and choose the amount. The server adds the amount to the player's replicated grenade inventory up to the current four-grenade cap. Full inventories reject the pickup and leave it in the world. The pickup prefab must be a Ghost and registered in the Ghost Collection like other networked loot.
 
 Grenade pickup and throw are server-authoritative. The mobile HUD has a hold-to-cook GRENADE action; desktop uses **hold T, release to throw**. The initial inventory is zero, so players must find grenade loot. A successful throw consumes one grenade and observes the server cooldown. Clients cannot spawn projectiles or submit damage values.
+
+
+### Throwable pickup types
+
+- Kind **7**: fragmentation grenade; adds to the grenade inventory, up to the configured fragmentation cap.
+- Kind **8**: smoke grenade; adds to the separate smoke inventory, up to the configured smoke cap.
+
+Create separate Ghost pickup prefabs for each type and add both to the weighted loot table. Fragmentation is held with **T** (mobile FRAG); smoke is held with **Y** (mobile SMOKE). Release to throw; the server starts the fuse while held and consumes the relevant inventory item on launch. Smoke currently creates a visual cloud but does not yet provide bullet/vision occlusion.
