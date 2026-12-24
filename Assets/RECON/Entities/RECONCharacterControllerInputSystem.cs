@@ -39,7 +39,7 @@ namespace RECON.Entities
                 float3 move = forward * command.Move.y + right * command.Move.x;
 
                 control.ValueRW.MoveVector = math.normalizesafe(math.clamp(move, -1f, 1f));
-                control.ValueRW.Jump = command.Jump;
+                control.ValueRW.Jump = command.Jump.IsSet;
                 control.ValueRW.Sprint = command.Sprint;
                 control.ValueRW.Crouch = command.Crouch;
             }
