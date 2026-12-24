@@ -3,6 +3,20 @@ using UnityEngine;
 
 namespace RECON.Entities
 {
+    /// <summary>Attach to the grenade Ghost prefab root so instantiated projectiles contain replicated state.</summary>
+    [DisallowMultipleComponent]
+    public sealed class RECONGrenadeGhostAuthoring : MonoBehaviour
+    {
+        private sealed class Baker : Baker<RECONGrenadeGhostAuthoring>
+        {
+            public override void Bake(RECONGrenadeGhostAuthoring authoring)
+            {
+                var entity = GetEntity(TransformUsageFlags.Dynamic);
+                AddComponent<RECONGrenade>(entity);
+            }
+        }
+    }
+
     /// <summary>
     /// Place once in the shared multiplayer Entities SubScene and assign a Ghost prefab.
     /// The prefab must also be registered in the project's Ghost Collection.
