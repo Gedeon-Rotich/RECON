@@ -158,8 +158,10 @@ namespace RECON
 
             RECONLobbyPlayer local = lobbyManager.GetPlayer(lobbyManager.LocalPlayerId);
             bool localReady = local != null && local.IsReady;
-            readyButton.GetComponentInChildren<Text>().text = localReady ? "NOT READY" : "READY UP";
-            readyButton.interactable = lobbyManager.State == RECONLobbyState.InParty && local != null;
+            readyButton.GetComponentInChildren<Text>().text = local == null
+                ? "CREATE PARTY" : localReady ? "NOT READY" : "READY UP";
+            readyButton.interactable = lobbyManager.State == RECONLobbyState.MainMenu ||
+                (lobbyManager.State == RECONLobbyState.InParty && local != null);
             findMatchButton.interactable = lobbyManager.State == RECONLobbyState.InParty &&
                 lobbyManager.IsPartyLeader && lobbyManager.PartyCount > 0;
             cancelButton.interactable = lobbyManager.State == RECONLobbyState.Searching;
