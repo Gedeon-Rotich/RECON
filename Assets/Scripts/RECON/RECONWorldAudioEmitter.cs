@@ -25,6 +25,15 @@ namespace RECON
         [SerializeField] private GameObject supplyBeaconVfxPrefab;
         [SerializeField, Min(5f)] private float supplyBeaconLifetime = 90f;
         [SerializeField, Min(50f)] private float supplyAircraftAudioDistance = 900f;
+        [SerializeField] private AudioClip supplyCrateOpeningClip;
+        [SerializeField] private AudioClip supplyCrateOpenedClip;
+        [SerializeField] private AudioClip supplyCrateContestedClip;
+        [SerializeField] private GameObject supplyCrateOpeningAnimationPrefab;
+        [SerializeField] private GameObject supplyCrateRevealVfxPrefab;
+        [SerializeField] private GameObject supplyCrateContestedVfxPrefab;
+        [SerializeField, Min(0.5f)] private float supplyCrateOpeningEffectLifetime = 7f;
+        [SerializeField, Min(0.5f)] private float supplyCrateRevealEffectLifetime = 5f;
+        [SerializeField, Min(0.5f)] private float supplyCrateContestedEffectLifetime = 3f;
         [SerializeField] private AudioClip flashbangClip;
         [SerializeField] private GameObject flashbangVfxPrefab;
         [SerializeField] private GameObject smokeCloudVfxPrefab;
@@ -145,6 +154,41 @@ namespace RECON
             source.volume = instance.volume;
             source.Play();
             Destroy(audioObject, source.clip.length + 0.25f);
+        }
+
+        /// <summary>Plays a local opening cue and optional animated lid overlay when a server Ghost enters opening state.</summary>
+        public static void PlaySupplyCrateOpeningAt(Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.supplyCrateOpeningClip, worldPosition);
+            instance.SpawnSupplyEffect(instance.supplyCrateOpeningAnimationPrefab, worldPosition,
+                instance.supplyCrateOpeningEffectLifetime, "RECON Supply Crate Lid Animation");
+        }
+
+        /// <summary>Plays the reward reveal cue and optional reveal burst after server-confirmed opening.</summary>
+        public static void PlaySupplyCrateRevealAt(Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.supplyCrateOpenedClip, worldPosition);
+            instance.SpawnSupplyEffect(instance.supplyCrateRevealVfxPrefab, worldPosition,
+                instance.supplyCrateRevealEffectLifetime, "RECON Supply Crate Reveal");
+        }
+
+        /// <summary>Signals a contested opening locally; it never changes the authoritative contest state.</summary>
+        public static void PlaySupplyCrateContestedAt(Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.supplyCrateContestedClip, worldPosition);
+            instance.SpawnSupplyEffect(instance.supplyCrateContestedVfxPrefab, worldPosition,
+                instance.supplyCrateContestedEffectLifetime, "RECON Supply Crate Contested");
+        }
+
+        private void SpawnSupplyEffect(GameObject prefab, Vector3 worldPosition, float lifetime, string objectName)
+        {
+            if (prefab == null) return;
+            GameObject effect = Instantiate(prefab, worldPosition, Quaternion.identity);
+            effect.name = objectName;
+            Destroy(effect, Mathf.Max(0.5f, lifetime));
         }
 
         /// <summary>Creates a local persistent smoke beacon when a replicated supply crate lands.</summary>
