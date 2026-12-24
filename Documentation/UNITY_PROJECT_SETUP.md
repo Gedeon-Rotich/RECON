@@ -95,3 +95,8 @@ The ECS starter weapon data and server hitscan system are documented in [ECS_PLA
 ## ECS gameplay HUD
 
 The gameplay HUD now reads local-player health, armor, ammunition, reload state, kills, damage dealt, and elimination status from a replicated ECS Ghost snapshot. See [ECS_GAMEPLAY_HUD.md](ECS_GAMEPLAY_HUD.md) for the data flow, setup, limitations, and validation checklist. Alive count, match state/timer, and safe-zone information remain on the legacy prototype path until their ECS systems are implemented.
+
+
+## ECS Battle Royale match lifecycle
+
+The dedicated server now tracks player Ghosts, warmup, alive count, match duration, and winner connection ID. Configure the match rules on `RECONPlayerAuthoring` on the player Ghost prefab. Client HUD values come from replicated `RECONMatchRuntime`. See [ECS_BATTLE_ROYALE_MATCH.md](ECS_BATTLE_ROYALE_MATCH.md) for setup and known admission-control limitations.
