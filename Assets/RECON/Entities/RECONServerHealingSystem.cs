@@ -10,6 +10,7 @@ namespace RECON.Entities
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+    [UpdateAfter(typeof(RECONServerWeaponSystem))]
     [UpdateAfter(typeof(RECONServerSafeZoneSystem))]
     public partial struct RECONServerHealingSystem : ISystem
     {
