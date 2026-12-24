@@ -185,8 +185,7 @@ namespace RECON.Entities
 
                 grenade.Exploded = true;
                 grenade.ExplosionSequence++;
-                grenade.LifetimeRemaining = grenade.GrenadeType == 2
-                    ? config.SmokeCloudDuration : config.PostExplosionLifetime;
+                grenade.LifetimeRemaining = config.PostExplosionLifetime;
                 state.EntityManager.SetComponentData(grenadeEntity, grenade);
 
                 if (grenade.GrenadeType == 2)
