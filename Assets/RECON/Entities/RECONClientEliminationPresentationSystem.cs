@@ -78,7 +78,6 @@ namespace RECON.Entities
 
                     seenSequences[victim] = vitals.EliminationSequence;
 
-                    var victimOwner = EntityManager.GetComponentData<GhostOwner>(victim);
                     bool victimIsLocal = EntityManager.HasComponent<GhostOwnerIsLocal>(victim);
                     bool killerIsLocal = localNetworkId > 0 &&
                         vitals.LastKillerNetworkId == localNetworkId;
@@ -93,7 +92,7 @@ namespace RECON.Entities
             }
 
             // Remove stale entities from the cache after despawns.
-            if (seenSequences.Count > entitiesCountEstimate())
+            if (seenSequences.Count > playerQuery.CalculateEntityCount())
             {
                 var alive = new HashSet<Entity>();
                 using (var entities = playerQuery.ToEntityArray(Allocator.Temp))
@@ -109,11 +108,6 @@ namespace RECON.Entities
                 for (int i = 0; i < stale.Count; i++)
                     seenSequences.Remove(stale[i]);
             }
-        }
-
-        private int entitiesCountEstimate()
-        {
-            return playerQuery.CalculateEntityCount() + 8;
         }
     }
 }
