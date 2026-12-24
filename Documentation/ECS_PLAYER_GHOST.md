@@ -179,3 +179,7 @@ The HUD presentation layer may tint the screen briefly after a replicated damage
 ## Healing character animation presentation
 
 RECONHealingAnimationBridge subscribes to the local player's replicated HUD snapshot. On a transition into healing it sets the configured Animator Boolean (default IsHealing) and fires an optional start trigger; when healing ends or is interrupted it clears the Boolean and fires an optional stop trigger. It never changes server state. Attach it to the character's visual GameObject, assign its Animator, and create the matching parameters/transitions in the Animator Controller. The repository supplies the bridge script, not a retargeted animation asset or production character rig. Test owner/local presentation and remote-player animation behavior after the final Ghost visual hierarchy is assembled.
+
+## Character audio presentation
+
+Attach RECONAudioPresentation to the player visual root and assign spatial clips in the Inspector. It uses a non-looping 3D AudioSource with configurable linear distance attenuation. Add Animation Events to locomotion clips to call PlayFootstep; add events to the weapon fire and reload clips to call PlayWeaponFire and PlayReload. The optional healing bridge plays start, completion, and cancellation cues from the local player's server-replicated healing state. No AudioSource state or audio clip is networked. Remote character sounds rely on each client's presentation/animation events, not server-streamed audio.
