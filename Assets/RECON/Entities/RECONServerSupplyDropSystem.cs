@@ -159,7 +159,7 @@ namespace RECON.Entities
                     state.EntityManager.SetComponentData(crate, drop);
                 }
 
-                if (!drop.IsLanded || drop.RewardsSpawned)
+                if (!drop.IsLanded || !drop.IsOpened || drop.RewardsSpawned)
                     continue;
 
                 int spawnedRewards = 0;
