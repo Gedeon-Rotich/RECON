@@ -74,6 +74,8 @@ namespace RECON.Entities
                 if (RECON.MobileInput.DeployTripwirePressed || Input.GetKeyDown(KeyCode.O)) input.ValueRW.DeployTripwire.Set();
                 input.ValueRW.DeployBarricade = default;
                 if (RECON.MobileInput.DeployBarricadePressed || Input.GetKeyDown(KeyCode.P)) input.ValueRW.DeployBarricade.Set();
+                input.ValueRW.InteractDoor = default;
+                if (RECON.MobileInput.DoorInteractPressed || Input.GetKeyDown(KeyCode.K)) input.ValueRW.InteractDoor.Set();
                 input.ValueRW.GrenadeHeld =
                     RECON.MobileInput.GrenadeHeld || Input.GetKey(KeyCode.T);
                 input.ValueRW.SmokeGrenadeHeld =
