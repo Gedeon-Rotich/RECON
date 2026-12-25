@@ -141,15 +141,47 @@ After loading the roster, the server still needs a secure identity-to-Netcode-co
 
 Official API reference: https://docs.unity.com/en-us/oas-matchmaker/2.0.0 (operation `getMatchmakingResults`).
 
-## Dedicated-server admission credential handoff (not yet implemented)
 
-The dedicated server now has a Netcode approval RPC and expects one short-lived, single-use opaque admission credential per Matchmaker player. This document's existing party matchmaking script does not issue those credentials or securely deliver them to clients. The server also does not yet retrieve and preload the corresponding credential roster.
+## Match admission credential issuer
 
-The next backend work must:
-1. Retrieve stored Matchmaker results server-side using service credentials.
-2. Generate a cryptographically random credential per player, bound to match ID and Unity Authentication player ID, with a short expiry and single-use state.
-3. Deliver each credential only to its authenticated player through a protected response.
-4. Deliver the matching player ID, squad ID, and credential roster to the dedicated server over an authenticated server-to-server channel before it listens.
-5. Ensure credentials are never logged, placed in public session properties, shipped in the Android app, or reused as long-lived account tokens.
+Source: CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs.
 
-RECONConnectionCredentials.SetAdmissionToken is only the client integration seam. RECONMatchAdmissionEntry is the server's trusted preloaded roster. Neither side currently fetches or issues credentials. This remains a release blocker.
+Deploy this as a Cloud Code C# module endpoint named ClaimAdmissionCredential. It uses the authenticated caller's IExecutionContext.PlayerId, retrieves the official Matchmaker result with the Cloud Code ServiceToken, and returns a credential only if that exact player ID appears exactly once in the assigned match. The caller cannot nominate a different player ID.
+
+The module retrieves the signing key from Secret Manager using the exact secret name RECON_ADMISSION_HMAC_SECRET. Store a cryptographically random secret of at least 32 bytes there and grant Cloud Code access. Inject the same secret value into the dedicated-server container as RECON_ADMISSION_HMAC_SECRET. Never commit the value, put it in the Android app, or log it.
+
+Credential format:
+- HMAC-SHA256 over recon-admission-v1|matchId|playerId|expiresAtUnixSeconds.
+- Encoded as v1.<expiry>.<base64url-signature>.
+- Expires after 5 minutes.
+- Bound to the exact Matchmaker match ID and Unity Authentication player ID.
+- Server accepts only a credential whose expiry is in the future and no more than 10 minutes ahead, and consumes that player's roster entry once.
+
+Client flow: after receiving the trusted Matchmaker assignment, call ClaimAdmissionCredential with the assigned matchId. On success, pass the returned playerId, credential, and expiresAtUnixSeconds to RECONConnectionCredentials.SetAdmissionCredential(...) before opening the Netcode connection. Do not log or persist the credential. If it expires before connection, call the endpoint again.
+
+The module uses the official Matchmaker getMatchmakingResults endpoint with a Cloud Code service token. Matchmaker supports this authorization method. See https://docs.unity.com/en-us/oas-matchmaker/2.0.0 and https://docs.unity.com/en-us/cloud-code/3.2/modules/how-to-guides/token-support.
+
+## Dedicated-server roster loading before listen
+
+RECONServerAdmissionBootstrapSystem now:
+1. Waits for the shared multiplayer SubScene containing RECONMatchAdmissionAuthoring.
+2. Requires RequireAdmissionRoster=true.
+3. Uses server-only environment secrets to exchange a Unity Service Account key for a scoped stateless token.
+4. Retrieves MATCH_ID's official Matchmaker results and validates the complete player/team/party roster with RECONMatchmakerRosterParser.
+5. Populates the server-owned RECONMatchAdmissionEntry buffer with authenticated Unity player IDs and server-assigned squad IDs.
+6. Opens the allocated UDP port only after roster validation succeeds and connection approval is configured.
+
+Required dedicated-server environment variables:
+- MATCH_ID
+- UNITY_PROJECT_ID
+- UNITY_ENVIRONMENT_ID
+- UNITY_SERVICE_ACCOUNT_KEY_ID
+- UNITY_SERVICE_ACCOUNT_SECRET
+- RECON_ADMISSION_HMAC_SECRET
+- RECON_UDP_PORT (or -reconPort)
+
+The service account needs the minimum project/environment permissions to exchange a token and read Matchmaker results. Keep its key ID/secret only in the Edgegap server's protected environment configuration. The HMAC secret must match the Cloud Code Secret Manager value. No secret values belong in GitHub or the Android client.
+
+The dedicated server computes/verifies the HMAC against the trusted Matchmaker roster; it does not need to store per-player credentials in the roster. An invalid roster, missing secret, failed token exchange, or Matchmaker API error leaves the server offline and it never opens the UDP listener.
+
+This source has not been deployed or tested against a real Unity project/environment. The Cloud Code module still needs to be added to a generated Cloud Code C# module project, configured with its NuGet dependencies, deployed, and tested with real Matchmaker results. The Edgegap environment secrets and service-account permissions also remain unconfigured.
