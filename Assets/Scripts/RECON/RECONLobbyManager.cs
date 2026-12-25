@@ -416,8 +416,8 @@ namespace RECON
 
         public bool SetMatchFound()
         {
-            if (lobbyState != RECONLobbyState.Searching)
-                return Fail("A match can only be found while searching.");
+            if (lobbyState != RECONLobbyState.Searching && lobbyState != RECONLobbyState.InParty)
+                return Fail("A match assignment can only be accepted while in a party or searching.");
 
             SetState(RECONLobbyState.MatchFound);
             return true;
