@@ -75,3 +75,20 @@ Test 2, 4, 8, 16, 32, 64, and 100 simulated clients. Record server tick time, mi
 - Netcode for Entities network connection/disconnect: https://docs.unity.cn/Packages/com.unity.netcode%401.6/manual/network-connection.html
 - Unity Multiplayer Services with Netcode for Entities: https://docs.unity.com/en-us/mps-sdk/build-with-netcode-for-entities
 - Edgegap Unity server integration: https://edgegap.com/integration/unity-engine
+
+## Netcode connection approval (credential gate)
+
+Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs now creates the server world with automatic listening disabled, sets NetworkStreamDriver.RequireConnectionApproval=true, and only then calls Listen on the allocated AnyIpv4 UDP endpoint. This prevents the server from accepting a transport connection through the normal path before approval is configured.
+
+Assets/RECON/Entities/RECONConnectionApprovalSystems.cs implements the Netcode approval RPC flow:
+1. The authenticated client/matchmaking integration calls RECONConnectionCredentials.SetAdmissionToken(...) with a short-lived, opaque, match-bound credential before connecting.
+2. The client sends RECONConnectionApprovalRequest : IApprovalRpcCommand during Netcode's approval phase. It does not send a normal gameplay RPC before approval.
+3. The server compares the credential against its trusted RECONMatchAdmissionEntry buffer. A matching, admitted, unused entry is consumed once.
+4. The server adds ConnectionApproved and a server-only RECONApprovedConnection identity component. Invalid, missing, reused, or unknown credentials cause NetworkStreamRequestDisconnect.
+5. Netcode assigns NetworkId only after approval. The subsequent Go-In-Game request requires the server-created identity component before creating a player Ghost.
+
+The admission buffer now stores Unity player ID, squad ID, opaque credential, one-time-use state, and the runtime NetworkId mapping. Its internal buffer capacity is zero to avoid reserving 100 oversized entries inside every chunk.
+
+**Credential issuance/retrieval is not implemented yet.** A trusted backend must create high-entropy, short-lived, single-use credentials bound to the Matchmaker player ID and match, securely deliver each credential to that authenticated client, and securely preload the corresponding player ID/squad/credential records into the dedicated server before it accepts players. The credential must not be a long-lived Unity Authentication access token. Never expose the server's roster or credentials to other clients. The current code compares the opaque credential to the server-loaded roster; it does not itself verify JWT signatures or contact Unity services.
+
+For local testing, provide a test-only trusted roster loader and per-client test credentials. Do not disable approval to make tests pass.
