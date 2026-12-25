@@ -9,6 +9,7 @@ namespace RECON.Entities
     {
         public RECONMatchmakerMatchProperties matchProperties;
         public string matchId;
+        public string environmentId;
     }
 
     [Serializable]
@@ -46,6 +47,7 @@ namespace RECON.Entities
     public sealed class RECONVerifiedMatchRoster
     {
         public string MatchId;
+        public string EnvironmentId;
         public readonly List<RECONVerifiedRosterPlayer> Players = new List<RECONVerifiedRosterPlayer>(100);
     }
 
@@ -88,13 +90,13 @@ namespace RECON.Entities
                 return Reject("Matchmaker results JSON could not be parsed: " + exception.Message, out error);
             }
 
-            if (response == null || string.IsNullOrWhiteSpace(response.matchId) ||
+            if (response == null || string.IsNullOrWhiteSpace(response.matchId) || string.IsNullOrWhiteSpace(response.environmentId) ||
                 response.matchProperties == null ||
                 response.matchProperties.teams == null ||
                 response.matchProperties.players == null)
                 return Reject("Matchmaker results are missing match ID, teams, or players.", out error);
 
-            var result = new RECONVerifiedMatchRoster { MatchId = response.matchId };
+            var result = new RECONVerifiedMatchRoster { MatchId = response.matchId, EnvironmentId = response.environmentId };
             var playerIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var player in response.matchProperties.players)
             {
