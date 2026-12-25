@@ -107,7 +107,7 @@ async function startPartySearch({ params, context, logger }) {
   if (![1, 2, 4].includes(squadSize)) fail("Party session has an invalid squad-size setting.");
   if (playerIds.length > squadSize) fail("The party is larger than the selected squad size.");
 
-  const existing = await readActiveTicket(dataApi, context.projectId, partySessionId);
+  const existing = await readActiveTicket(dataApi, context.projectId, callerId);
   if (existing && existing.ticketId) {
     return {
       accepted: true,
@@ -145,6 +145,7 @@ async function startPartySearch({ params, context, logger }) {
 
   const record = {
     ticketId: ticketId,
+    ownerPlayerId: callerId,
     hostPlayerId: callerId,
     partySessionId: partySessionId,
     playerIds: playerIds,
@@ -153,7 +154,7 @@ async function startPartySearch({ params, context, logger }) {
   };
 
   try {
-    await writeActiveTicket(dataApi, context.projectId, partySessionId, record);
+    await writeActiveTicket(dataApi, context.projectId, callerId, record);
   } catch (storageError) {
     // Avoid leaving a live, untracked ticket if persistence fails.
     try {
@@ -193,7 +194,7 @@ async function cancelPartySearch({ params, context, logger }) {
 
   if (lobby.hostId !== callerId) fail("Only the current party leader can cancel matchmaking.");
 
-  const record = await readActiveTicket(dataApi, context.projectId, partySessionId);
+  const record = await readActiveTicket(dataApi, context.projectId, callerId);
   if (!record || !record.ticketId) {
     return { cancelled: false, reason: "no-active-ticket" };
   }
@@ -203,7 +204,7 @@ async function cancelPartySearch({ params, context, logger }) {
   }
 
   await ticketsApi.deleteTicket(record.ticketId, callerId);
-  await deleteActiveTicket(dataApi, context.projectId, partySessionId);
+  await deleteActiveTicket(dataApi, context.projectId, callerId);
 
   logger.info("RECON party matchmaking ticket cancelled.", {
     partySize: Array.isArray(record.playerIds) ? record.playerIds.length : 0
@@ -221,9 +222,10 @@ async function getPartySearchStatus({ params, context }) {
   const partySessionId = params.partySessionId;
   const lobby = await getParty(lobbyApi, partySessionId);
 
-  if (!lobby.players.some((player) => player.id === callerId)) fail("Caller is not a member of this party.");
+  if (lobby.hostId !== callerId) fail("Only the current party leader can read matchmaking status.");
 
-  const record = await readActiveTicket(dataApi, context.projectId, partySessionId);
+  const record = await readActiveTicket(dataApi, context.projectId, callerId);
+  if (record && record.partySessionId !== partySessionId) fail("The active ticket belongs to a different party session.");
   if (!record || !record.ticketId) return { searching: false };
 
   const status = await ticketsApi.getTicketStatus(record.ticketId, record.hostPlayerId);
