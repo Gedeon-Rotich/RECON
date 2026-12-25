@@ -70,10 +70,14 @@ namespace RECON
         [SerializeField, Min(1f)] private float pollIntervalSeconds = 1.5f;
         [SerializeField, Min(30f)] private float searchTimeoutSeconds = 240f;
         [SerializeField, Min(1)] private int maximumConsecutivePollFailures = 5;
+        [SerializeField, Min(0)] private int connectionRetries = 2;
+        [SerializeField, Min(0.5f)] private float retryBackoffSeconds = 2f;
 
         private CancellationTokenSource searchCancellation;
         private bool isStartingOrPolling;
         private string activeTicketId = string.Empty;
+        private string handledAssignmentKey = string.Empty;
+        private bool assignmentConnectionInProgress;
 
         public RECONMatchmakingClientState State { get; private set; } = RECONMatchmakingClientState.Idle;
         public string StatusMessage { get; private set; } = string.Empty;
@@ -300,13 +304,25 @@ namespace RECON
 
         private void HandlePartyAssignment(RECONMatchServerAssignment assignment)
         {
-            if (assignment == null || connectionManager == null)
+            if (assignment == null || connectionManager == null || assignmentConnectionInProgress)
                 return;
-            if (lobbyManager != null && lobbyManager.State == RECONLobbyState.Searching)
-                lobbyManager.SetMatchFound();
+
+            string assignmentKey = assignment.MatchId + "|" + assignment.ServerIp + "|" + assignment.ExternalUdpPort;
+            if (string.Equals(assignmentKey, handledAssignmentKey, StringComparison.Ordinal))
+                return;
             if (connectionManager.State == RECONServerConnectionState.Connected ||
                 connectionManager.State == RECONServerConnectionState.Connecting)
                 return;
+
+            handledAssignmentKey = assignmentKey;
+            assignmentConnectionInProgress = true;
+            if (lobbyManager != null)
+            {
+                if (lobbyManager.State == RECONLobbyState.Searching)
+                    lobbyManager.SetMatchFound();
+                if (lobbyManager.State == RECONLobbyState.MatchFound)
+                    lobbyManager.SetConnecting();
+            }
 
             SetState(RECONMatchmakingClientState.Connecting, "Match found. Securing your squad connection...");
             _ = ConnectToAssignedServerAsync(assignment);
@@ -314,15 +330,39 @@ namespace RECON
 
         private async Task ConnectToAssignedServerAsync(RECONMatchServerAssignment assignment)
         {
-            bool connected = await connectionManager.ConnectToAssignmentAsync(assignment);
-            if (!connected && connectionManager.State == RECONServerConnectionState.Failed)
+            try
+            {
+                int attempts = Mathf.Max(0, connectionRetries) + 1;
+                for (int attempt = 0; attempt < attempts; attempt++)
+                {
+                    bool connected = await connectionManager.ConnectToAssignmentAsync(assignment);
+                    if (connected)
+                        return;
+
+                    if (attempt + 1 >= attempts)
+                        break;
+
+                    SetState(RECONMatchmakingClientState.Connecting,
+                        "Connection attempt " + (attempt + 1) + " failed. Requesting fresh admission and retrying...");
+                    await Task.Delay(TimeSpan.FromSeconds(Mathf.Max(0.5f, retryBackoffSeconds) * (attempt + 1)));
+                }
+
                 SetState(RECONMatchmakingClientState.Failed, connectionManager.LastError);
+            }
+            finally
+            {
+                assignmentConnectionInProgress = false;
+            }
         }
 
         private void HandleConnectionState(RECONServerConnectionState state, string message)
         {
             if (state == RECONServerConnectionState.Connected)
+            {
                 SetState(RECONMatchmakingClientState.Connected, message);
+                if (lobbyManager != null && lobbyManager.State == RECONLobbyState.Connecting)
+                    lobbyManager.SetLoadingMatch();
+            }
             else if (state == RECONServerConnectionState.Failed)
                 SetState(RECONMatchmakingClientState.Failed, message);
         }
