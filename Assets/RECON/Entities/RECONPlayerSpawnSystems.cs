@@ -106,6 +106,7 @@ namespace RECON.Entities
                         var entry = roster[i];
                         if (!entry.UnityPlayerId.Equals(approved.UnityPlayerId)) continue;
                         entry.NetworkId = networkId;
+                        entry.ReconnectExpiresAtUnixSeconds = 0;
                         roster[i] = entry;
                         break;
                     }
