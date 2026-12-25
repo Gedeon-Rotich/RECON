@@ -6,7 +6,8 @@ Status: First ECS player authoring, prefab reference, and server-side spawn requ
 
 - `Assets/RECON/Entities/RECONPlayerComponents.cs`: player tag, replicated health/armor data, and authoring Baker.
 - `Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs`: bakes the player Ghost prefab reference into a spawner singleton.
-- `Assets/RECON/Entities/RECONPlayerSpawnSystems.cs`: client sends a Go-In-Game RPC; server validates the connection and creates one owned player Ghost.
+- `Assets/RECON/Entities/RECONPlayerSpawnSystems.cs`: client sends a Go-In-Game RPC; server checks its trusted admission buffer, creates one owned player Ghost for an admitted connection, and disconnects a rejected connection.
+- `Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs`: configures the dedicated server's internal UDP listen port before Netcode creates its worlds.
 
 ## How the first spawn works
 
@@ -39,12 +40,12 @@ Do not add the old MonoBehaviour `PlayerMotor` or `PlayerHealth` components to t
 ## Security and gameplay boundaries
 
 - The client RPC is only a request to enter the simulation. The server controls the actual player entity creation.
-- This first pass verifies the live connection and prevents duplicate spawns; it does not yet validate a Matchmaker allocation roster, account identity, party membership, ban status, or server-issued join token.
+- The server can enforce a server-owned admission roster, but the trusted allocation adapter that authenticates account identity and populates that roster is not implemented yet. The current buffer check alone is not production authentication.
 - `NetworkId` is a temporary connection identifier, not a persistent player account ID. Never use it for saved progression or identity.
 - Health and armor are replicated fields, but no damage system has been migrated yet. Only server systems should modify them.
 - The current spawn location is a deterministic test grid, not a production spawn algorithm.
 - This foundation is not yet connected to the existing lobby's Edgegap/Matchmaker assignment flow.
-- The client-side system currently sends the first in-game request after a network connection has a `NetworkId`; production will gate this on successful server allocation-ticket validation and match readiness.
+- The client-side system currently sends its first in-game request after a connection has a `NetworkId`. The server independently admits or disconnects it. The trusted allocation-ticket validation and match-readiness gate still need backend integration.
 
 ## Validation checklist
 
@@ -57,6 +58,8 @@ Do not add the old MonoBehaviour `PlayerMotor` or `PlayerHealth` components to t
 - [ ] Both clients see both server-spawned player Ghosts.
 - [ ] Disconnecting a client removes its player Ghost through the connection's linked entity group.
 - [ ] A repeated Go-In-Game RPC does not spawn a duplicate player.
+- [ ] A connection absent from the required admission roster receives a transport disconnect and no Ghost.
+- [ ] Dedicated-server bootstrap reads RECON_UDP_PORT (or -reconPort) and binds the internal UDP port on all interfaces.
 - [ ] Dedicated Server build works without client-only presentation components.
 
 ## References
