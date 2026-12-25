@@ -47,3 +47,14 @@ This manager deliberately does not create a Matchmaker ticket or poll ticket sta
 ## Validation status
 
 Source integration only. Package restore, Unity compilation, Android IL2CPP build, Cloud Code deployment, actual Matchmaker assignment, Edgegap public-port mapping, and live connection approval have not yet been tested.
+
+
+## Party Matchmaker client
+
+RECONMatchmakingClient calls the published JavaScript Cloud Code script RECONPartyMatchmaking to start, poll, and cancel the party's single Matchmaker ticket. The party host performs those operations. Ticket status is polled every 1.5 seconds (Unity's Matchmaker API advises not polling faster than once per second).
+
+When the status is Found, the host publishes the match ID, public server IPv4 address, and external UDP port as member-visible Multiplayer Services session properties. Every party member receives the same assignment and independently requests their own Cloud Code admission credential through RECONMatchConnectionManager. Admission credentials are never stored in session properties.
+
+Attach RECONMatchmakingClient to a persistent lobby GameObject and assign the party bridge and match connection manager. Wire the lobby Find Match and Cancel Search controls to StartSearchAsync and CancelSearchAsync. Subscribe to OnStateChanged for queue status UI. The party host must start search; non-host members wait for the host's session-property assignment event.
+
+The Cloud Code ticket record is stored under the host's authenticated private Cloud Save player ID, not the party session ID. Only the current host can poll or cancel it. Verify that the MPS ISession.Id is accepted by the configured Lobby API integration before deploying; this repository's current Cloud Code backend still needs that integration test.
