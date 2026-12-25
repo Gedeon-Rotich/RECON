@@ -280,7 +280,7 @@ The parser rejects:
 
 The parser returns stable Unity Authentication player IDs and normalized squad IDs. The dedicated server must still securely prove which Unity player ID belongs to each incoming Netcode connection before inserting a `RECONMatchAdmissionEntry`. The recommended next networking step is Netcode connection approval (`IApprovalRpcCommand` / `ConnectionApproved`), with short-lived match-bound credentials issued only to the authenticated player and verified against this server-loaded roster. Do not assign `NetworkId` to an expected player before the connection has passed approval.
 
-The current parser does not retrieve Matchmaker results, issue credentials, verify signatures, or map a player ID to a transport connection. Those remain separate trusted-adapter tasks.
+The parser validates Matchmaker result structure. RECONServerAdmissionBootstrapSystem now retrieves those results server-side, and ClaimAdmissionCredential signs short-lived player-bound credentials. Deployment, authenticated client invocation, protected secrets, and end-to-end transport tests remain outstanding.
 
 ## Netcode approval credential contract
 
@@ -289,11 +289,11 @@ The dedicated server now requires Netcode connection approval before listening. 
 The credential is a one-time match admission proof, not a Unity Authentication access token. It is HMAC-SHA256 signed using a shared secret held only by Cloud Code Secret Manager and the dedicated-server secret environment. The payload binds the credential to match ID, Unity player ID, and a 5-minute expiry. The server loads the official Matchmaker roster over authenticated TLS before opening its listen socket and independently verifies the HMAC.
 
 Implemented source:
-- RECONConnectionApprovalSystems.cs: client approval request and server HMAC/expiry verification.
+- RECONConnectionApprovalSystems.cs: client enables approval before Connect, sends the approval request, and server performs HMAC/expiry verification.
 - RECONServerAdmissionBootstrapSystem.cs: service-account Matchmaker retrieval, roster validation, and delayed UDP listen.
 - CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs: authenticated player credential issuer.
 - RECONDedicatedServerBootstrap.cs: enables server connection approval before Listen.
 - RECONMatchAdmissionAuthoring.cs: server-owned roster entries include player ID, squad ID, one-time-use state, and runtime NetworkId; signing credentials are not stored in the buffer.
 - RECONPlayerSpawnSystems.cs: player Ghost spawning requires the server-created approved identity; NetworkId alone no longer authorizes a spawn.
 
-Still missing: deployment of the Cloud Code C# module, authenticated client invocation after Matchmaker assignment, protected Edgegap environment secrets, reconnect/credential rotation policy, and end-to-end integration tests. The source path is implemented but not production-ready until these pieces are configured and tested.
+Still missing: deployment of the Cloud Code C# module, authenticated client invocation after Matchmaker assignment, protected Edgegap environment secrets, a connection manager that waits for client approval setup before Connect, reconnect/credential rotation policy, and end-to-end integration tests. The source path is implemented but not production-ready until these pieces are configured and tested.
