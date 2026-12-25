@@ -88,18 +88,37 @@ namespace RECON.Entities
 
             if (runtime.State == Warmup)
             {
-                runtime.WarmupRemaining = Unity.Mathematics.math.max(
-                    0f, runtime.WarmupRemaining - deltaTime);
-
-                if (runtime.WarmupRemaining <= 0f &&
-                    alive >= config.MinimumPlayers &&
-                    registered <= config.MaximumPlayers)
+                if (registered != expectedPlayers || !runtime.RosterReady)
                 {
-                    runtime.State = InProgress;
-                    runtime.ParticipantsAtStart = alive;
-                    runtime.RemainingTime = config.MatchDuration;
-                    runtime.WinnerNetworkId = 0;
-                    runtime.MatchSequence++;
+                    runtime.WarmupRemaining = config.WarmupDuration;
+                    rosterWaitElapsed += deltaTime;
+                    if (rosterWaitElapsed >= RosterConnectTimeout)
+                    {
+                        runtime.State = Completed;
+                        runtime.WinnerNetworkId = 0;
+                        if (SystemAPI.TryGetSingletonEntity<RECONMatchAdmissionConfig>(out var admissionEntity) &&
+                            state.EntityManager.HasComponent<RECONAdmissionRosterStatus>(admissionEntity))
+                        {
+                            var status = state.EntityManager.GetComponentData<RECONAdmissionRosterStatus>(admissionEntity);
+                            status.State = 3;
+                            state.EntityManager.SetComponentData(admissionEntity, status);
+                        }
+                    }
+                }
+                else
+                {
+                    rosterWaitElapsed = 0f;
+                    runtime.WarmupRemaining = Unity.Mathematics.math.max(0f, runtime.WarmupRemaining - deltaTime);
+                    if (runtime.WarmupRemaining <= 0f &&
+                        alive >= config.MinimumPlayers &&
+                        registered <= config.MaximumPlayers)
+                    {
+                        runtime.State = InProgress;
+                        runtime.ParticipantsAtStart = alive;
+                        runtime.RemainingTime = config.MatchDuration;
+                        runtime.WinnerNetworkId = 0;
+                        runtime.MatchSequence++;
+                    }
                 }
             }
             else if (runtime.State == InProgress)
