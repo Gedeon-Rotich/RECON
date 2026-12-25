@@ -18,7 +18,7 @@ Status: Dedicated-server startup, pre-ID Netcode connection approval, and approv
 6. Build a Development Server first for startup diagnostics.
 
 ## Dedicated-server startup code
-Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs extends Netcode's ClientServerBootstrap. Before default worlds are created, it enables Application.runInBackground, reads the internal UDP port from RECON_UDP_PORT or -reconPort <port> (argument takes precedence), and configures AutoConnectPort plus DefaultListenAddress to listen on NetworkEndpoint.AnyIpv4.
+Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs extends Netcode's ClientServerBootstrap. Before default worlds are created, it enables Application.runInBackground, reads the internal UDP port from RECON_UDP_PORT or -reconPort <port> (argument takes precedence), and disables automatic listening. RECONServerAdmissionBootstrapSystem opens the socket only after the trusted Matchmaker roster is loaded and validated.
 
 A UNITY_SERVER build fails startup if no port is supplied or if the port is invalid (1–65535). Editor/server-play-mode uses 7979 only as a local development fallback.
 
@@ -26,13 +26,13 @@ A UNITY_SERVER build fails startup if no port is supplied or if the port is inva
 
 ## Connection admission and spawn
 
-Netcode connection approval is mandatory on the dedicated server. RECONDedicatedServerBootstrap disables automatic listening, sets NetworkStreamDriver.RequireConnectionApproval=true, then opens the UDP socket. The client sends RECONConnectionApprovalRequest (IApprovalRpcCommand) before it receives a NetworkId.
+Netcode connection approval is mandatory on the dedicated server. RECONDedicatedServerBootstrap disables automatic listening. RECONServerAdmissionBootstrapSystem retrieves and validates the Matchmaker results, populates the trusted roster, sets NetworkStreamDriver.RequireConnectionApproval=true, and only then opens the UDP socket. The client sends RECONConnectionApprovalRequest (IApprovalRpcCommand) before it receives a NetworkId.
 
-The server compares the supplied short-lived opaque credential with its preloaded RECONMatchAdmissionEntry buffer. Only a matching record marked admitted, unused, and carrying a player ID plus positive squad ID is approved. The server consumes the credential and attaches RECONApprovedConnection to the transport connection. Invalid or replayed credentials are disconnected. Netcode assigns NetworkId only after ConnectionApproved.
+The server checks the request's Unity player ID against its trusted RECONMatchAdmissionEntry buffer, verifies the 5-minute HMAC credential using RECON_ADMISSION_HMAC_SECRET and MATCH_ID, and requires a matching record marked admitted and unused with a positive squad ID. It consumes the roster entry and attaches RECONApprovedConnection to the transport connection. Invalid, expired, wrong-match, unknown, or replayed credentials are disconnected. Netcode assigns NetworkId only after ConnectionApproved.
 
 The later RECONGoInGameRequest is accepted only when the server-created RECONApprovedConnection exists. The server spawns the player Ghost and assigns the verified squad. There is no NetworkId-based admission fallback.
 
-The client obtains its credential through RECONConnectionCredentials.SetAdmissionToken(...). That method is an integration seam only. A trusted backend must mint and securely deliver one-time match-bound credentials, and a trusted server-side adapter must preload the matching player ID, squad ID, and credential records before the server listens. Neither credential issuance/delivery nor server roster retrieval/loading is implemented yet.
+The client obtains its credential from the ClaimAdmissionCredential Cloud Code C# module and calls RECONConnectionCredentials.SetAdmissionCredential(playerId, credential, expiresAtUnixSeconds) before connecting. The module verifies the authenticated caller against Matchmaker results and signs a 5-minute credential. The server independently retrieves Matchmaker results, validates the roster, and derives the expected HMAC during connection approval.
 
 A Netcode NetworkId, MATCH_ID, public client payload, or player-supplied squad ID is not proof of account identity. The opaque credential must be high entropy, short-lived, match-bound, and single-use; it must not be a long-lived Unity Authentication token.
 
@@ -50,7 +50,8 @@ RECONBuild.BuildLinuxServer is a future Editor build entry point; it does not ex
 
 ## Remaining network requirements
 - Compile and verify the custom bootstrap against the exact resolved Netcode for Entities 7.1.0 package.
-- Implement a trusted server-to-server allocation adapter to retrieve Matchmaker results, mint/deliver credentials, and preload RECONMatchAdmissionEntry before listening.
+- Deploy ClaimAdmissionCredential as a Cloud Code C# module and connect the authenticated client assignment flow.
+- Configure the dedicated server's Service Account and HMAC environment secrets, then test roster retrieval and credential verification.
 - MATCH_ID is a lookup key only, not an admission credential. Never accept roster/team assignments from public clients.
 - Client must connect to the trusted matchmaking endpoint; it must not call Edgegap's privileged deployment API.
 - Provider-compatible readiness/health reporting and graceful shutdown are not implemented.
@@ -81,17 +82,17 @@ Test 2, 4, 8, 16, 32, 64, and 100 simulated clients. Record server tick time, mi
 
 ## Netcode connection approval (credential gate)
 
-Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs now creates the server world with automatic listening disabled, sets NetworkStreamDriver.RequireConnectionApproval=true, and only then calls Listen on the allocated AnyIpv4 UDP endpoint. This prevents the server from accepting a transport connection through the normal path before approval is configured.
+Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs creates the server world with automatic listening disabled. RECONServerAdmissionBootstrapSystem waits for the trusted Matchmaker roster, validates it, enables NetworkStreamDriver.RequireConnectionApproval, and then calls Listen on the allocated AnyIpv4 UDP endpoint.
 
 Assets/RECON/Entities/RECONConnectionApprovalSystems.cs implements the Netcode approval RPC flow:
-1. The authenticated client/matchmaking integration calls RECONConnectionCredentials.SetAdmissionToken(...) with a short-lived, opaque, match-bound credential before connecting.
+1. The authenticated client calls the ClaimAdmissionCredential Cloud Code module after assignment and passes the returned player ID, credential, and expiry to RECONConnectionCredentials.SetAdmissionCredential(...).
 2. The client sends RECONConnectionApprovalRequest : IApprovalRpcCommand during Netcode's approval phase. It does not send a normal gameplay RPC before approval.
-3. The server compares the credential against its trusted RECONMatchAdmissionEntry buffer. A matching, admitted, unused entry is consumed once.
+3. The server validates the HMAC signature, expiry, match ID, and player ID against its trusted Matchmaker-derived roster. A matching, admitted, unused entry is consumed once.
 4. The server adds ConnectionApproved and a server-only RECONApprovedConnection identity component. Invalid, missing, reused, or unknown credentials cause NetworkStreamRequestDisconnect.
 5. Netcode assigns NetworkId only after approval. The subsequent Go-In-Game request requires the server-created identity component before creating a player Ghost.
 
-The admission buffer now stores Unity player ID, squad ID, opaque credential, one-time-use state, and the runtime NetworkId mapping. Its internal buffer capacity is zero to avoid reserving 100 oversized entries inside every chunk.
+The admission buffer stores Unity player ID, squad ID, one-time-use state, and the runtime NetworkId mapping; it does not store credentials. Its internal buffer capacity is zero to avoid reserving 100 oversized entries inside every chunk.
 
-**Credential issuance/retrieval is not implemented yet.** A trusted backend must create high-entropy, short-lived, single-use credentials bound to the Matchmaker player ID and match, securely deliver each credential to that authenticated client, and securely preload the corresponding player ID/squad/credential records into the dedicated server before it accepts players. The credential must not be a long-lived Unity Authentication access token. Never expose the server's roster or credentials to other clients. The current code compares the opaque credential to the server-loaded roster; it does not itself verify JWT signatures or contact Unity services.
+**Cloud Code and server integration remain deployment blockers.** The issuer source and server-side Matchmaker roster loader are committed, but neither is deployed/configured. The server requires Service Account environment secrets and a shared HMAC secret; the client must call the Cloud Code module before connecting. No long-lived Unity Authentication token is used as the admission credential.
 
-For local testing, provide a test-only trusted roster loader and per-client test credentials. Do not disable approval to make tests pass.
+For local testing, provide a private Matchmaker environment, Service Account permissions, Cloud Code Secret Manager value, and Edgegap-equivalent environment secrets. Do not disable approval to make tests pass.
