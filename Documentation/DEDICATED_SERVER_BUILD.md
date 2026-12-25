@@ -101,3 +101,14 @@ The admission buffer stores Unity player ID, squad ID, one-time-use state, and t
 **Cloud Code and server integration remain deployment blockers.** The issuer source and server-side Matchmaker roster loader are committed, but neither is deployed/configured. The server requires Service Account environment secrets and a shared HMAC secret; the client must call the Cloud Code module before connecting. No long-lived Unity Authentication token is used as the admission credential.
 
 For local testing, provide a private Matchmaker environment, Service Account permissions, Cloud Code Secret Manager value, and Edgegap-equivalent environment secrets. Do not disable approval to make tests pass.
+
+
+## Bounded reconnect lease
+
+`RECONServerReconnectLeaseSystem` watches the server-owned admission roster against live Netcode connection IDs. When a previously spawned connection disappears, the server clears its NetworkId mapping and opens a 60-second reconnect lease. The player must authenticate again and obtain a fresh `ClaimAdmissionCredential` HMAC credential; the previous credential is never reused.
+
+A roster entry permits at most two reconnect attempts after its initial admission. The approval system accepts a reconnect only while the lease is active, the roster entry is admitted, its NetworkId is clear, and its previous credential has not been consumed. Expired leases and entries exceeding the retry limit are revoked. The roster retains the original SquadId, so a successful reconnect returns to the same squad.
+
+This first reconnect milestone restores **admission and squad membership only**. It does not yet restore the player's previous position, health, armor, weapons, attachments, consumables, or match statistics. The spawned player returns using the player Ghost prefab's defaults and spawn placement. A future server-side disconnect snapshot/restore system must persist those gameplay fields safely before this can be considered seamless recovery.
+
+Test network loss, app suspension, reconnect inside/outside the 60-second lease, duplicate credential replay, two allowed reconnects, a third reconnect, and reconnect during warmup versus active play. No Unity compilation or live network test has been performed.
