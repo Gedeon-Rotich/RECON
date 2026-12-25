@@ -69,3 +69,10 @@ The Cloud Code ticket record is stored under the host's authenticated private Cl
 - Duplicate notifications while connecting or after connection are ignored. The same assignment is not automatically replayed after all configured retries fail; a fresh search or explicit future retry flow is required.
 
 The server still controls the authoritative player roster and squad IDs from Matchmaker results. A client cannot choose its squad by changing the assignment or local lobby state. Full party-wide loading barriers, per-member ready acknowledgements at the dedicated server, disconnect/rejoin leases, and live server validation remain future work.
+
+
+## Reconnect lease (server-enforced)
+
+After a previously spawned player's Netcode connection disappears, the dedicated server opens a 60-second lease for that Matchmaker roster identity. The player must sign in again and request a fresh `ClaimAdmissionCredential` credential for the same match. The server accepts at most two reconnect attempts, preserves the original server-assigned SquadId, and rejects expired leases or replayed credentials. A reconnect uses the normal connection manager path; never cache or resend the old HMAC token.
+
+The current recovery is admission-only. It does not restore prior location, health, inventory, or statistics; the new Ghost starts from prefab defaults. A complete recovery snapshot is a separate server-side milestone.
