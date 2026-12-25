@@ -89,11 +89,11 @@ namespace RECONAdmission
             // Never log the signing secret or the credential itself.
             return new RECONAdmissionCredentialResponse
             {
-                Version = 1,
-                MatchId = matchId,
-                PlayerId = context.PlayerId,
-                ExpiresAtUnixSeconds = expiry,
-                Credential = credential
+                version = 1,
+                matchId = matchId,
+                playerId = context.PlayerId,
+                expiresAtUnixSeconds = expiry,
+                credential = credential
             };
         }
 
@@ -108,11 +108,11 @@ namespace RECONAdmission
 
     public sealed class RECONAdmissionCredentialResponse
     {
-        public int Version { get; set; }
-        public string MatchId { get; set; }
-        public string PlayerId { get; set; }
-        public long ExpiresAtUnixSeconds { get; set; }
-        public string Credential { get; set; }
+        public int version { get; set; }
+        public string matchId { get; set; }
+        public string playerId { get; set; }
+        public long expiresAtUnixSeconds { get; set; }
+        public string credential { get; set; }
     }
 
     public sealed class RECONAdmissionModuleConfig : ICloudCodeSetup
