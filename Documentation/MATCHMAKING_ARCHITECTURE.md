@@ -281,3 +281,17 @@ The parser rejects:
 The parser returns stable Unity Authentication player IDs and normalized squad IDs. The dedicated server must still securely prove which Unity player ID belongs to each incoming Netcode connection before inserting a `RECONMatchAdmissionEntry`. The recommended next networking step is Netcode connection approval (`IApprovalRpcCommand` / `ConnectionApproved`), with short-lived match-bound credentials issued only to the authenticated player and verified against this server-loaded roster. Do not assign `NetworkId` to an expected player before the connection has passed approval.
 
 The current parser does not retrieve Matchmaker results, issue credentials, verify signatures, or map a player ID to a transport connection. Those remain separate trusted-adapter tasks.
+
+## Netcode approval credential contract
+
+The dedicated server now requires Netcode connection approval before listening. Clients send RECONConnectionApprovalRequest as an IApprovalRpcCommand with a short-lived opaque admission credential. The server matches it against its trusted preloaded roster, consumes it once, and stores the associated Unity player ID and squad on the connection. Only then does Netcode assign a NetworkId and permit the normal Go-In-Game RPC.
+
+The credential is a one-time match admission proof, not a Unity Authentication access token. It must be high entropy, short-lived, bound to one Matchmaker player ID and one match, and delivered only to that authenticated player. The server must load the corresponding credentials and roster over a trusted server-to-server channel before opening its listen socket.
+
+Implemented source:
+- RECONConnectionApprovalSystems.cs: client approval request and server credential matching.
+- RECONDedicatedServerBootstrap.cs: enables server connection approval before Listen.
+- RECONMatchAdmissionAuthoring.cs: server-owned roster entries now include player ID, squad ID, credential, one-time-use state, and runtime NetworkId.
+- RECONPlayerSpawnSystems.cs: player Ghost spawning requires the server-created approved identity; NetworkId alone no longer authorizes a spawn.
+
+Still missing: trusted credential minting, authenticated delivery to clients, secure roster retrieval/loading on the dedicated server, credential rotation/reconnect policy, and end-to-end integration tests. Do not deploy this as production-ready until those pieces exist.
