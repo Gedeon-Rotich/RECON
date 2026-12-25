@@ -11,7 +11,7 @@
 5. The manager checks the response player ID against the current authenticated player, then calls `RECONConnectionCredentials.SetAdmissionCredential`.
 6. It enables client connection approval and calls Netcode for Entities `NetworkStreamDriver.Connect`.
 7. The existing client approval system sends the credential in its `IApprovalRpcCommand`. The server verifies the HMAC and consumes the roster entry once.
-8. The manager reports success only after the connection entity receives a `NetworkId`. A timeout or server rejection is reported as a failure.
+8. The manager reports success only after the connection entity receives a `NetworkId`, then continues watching for the connection entity or network ID to disappear. A timeout, server rejection, or later disconnect is reported as a failure.
 
 ## Unity setup
 
