@@ -289,7 +289,7 @@ namespace RECON
         private async void HandleMatchmakingRequested()
         {
             bool started = await StartSearchAsync();
-            if (!started && lobbyManager != null && lobbyManager.LobbyState == RECONLobbyState.Searching)
+            if (!started && lobbyManager != null && lobbyManager.State == RECONLobbyState.Searching)
                 lobbyManager.CancelMatchmaking();
         }
 
@@ -302,7 +302,7 @@ namespace RECON
         {
             if (assignment == null || connectionManager == null)
                 return;
-            if (lobbyManager != null && lobbyManager.LobbyState == RECONLobbyState.Searching)
+            if (lobbyManager != null && lobbyManager.State == RECONLobbyState.Searching)
                 lobbyManager.SetMatchFound();
             if (connectionManager.State == RECONServerConnectionState.Connected ||
                 connectionManager.State == RECONServerConnectionState.Connecting)
