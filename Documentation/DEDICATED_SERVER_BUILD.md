@@ -30,6 +30,8 @@ Netcode connection approval is mandatory on the dedicated server. RECONDedicated
 
 The server checks the request's Unity player ID against its trusted RECONMatchAdmissionEntry buffer, verifies the 5-minute HMAC credential using RECON_ADMISSION_HMAC_SECRET and MATCH_ID, and requires a matching record marked admitted and unused with a positive squad ID. It consumes the roster entry and attaches RECONApprovedConnection to the transport connection. Invalid, expired, wrong-match, unknown, or replayed credentials are disconnected. Netcode assigns NetworkId only after ConnectionApproved.
 
+Required server environment: MATCH_ID, UNITY_PROJECT_ID, UNITY_ENVIRONMENT_ID, UNITY_SERVICE_ACCOUNT_KEY_ID, UNITY_SERVICE_ACCOUNT_SECRET, RECON_ADMISSION_HMAC_SECRET, and RECON_UDP_PORT (or -reconPort). Keep all secrets in protected hosting configuration, never in Git or the Android build.
+
 The later RECONGoInGameRequest is accepted only when the server-created RECONApprovedConnection exists. The server spawns the player Ghost and assigns the verified squad. There is no NetworkId-based admission fallback.
 
 The client obtains its credential from the ClaimAdmissionCredential Cloud Code C# module and calls RECONConnectionCredentials.SetAdmissionCredential(playerId, credential, expiresAtUnixSeconds) before connecting. The module verifies the authenticated caller against Matchmaker results and signs a 5-minute credential. The server independently retrieves Matchmaker results, validates the roster, and derives the expected HMAC during connection approval.
