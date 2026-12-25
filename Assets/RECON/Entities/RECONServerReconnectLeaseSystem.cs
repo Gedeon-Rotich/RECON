@@ -12,6 +12,7 @@ namespace RECON.Entities
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(InitializationSystemGroup))]
     [UpdateAfter(typeof(RECONGoInGameServerSystem))]
+    [UpdateBefore(typeof(RECONServerConnectionApprovalSystem))]
     public partial struct RECONServerReconnectLeaseSystem : ISystem
     {
         public const int ReconnectGraceSeconds = 60;
