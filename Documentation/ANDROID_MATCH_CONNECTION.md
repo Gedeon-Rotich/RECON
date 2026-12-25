@@ -58,3 +58,14 @@ When the status is Found, the host publishes the match ID, public server IPv4 ad
 Attach RECONMatchmakingClient to a persistent lobby GameObject and assign the party bridge and match connection manager. Wire the lobby Find Match and Cancel Search controls to StartSearchAsync and CancelSearchAsync. Subscribe to OnStateChanged for queue status UI. The party host must start search; non-host members wait for the host's session-property assignment event.
 
 The Cloud Code ticket record is stored under the host's authenticated private Cloud Save player ID, not the party session ID. Only the current host can poll or cancel it. Verify that the MPS ISession.Id is accepted by the configured Lobby API integration before deploying; this repository's current Cloud Code backend still needs that integration test.
+
+
+## Squad assignment coordination and retry behavior
+
+- The party host publishes one authoritative match ID, public IPv4 address, and external UDP port to the party session. Each member receives that same tuple; the client builds an assignment key from all three values and ignores duplicate notifications for the same assignment.
+- The host and non-host members both transition their local lobby state through MatchFound and Connecting. Non-host members may accept an assignment while already in InParty; they do not need to have initiated the matchmaking search themselves.
+- Each member connects independently and requests an individual admission credential. A failed attempt may retry with a newly issued credential and an increasing backoff. The old one-use credential is never reused.
+- A successful Netcode connection advances the local lobby to LoadingMatch. The actual scene-loading workflow must call SetInMatch only after the match scene and player presentation are ready; a transport connection alone is not treated as gameplay readiness.
+- Duplicate notifications while connecting or after connection are ignored. The same assignment is not automatically replayed after all configured retries fail; a fresh search or explicit future retry flow is required.
+
+The server still controls the authoritative player roster and squad IDs from Matchmaker results. A client cannot choose its squad by changing the assignment or local lobby state. Full party-wide loading barriers, per-member ready acknowledgements at the dedicated server, disconnect/rejoin leases, and live server validation remain future work.
