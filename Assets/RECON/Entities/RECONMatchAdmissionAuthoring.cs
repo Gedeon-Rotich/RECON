@@ -25,7 +25,6 @@ namespace RECON.Entities
         public bool IsAdmitted;
         public bool CredentialConsumed;
         public FixedString64Bytes UnityPlayerId;
-        public FixedString512Bytes AdmissionToken;
     }
 
     [DisallowMultipleComponent]
