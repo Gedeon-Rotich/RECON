@@ -134,6 +134,9 @@ namespace RECON.Entities
         [GhostField] public float WarmupRemaining;
         [GhostField] public int WinnerNetworkId;
         [GhostField] public int MatchSequence;
+        [GhostField] public int ConnectedPlayers;
+        [GhostField] public int ExpectedPlayers;
+        [GhostField] public bool RosterReady;
         public int ParticipantsAtStart;
         [GhostField] public bool SafeZoneActive;
         [GhostField] public bool SafeZoneShrinking;
