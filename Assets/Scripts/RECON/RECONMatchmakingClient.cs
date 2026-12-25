@@ -61,6 +61,7 @@ namespace RECON
         [Header("Dependencies")]
         [SerializeField] private RECONMultiplayerServicesBridge partyBridge;
         [SerializeField] private RECONMatchConnectionManager connectionManager;
+        [SerializeField] private RECONLobbyManager lobbyManager;
 
         [Header("Cloud Code")]
         [SerializeField] private string cloudCodeScriptName = "RECONPartyMatchmaking";
@@ -84,6 +85,8 @@ namespace RECON
                 partyBridge = FindObjectOfType<RECONMultiplayerServicesBridge>();
             if (connectionManager == null)
                 connectionManager = FindObjectOfType<RECONMatchConnectionManager>();
+            if (lobbyManager == null)
+                lobbyManager = FindObjectOfType<RECONLobbyManager>();
         }
 
         private void OnEnable()
@@ -92,6 +95,11 @@ namespace RECON
                 partyBridge.OnMatchAssignmentReceived += HandlePartyAssignment;
             if (connectionManager != null)
                 connectionManager.OnStateChanged += HandleConnectionState;
+            if (lobbyManager != null)
+            {
+                lobbyManager.OnMatchmakingRequested += HandleMatchmakingRequested;
+                lobbyManager.OnMatchmakingCancelled += HandleMatchmakingCancelled;
+            }
         }
 
         private void OnDisable()
@@ -100,6 +108,11 @@ namespace RECON
                 partyBridge.OnMatchAssignmentReceived -= HandlePartyAssignment;
             if (connectionManager != null)
                 connectionManager.OnStateChanged -= HandleConnectionState;
+            if (lobbyManager != null)
+            {
+                lobbyManager.OnMatchmakingRequested -= HandleMatchmakingRequested;
+                lobbyManager.OnMatchmakingCancelled -= HandleMatchmakingCancelled;
+            }
 
             searchCancellation?.Cancel();
             searchCancellation?.Dispose();
@@ -273,10 +286,24 @@ namespace RECON
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
         }
 
+        private async void HandleMatchmakingRequested()
+        {
+            bool started = await StartSearchAsync();
+            if (!started && lobbyManager != null && lobbyManager.LobbyState == RECONLobbyState.Searching)
+                lobbyManager.CancelMatchmaking();
+        }
+
+        private async void HandleMatchmakingCancelled()
+        {
+            await CancelSearchAsync();
+        }
+
         private void HandlePartyAssignment(RECONMatchServerAssignment assignment)
         {
             if (assignment == null || connectionManager == null)
                 return;
+            if (lobbyManager != null && lobbyManager.LobbyState == RECONLobbyState.Searching)
+                lobbyManager.SetMatchFound();
             if (connectionManager.State == RECONServerConnectionState.Connected ||
                 connectionManager.State == RECONServerConnectionState.Connecting)
                 return;
