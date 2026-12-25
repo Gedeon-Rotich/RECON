@@ -373,3 +373,11 @@ Validation checklist additions:
 - [ ] Mine blast damage is authoritative and correctly attributed.
 - [ ] Inventory caps and pickups for kinds 9 and 10 work.
 - [ ] All four throwable buttons are usable on touch without blocking movement/look.
+
+## Connection approval before player Ghost spawn
+
+RECONConnectionApprovalSystems.cs uses Netcode's IApprovalRpcCommand path before a client receives a NetworkId. The client supplies a short-lived opaque admission credential from RECONConnectionCredentials. The server checks it against its preloaded trusted admission buffer, consumes it once, and adds ConnectionApproved plus a server-only RECONApprovedConnection identity. Unknown, missing, or replayed credentials are disconnected.
+
+Only after Netcode completes approval and assigns a NetworkId does the client send RECONGoInGameRequest. The server now requires the approval identity component to spawn a Ghost and assign the trusted squad. The old fallback that inferred admission from NetworkId has been removed.
+
+The credential setter is an integration seam, not a credential issuer. A trusted backend must issue one-time match-bound credentials, deliver them only to the authenticated player, and load the same credentials plus player IDs and squad IDs into the server-owned RECONMatchAdmissionEntry buffer before the server begins accepting connections. No backend credential issuer, secure client delivery, or server roster loader is committed yet.
