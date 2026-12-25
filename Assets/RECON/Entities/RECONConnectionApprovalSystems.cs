@@ -137,6 +137,9 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
+            if (!SystemAPI.TryGetSingleton<RECONAdmissionRosterStatus>(out var rosterStatus) || rosterStatus.State != 2)
+                return;
+
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             bool requireRoster = SystemAPI.TryGetSingleton<RECONMatchAdmissionConfig>(out var admissionConfig) &&
                 admissionConfig.RequireAdmissionRoster;
