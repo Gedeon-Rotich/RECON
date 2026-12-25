@@ -1,3 +1,6 @@
+using System;
+using System.Security.Cryptography;
+using System.Text;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
@@ -5,47 +8,94 @@ using Unity.NetCode;
 namespace RECON.Entities
 {
     /// <summary>
-    /// Opaque, short-lived, match-bound admission credential supplied by the authenticated
-    /// matchmaking flow. Never put a long-lived account token or service secret here.
+    /// Short-lived HMAC credential issued by RECONAdmissionCredential Cloud Code.
+    /// The player ID is checked against the trusted Matchmaker roster before approval.
     /// </summary>
     public struct RECONConnectionApprovalRequest : IApprovalRpcCommand
     {
-        public FixedString512Bytes AdmissionToken;
+        public FixedString64Bytes UnityPlayerId;
+        public long ExpiresAtUnixSeconds;
+        public FixedString128Bytes AdmissionCredential;
     }
 
-    /// <summary>Prevents a client from sending duplicate approval RPCs for one transport connection.</summary>
     public struct RECONApprovalStarted : IComponentData { }
 
-    /// <summary>
-    /// Server-local identity attached only after a valid credential is matched against the
-    /// trusted, server-loaded roster. NetworkId is assigned by Netcode after approval.
-    /// </summary>
     public struct RECONApprovedConnection : IComponentData
     {
         public FixedString64Bytes UnityPlayerId;
         public int SquadId;
     }
 
-    /// <summary>
-    /// Runtime bridge populated by the authenticated client login/matchmaking flow.
-    /// Set the short-lived admission token before connecting to the dedicated server.
-    /// </summary>
+    /// <summary>Client-side bridge populated only from the authenticated Cloud Code response.</summary>
     public static class RECONConnectionCredentials
     {
-        private static FixedString512Bytes admissionToken;
-        public static FixedString512Bytes AdmissionToken => admissionToken;
-        public static bool HasToken => admissionToken.Length > 0;
+        private static FixedString64Bytes playerId;
+        private static FixedString128Bytes credential;
+        private static long expiresAtUnixSeconds;
 
-        public static void SetAdmissionToken(string token)
+        public static void SetAdmissionCredential(string authenticatedPlayerId, string token, long expiry)
         {
-            admissionToken = string.IsNullOrWhiteSpace(token)
-                ? default
-                : new FixedString512Bytes(token);
+            playerId = string.IsNullOrWhiteSpace(authenticatedPlayerId)
+                ? default : new FixedString64Bytes(authenticatedPlayerId);
+            credential = string.IsNullOrWhiteSpace(token)
+                ? default : new FixedString128Bytes(token);
+            expiresAtUnixSeconds = expiry;
+        }
+
+        public static void Consume(out FixedString64Bytes authenticatedPlayerId,
+            out FixedString128Bytes token, out long expiry)
+        {
+            authenticatedPlayerId = playerId;
+            token = credential;
+            expiry = expiresAtUnixSeconds;
+            Clear();
         }
 
         public static void Clear()
         {
-            admissionToken = default;
+            playerId = default;
+            credential = default;
+            expiresAtUnixSeconds = 0;
+        }
+    }
+
+    /// <summary>Shared signing contract. Secret is injected only into Cloud Code and server environments.</summary>
+    public static class RECONAdmissionCredentialVerifier
+    {
+        public const string SecretEnvironmentVariable = "RECON_ADMISSION_HMAC_SECRET";
+        public const string MatchIdEnvironmentVariable = "MATCH_ID";
+        public const long MaximumCredentialLifetimeSeconds = 600;
+
+        public static bool IsValid(string secret, string matchId, string playerId,
+            long expiryUnixSeconds, string suppliedCredential)
+        {
+            if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret) < 32 ||
+                string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(playerId) ||
+                string.IsNullOrWhiteSpace(suppliedCredential))
+                return false;
+
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (expiryUnixSeconds <= now || expiryUnixSeconds > now + MaximumCredentialLifetimeSeconds)
+                return false;
+
+            string payload = "recon-admission-v1|" + matchId + "|" + playerId + "|" +
+                expiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            byte[] key = Encoding.UTF8.GetBytes(secret);
+            byte[] data = Encoding.UTF8.GetBytes(payload);
+            byte[] digest;
+            using (var hmac = new HMACSHA256(key))
+                digest = hmac.ComputeHash(data);
+
+            string signature = Convert.ToBase64String(digest).TrimEnd('=')
+                .Replace('+', '-').Replace('/', '_');
+            string expected = "v1." + expiryUnixSeconds.ToString(
+                System.Globalization.CultureInfo.InvariantCulture) + "." + signature;
+
+            if (expected.Length != suppliedCredential.Length) return false;
+            int difference = 0;
+            for (int i = 0; i < expected.Length; i++)
+                difference |= expected[i] ^ suppliedCredential[i];
+            return difference == 0;
         }
     }
 
@@ -54,21 +104,21 @@ namespace RECON.Entities
     [CreateAfter(typeof(RpcSystem))]
     public partial struct RECONClientConnectionApprovalSystem : ISystem
     {
-        public void OnCreate(ref SystemState state)
-        {
-            state.RequireForUpdate<RpcCollection>();
-        }
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<RpcCollection>();
 
         public void OnUpdate(ref SystemState state)
         {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
-            foreach (var (connection, entity) in SystemAPI.Query<RefRO<NetworkStreamConnection>>()
+            foreach (var (_, entity) in SystemAPI.Query<RefRO<NetworkStreamConnection>>()
                          .WithNone<NetworkId, RECONApprovalStarted>().WithEntityAccess())
             {
+                RECONConnectionCredentials.Consume(out var playerId, out var credential, out var expiry);
                 var request = ecb.CreateEntity();
                 ecb.AddComponent(request, new RECONConnectionApprovalRequest
                 {
-                    AdmissionToken = RECONConnectionCredentials.AdmissionToken
+                    UnityPlayerId = playerId,
+                    AdmissionCredential = credential,
+                    ExpiresAtUnixSeconds = expiry
                 });
                 ecb.AddComponent<SendRpcCommandRequest>(request);
                 ecb.AddComponent<RECONApprovalStarted>(entity);
@@ -83,17 +133,22 @@ namespace RECON.Entities
     [CreateAfter(typeof(RpcSystem))]
     public partial struct RECONServerConnectionApprovalSystem : ISystem
     {
-        public void OnCreate(ref SystemState state)
-        {
-            state.RequireForUpdate<RpcCollection>();
-        }
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<RpcCollection>();
 
         public void OnUpdate(ref SystemState state)
         {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
-            bool requireRoster = SystemAPI.TryGetSingleton<RECONMatchAdmissionConfig>(out var admissionConfig) && admissionConfig.RequireAdmissionRoster;
+            bool requireRoster = SystemAPI.TryGetSingleton<RECONMatchAdmissionConfig>(out var admissionConfig) &&
+                admissionConfig.RequireAdmissionRoster;
             DynamicBuffer<RECONMatchAdmissionEntry> roster = default;
-            bool hasRoster = requireRoster && SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out roster);
+            bool hasRoster = requireRoster &&
+                SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out roster);
+
+            string secret = Environment.GetEnvironmentVariable(
+                RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
+            string matchId = Environment.GetEnvironmentVariable(
+                RECONAdmissionCredentialVerifier.MatchIdEnvironmentVariable);
+
             foreach (var (receive, request, requestEntity) in SystemAPI
                          .Query<RefRO<ReceiveRpcCommandRequest>, RefRO<RECONConnectionApprovalRequest>>()
                          .WithEntityAccess())
@@ -101,19 +156,18 @@ namespace RECON.Entities
                 var connection = receive.ValueRO.SourceConnection;
                 bool approved = false;
                 RECONApprovedConnection identity = default;
+                string playerId = request.ValueRO.UnityPlayerId.ToString();
+                string suppliedCredential = request.ValueRO.AdmissionCredential.ToString();
 
-                if (hasRoster && request.ValueRO.AdmissionToken.Length > 0 &&
-                    state.EntityManager.Exists(connection))
+                if (hasRoster && state.EntityManager.Exists(connection) &&
+                    RECONAdmissionCredentialVerifier.IsValid(secret, matchId, playerId,
+                        request.ValueRO.ExpiresAtUnixSeconds, suppliedCredential))
                 {
                     for (int i = 0; i < roster.Length; i++)
                     {
                         var entry = roster[i];
-                        if (entry.CredentialConsumed ||
-                            entry.AdmissionToken.Length == 0 ||
-                            !entry.AdmissionToken.Equals(request.ValueRO.AdmissionToken) ||
-                            !entry.IsAdmitted ||
-                            entry.SquadId <= 0 ||
-                            entry.UnityPlayerId.Length == 0)
+                        if (entry.CredentialConsumed || !entry.IsAdmitted || entry.SquadId <= 0 ||
+                            !entry.UnityPlayerId.Equals(request.ValueRO.UnityPlayerId))
                             continue;
 
                         identity = new RECONApprovedConnection
