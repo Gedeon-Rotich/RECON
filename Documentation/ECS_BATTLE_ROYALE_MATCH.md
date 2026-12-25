@@ -78,3 +78,7 @@ The match remains in Waiting until every admitted roster entry has spawned. Only
 This is a strict all-roster barrier: it does not silently shrink a four-player squad to three. It also does not implement reconnect leases; an admission credential is one-use, and a disconnected member cannot rejoin this allocation. During an active match, Netcode despawning removes disconnected player Ghosts from the alive-player count, but persistent placement attribution and reconnect restoration remain future work.
 
 Validation still required: test all party sizes, a member who never connects, a disconnect during warmup, a disconnect during active play, and server behavior after readiness timeout. No Unity compilation or dedicated-server runtime test has been performed.
+
+## Reconnect recovery
+
+A bounded reconnect lease is backed by a server-only recovery snapshot. RECONServerPlayerRecoverySnapshotSystem continuously stores vitals, all weapon slots and attachments, combat totals, consumable/keycard inventory, transform and movement state in the trusted admission roster. A reconnect receives that snapshot only after a fresh match-bound credential passes approval. Eliminated players cannot rejoin as living players. Recovery is memory-only, and last-position safety validation plus Unity/runtime tests remain outstanding.
