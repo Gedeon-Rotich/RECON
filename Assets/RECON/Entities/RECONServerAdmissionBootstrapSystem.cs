@@ -1,0 +1,203 @@
+using System;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+using Unity.Entities;
+using Unity.NetCode;
+using Unity.Networking.Transport;
+using UnityEngine;
+
+namespace RECON.Entities
+{
+    /// <summary>
+    /// Loads authoritative Matchmaker team results before opening the dedicated-server UDP socket.
+    /// All credentials are injected as server environment secrets; none are stored in the project.
+    /// </summary>
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(InitializationSystemGroup), OrderFirst = true)]
+    public partial class RECONServerAdmissionBootstrapSystem : SystemBase
+    {
+        private Task<string> loadTask;
+        private string matchId;
+        private bool finished;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<NetworkStreamDriver>();
+        }
+
+        protected override void OnUpdate()
+        {
+            if (finished) return;
+
+            if (!SystemAPI.TryGetSingletonEntity<RECONMatchAdmissionConfig>(out var admissionEntity))
+                return; // Shared multiplayer SubScene has not finished loading yet.
+
+            var config = EntityManager.GetComponentData<RECONMatchAdmissionConfig>(admissionEntity);
+            if (!config.RequireAdmissionRoster)
+            {
+                FailClosed("RECONMatchAdmissionConfig.RequireAdmissionRoster must be enabled.");
+                return;
+            }
+
+            if (loadTask == null)
+            {
+                try
+                {
+                    matchId = RequiredEnvironment("MATCH_ID");
+                    string projectId = RequiredEnvironment("UNITY_PROJECT_ID");
+                    string environmentId = RequiredEnvironment("UNITY_ENVIRONMENT_ID");
+                    string keyId = RequiredEnvironment("UNITY_SERVICE_ACCOUNT_KEY_ID");
+                    string keySecret = RequiredEnvironment("UNITY_SERVICE_ACCOUNT_SECRET");
+                    string hmacSecret = RequiredEnvironment(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
+                    if (Encoding.UTF8.GetByteCount(hmacSecret) < 32)
+                        throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
+
+                    var status = EntityManager.GetComponentData<RECONAdmissionRosterStatus>(admissionEntity);
+                    status.State = 1;
+                    EntityManager.SetComponentData(admissionEntity, status);
+                    loadTask = RECONMatchmakerResultsClient.FetchResultsJsonAsync(
+                        projectId, environmentId, matchId, keyId, keySecret);
+                }
+                catch (Exception exception)
+                {
+                    FailClosed(exception.Message);
+                }
+                return;
+            }
+
+            if (!loadTask.IsCompleted) return;
+            if (loadTask.IsFaulted || loadTask.IsCanceled)
+            {
+                string reason = loadTask.Exception?.GetBaseException().Message ?? "Matchmaker result request was cancelled.";
+                FailClosed("Trusted Matchmaker roster retrieval failed: " + reason);
+                return;
+            }
+
+            try
+            {
+                if (!RECONMatchmakerRosterParser.TryParseAndValidate(loadTask.Result, out var roster, out var error))
+                    throw new InvalidOperationException("Matchmaker roster validation failed: " + error);
+                if (!string.Equals(roster.MatchId, matchId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Matchmaker response match ID does not match the allocation MATCH_ID.");
+
+                var entries = EntityManager.GetBuffer<RECONMatchAdmissionEntry>(admissionEntity);
+                entries.Clear();
+                foreach (var player in roster.Players)
+                {
+                    if (string.IsNullOrWhiteSpace(player.UnityPlayerId) ||
+                        player.UnityPlayerId.Length > 64 || player.SquadId <= 0)
+                        throw new InvalidOperationException("Validated roster contains an invalid player identity or squad.");
+                    entries.Add(new RECONMatchAdmissionEntry
+                    {
+                        NetworkId = 0,
+                        SquadId = player.SquadId,
+                        IsAdmitted = true,
+                        CredentialConsumed = false,
+                        UnityPlayerId = new Unity.Collections.FixedString64Bytes(player.UnityPlayerId)
+                    });
+                }
+
+                if (entries.Length < 1 || entries.Length > RECONMatchmakerRosterParser.MaximumMatchPlayers)
+                    throw new InvalidOperationException("Loaded admission roster must contain between 1 and 100 players.");
+
+                ushort port = RECONDedicatedServerBootstrap.ReadListenPort();
+                var endpoint = NetworkEndpoint.AnyIpv4.WithPort(port);
+                var driverQuery = EntityManager.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>());
+                if (driverQuery.IsEmptyIgnoreFilter)
+                    throw new InvalidOperationException("Netcode NetworkStreamDriver singleton is unavailable.");
+                var driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
+                driver.ValueRW.RequireConnectionApproval = true;
+                driver.ValueRW.Listen(endpoint);
+                driverQuery.Dispose();
+
+                var ready = EntityManager.GetComponentData<RECONAdmissionRosterStatus>(admissionEntity);
+                ready.State = 2;
+                ready.PlayerCount = entries.Length;
+                EntityManager.SetComponentData(admissionEntity, ready);
+                finished = true;
+                Debug.Log($"RECON dedicated server ready: Matchmaker roster verified ({entries.Length} players); listening on 0.0.0.0:{port}/UDP.");
+            }
+            catch (Exception exception)
+            {
+                FailClosed(exception.Message);
+            }
+        }
+
+        private void FailClosed(string reason)
+        {
+            finished = true;
+            if (SystemAPI.TryGetSingletonEntity<RECONMatchAdmissionConfig>(out var entity) &&
+                EntityManager.HasComponent<RECONAdmissionRosterStatus>(entity))
+            {
+                var status = EntityManager.GetComponentData<RECONAdmissionRosterStatus>(entity);
+                status.State = 3;
+                status.PlayerCount = 0;
+                EntityManager.SetComponentData(entity, status);
+            }
+            Debug.LogError("RECON dedicated server remains offline: " + reason);
+        }
+
+        private static string RequiredEnvironment(string name)
+        {
+            string value = Environment.GetEnvironmentVariable(name);
+            if (string.IsNullOrWhiteSpace(value))
+                throw new InvalidOperationException("Required dedicated-server environment variable is missing: " + name);
+            return value.Trim();
+        }
+    }
+
+    internal static class RECONMatchmakerResultsClient
+    {
+        private static readonly HttpClient Http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(15)
+        };
+
+        public static async Task<string> FetchResultsJsonAsync(string projectId, string environmentId,
+            string matchId, string keyId, string keySecret)
+        {
+            string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes(keyId + ":" + keySecret));
+            using (var tokenRequest = new HttpRequestMessage(HttpMethod.Post,
+                "https://services.api.unity.com/auth/v2/token-exchange?projectId=" +
+                Uri.EscapeDataString(projectId) + "&environmentId=" + Uri.EscapeDataString(environmentId)))
+            {
+                tokenRequest.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+                tokenRequest.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+                using (var tokenResponse = await Http.SendAsync(tokenRequest))
+                {
+                    string tokenBody = await tokenResponse.Content.ReadAsStringAsync();
+                    if (!tokenResponse.IsSuccessStatusCode)
+                        throw new InvalidOperationException("Unity Service Account token exchange failed (HTTP " +
+                            (int)tokenResponse.StatusCode + "). Check service-account role and environment configuration.");
+                    var token = JsonUtility.FromJson<RECONServiceAccountTokenResponse>(tokenBody);
+                    if (token == null || string.IsNullOrWhiteSpace(token.accessToken))
+                        throw new InvalidOperationException("Unity token exchange returned no access token.");
+
+                    string url = "https://matchmaker.services.api.unity.com/v2/projects/" +
+                        Uri.EscapeDataString(projectId) + "/matches/" +
+                        Uri.EscapeDataString(matchId) + "/matchmaking-results";
+                    using (var resultsRequest = new HttpRequestMessage(HttpMethod.Get, url))
+                    {
+                        resultsRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.accessToken);
+                        using (var resultsResponse = await Http.SendAsync(resultsRequest))
+                        {
+                            string resultsBody = await resultsResponse.Content.ReadAsStringAsync();
+                            if (!resultsResponse.IsSuccessStatusCode)
+                                throw new InvalidOperationException("Unity Matchmaker results request failed (HTTP " +
+                                    (int)resultsResponse.StatusCode + "). Verify MATCH_ID and Matchmaker read permissions.");
+                            return resultsBody;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Serializable]
+    internal sealed class RECONServiceAccountTokenResponse
+    {
+        public string accessToken;
+    }
+}
