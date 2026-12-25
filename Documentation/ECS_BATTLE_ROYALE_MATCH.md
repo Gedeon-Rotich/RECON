@@ -51,7 +51,7 @@ The server copies the canonical match snapshot to all registered player Ghosts e
 - The current match starts after a 30-second warmup once the minimum number of players is present. It does not yet use a Matchmaker "all expected players connected" signal or a ready-up gate.
 - The server spawn/connection flow does not yet enforce the 100-player cap or close admission after match start.
 - Winner is represented by a transient network connection ID, not a persistent account/player ID.
-- Placement ordering for eliminated players, reconnect handling, backfill, server migration, and post-match result publication remain outstanding.
+- Placement ordering for eliminated players, reconnect state restoration, backfill, server migration, and post-match result publication remain outstanding. A bounded admission-only reconnect lease is now implemented separately; it does not restore gameplay state.
 - A match that reaches the timer with more than one survivor ends without a winner; a future rules pass can add a placement/tiebreak policy.
 - The old MonoBehaviour match controllers remain in the project for the local prototype and should not be treated as authoritative in an ECS online match.
 
