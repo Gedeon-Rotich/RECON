@@ -17,7 +17,7 @@ namespace RECON.Entities
     /// Server-owned mapping from a connected Netcode NetworkId to a validated party squad.
     /// Populate this buffer only after authenticating the connection against the allocation roster.
     /// </summary>
-    [InternalBufferCapacity(100)]
+    [InternalBufferCapacity(0)]
     public struct RECONMatchAdmissionEntry : IBufferElementData
     {
         public int NetworkId; // assigned only after Netcode connection approval
