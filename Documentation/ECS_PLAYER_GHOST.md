@@ -1,23 +1,26 @@
 # RECON ECS Player Ghost Foundation
 
-Status: ECS player authoring, server-side spawn, configurable dedicated-server port bootstrap, and fail-closed admission rejection source foundations are committed. Unity import, code generation, compilation, Ghost baking, UDP binding, and multiplayer runtime tests are still pending.
+Status: ECS player authoring, dedicated-server port bootstrap, Netcode pre-ID connection approval, one-time credential matching, and approved-identity player spawning are committed as source foundations. Unity import, code generation, compilation, Ghost baking, UDP binding, and multiplayer runtime tests are still pending.
 
 ## Files
 
 - `Assets/RECON/Entities/RECONPlayerComponents.cs`: player tag, replicated health/armor data, and authoring Baker.
 - `Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs`: bakes the player Ghost prefab reference into a spawner singleton.
-- `Assets/RECON/Entities/RECONPlayerSpawnSystems.cs`: client sends a Go-In-Game RPC; server checks its trusted admission buffer, creates one owned player Ghost for an admitted connection, and disconnects a rejected connection.
-- `Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs`: configures the dedicated server's internal UDP listen port before Netcode creates its worlds.
+- `Assets/RECON/Entities/RECONConnectionApprovalSystems.cs`: client sends a pre-ID approval RPC; server validates and consumes a one-time credential from its trusted roster.
+- `Assets/RECON/Entities/RECONPlayerSpawnSystems.cs`: server requires the approval-created identity component before creating an owned player Ghost.
+- `Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs`: configures the internal UDP listen port and enables connection approval before opening the server socket.
 
-## How the first spawn works
+## How connection approval and spawn work
 
-1. Netcode creates client/server worlds through the custom dedicated-server bootstrap in server builds (or the default Editor bootstrap in non-server play modes).
-2. Once a client connection has a `NetworkId`, the client sends `RECONGoInGameRequest`.
-3. The server checks that the source connection exists, has a `NetworkId`, and is not already in-game.
-4. When roster enforcement is enabled, the server requires a matching `RECONMatchAdmissionEntry` with `IsAdmitted=true` and a positive `SquadId`.
-5. On success, the server marks its connection in-game, instantiates the configured player Ghost, assigns `GhostOwner.NetworkId` and the trusted squad ID, and links the Ghost to connection cleanup.
-6. On rejection, the server adds `NetworkStreamRequestDisconnect`; it does not mark the server connection in-game or spawn a Ghost.
-7. Duplicate or stale requests are discarded. A client never directly instantiates its own authoritative player Ghost.
+1. The dedicated-server bootstrap creates the server world without automatic listening, enables Netcode connection approval, then opens the allocated UDP endpoint.
+2. Before connecting, the authenticated client integration sets a short-lived match admission credential through RECONConnectionCredentials.
+3. The client sends RECONConnectionApprovalRequest, an IApprovalRpcCommand, during Netcode's approval phase. No NetworkId or gameplay RPC is available yet.
+4. The server matches the credential against its trusted RECONMatchAdmissionEntry buffer. The matching record must be admitted, unused, have a player ID, and have a positive squad ID.
+5. On success, the server consumes the credential, adds ConnectionApproved, and attaches a server-only RECONApprovedConnection identity to the connection. On failure, it requests disconnect.
+6. Netcode assigns NetworkId only after approval. The client then sends RECONGoInGameRequest.
+7. The server requires the approval-created identity, spawns the player Ghost, assigns its owner NetworkId and trusted squad ID, and links the Ghost to connection cleanup.
+
+The client-supplied credential is an opaque, short-lived match proof; it is not a long-lived Unity Authentication access token. The server must preload the corresponding roster through a trusted server-to-server channel. Credential issuance, delivery, and server roster loading are not implemented yet.
 
 The staging grid is temporary. Replace it with server-validated spawn points and squad-aware spawn selection before real matches.
 
@@ -41,12 +44,12 @@ Do not add the old MonoBehaviour `PlayerMotor` or `PlayerHealth` components to t
 ## Security and gameplay boundaries
 
 - The client RPC is only a request to enter the simulation. The server controls the actual player entity creation.
-- The server can enforce a server-owned admission roster, but the trusted allocation adapter that authenticates account identity and populates that roster is not implemented yet. The current buffer check alone is not production authentication.
+- Connection approval is enabled before listening, but the trusted adapter that issues credentials and securely preloads the roster is not implemented yet. The local credential comparison alone does not authenticate the origin of the roster.
 - `NetworkId` is a temporary connection identifier, not a persistent player account ID. Never use it for saved progression or identity.
 - Health and armor are replicated fields, but no damage system has been migrated yet. Only server systems should modify them.
 - The current spawn location is a deterministic test grid, not a production spawn algorithm.
 - This foundation is not yet connected to the existing lobby's Edgegap/Matchmaker assignment flow.
-- The client-side system currently sends its first in-game request after a connection has a `NetworkId`. The server independently admits or disconnects it. The trusted allocation-ticket validation and match-readiness gate still need backend integration.
+- Netcode assigns NetworkId only after the server approves the match credential. The trusted allocation-ticket validation, credential delivery, server roster preload, and match-readiness gate still need backend integration.
 
 ## Validation checklist
 
@@ -59,14 +62,14 @@ Do not add the old MonoBehaviour `PlayerMotor` or `PlayerHealth` components to t
 - [ ] Both clients see both server-spawned player Ghosts.
 - [ ] Disconnecting a client removes its player Ghost through the connection's linked entity group.
 - [ ] A repeated Go-In-Game RPC does not spawn a duplicate player.
-- [ ] A connection absent from the required admission roster is disconnected and receives no Ghost.
-- [ ] Dedicated-server bootstrap reads RECON_UDP_PORT (or -reconPort) and binds the internal UDP port on all interfaces.
-- [ ] A connection absent from the required admission roster receives a transport disconnect and no Ghost.
+- [ ] Server requires approval before listening and rejects missing, unknown, and replayed credentials.
+- [ ] A connection without an approved identity receives no NetworkId-backed player Ghost.
 - [ ] Dedicated-server bootstrap reads RECON_UDP_PORT (or -reconPort) and binds the internal UDP port on all interfaces.
 - [ ] Dedicated Server build works without client-only presentation components.
 
 ## References
 
+- Unity Netcode for Entities connection approval: https://docs.unity.cn/Packages/com.unity.netcode@1.9/manual/network-connection.html
 - Unity Netcode for Entities client/server worlds: https://docs.unity.cn/Packages/com.unity.netcode@latest/manual/client-server-worlds.html
 - Unity Multiplayer Services with Netcode for Entities (Ghost authoring, spawner and Go-In-Game RPC flow): https://docs.unity.com/en-us/mps-sdk/build-with-netcode-for-entities
 - Unity Netcode 7.0 namespace and API migration notes: https://discussions.unity.com/t/unity-netcode-announcements/1736319
