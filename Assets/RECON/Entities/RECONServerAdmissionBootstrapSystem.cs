@@ -20,6 +20,7 @@ namespace RECON.Entities
     {
         private Task<string> loadTask;
         private string matchId;
+        private string environmentId;
         private bool finished;
 
         protected override void OnCreate()
@@ -47,7 +48,7 @@ namespace RECON.Entities
                 {
                     matchId = RequiredEnvironment("MATCH_ID");
                     string projectId = RequiredEnvironment("UNITY_PROJECT_ID");
-                    string environmentId = RequiredEnvironment("UNITY_ENVIRONMENT_ID");
+                    environmentId = RequiredEnvironment("UNITY_ENVIRONMENT_ID");
                     string keyId = RequiredEnvironment("UNITY_SERVICE_ACCOUNT_KEY_ID");
                     string keySecret = RequiredEnvironment("UNITY_SERVICE_ACCOUNT_SECRET");
                     string hmacSecret = RequiredEnvironment(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
@@ -81,6 +82,8 @@ namespace RECON.Entities
                     throw new InvalidOperationException("Matchmaker roster validation failed: " + error);
                 if (!string.Equals(roster.MatchId, matchId, StringComparison.Ordinal))
                     throw new InvalidOperationException("Matchmaker response match ID does not match the allocation MATCH_ID.");
+                if (!string.Equals(roster.EnvironmentId, environmentId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Matchmaker response environment does not match the dedicated-server environment.");
 
                 var entries = EntityManager.GetBuffer<RECONMatchAdmissionEntry>(admissionEntity);
                 entries.Clear();
@@ -104,13 +107,14 @@ namespace RECON.Entities
 
                 ushort port = RECONDedicatedServerBootstrap.ReadListenPort();
                 var endpoint = NetworkEndpoint.AnyIpv4.WithPort(port);
-                var driverQuery = EntityManager.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>());
-                if (driverQuery.IsEmptyIgnoreFilter)
-                    throw new InvalidOperationException("Netcode NetworkStreamDriver singleton is unavailable.");
-                var driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
-                driver.ValueRW.RequireConnectionApproval = true;
-                driver.ValueRW.Listen(endpoint);
-                driverQuery.Dispose();
+                using (var driverQuery = EntityManager.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>()))
+                {
+                    if (driverQuery.IsEmptyIgnoreFilter)
+                        throw new InvalidOperationException("Netcode NetworkStreamDriver singleton is unavailable.");
+                    var driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
+                    driver.ValueRW.RequireConnectionApproval = true;
+                    driver.ValueRW.Listen(endpoint);
+                }
 
                 var ready = EntityManager.GetComponentData<RECONAdmissionRosterStatus>(admissionEntity);
                 ready.State = 2;
