@@ -140,3 +140,16 @@ The parser is deliberately separate from retrieval and authentication. A trusted
 After loading the roster, the server still needs a secure identity-to-Netcode-connection binding. The next implementation stage should use Netcode connection approval (`IApprovalRpcCommand` and `ConnectionApproved`) and short-lived match-bound credentials issued to each authenticated player. A raw player ID sent in an RPC is not proof of account ownership.
 
 Official API reference: https://docs.unity.com/en-us/oas-matchmaker/2.0.0 (operation `getMatchmakingResults`).
+
+## Dedicated-server admission credential handoff (not yet implemented)
+
+The dedicated server now has a Netcode approval RPC and expects one short-lived, single-use opaque admission credential per Matchmaker player. This document's existing party matchmaking script does not issue those credentials or securely deliver them to clients. The server also does not yet retrieve and preload the corresponding credential roster.
+
+The next backend work must:
+1. Retrieve stored Matchmaker results server-side using service credentials.
+2. Generate a cryptographically random credential per player, bound to match ID and Unity Authentication player ID, with a short expiry and single-use state.
+3. Deliver each credential only to its authenticated player through a protected response.
+4. Deliver the matching player ID, squad ID, and credential roster to the dedicated server over an authenticated server-to-server channel before it listens.
+5. Ensure credentials are never logged, placed in public session properties, shipped in the Android app, or reused as long-lived account tokens.
+
+RECONConnectionCredentials.SetAdmissionToken is only the client integration seam. RECONMatchAdmissionEntry is the server's trusted preloaded roster. Neither side currently fetches or issues credentials. This remains a release blocker.
