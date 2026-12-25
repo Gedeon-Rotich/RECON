@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
@@ -19,9 +20,12 @@ namespace RECON.Entities
     [InternalBufferCapacity(100)]
     public struct RECONMatchAdmissionEntry : IBufferElementData
     {
-        public int NetworkId;
+        public int NetworkId; // assigned only after Netcode connection approval
         public int SquadId;
         public bool IsAdmitted;
+        public bool CredentialConsumed;
+        public FixedString64Bytes UnityPlayerId;
+        public FixedString512Bytes AdmissionToken;
     }
 
     [DisallowMultipleComponent]
