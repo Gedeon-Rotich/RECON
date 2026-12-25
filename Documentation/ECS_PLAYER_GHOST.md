@@ -1,6 +1,6 @@
 # RECON ECS Player Ghost Foundation
 
-Status: First ECS player authoring, prefab reference, and server-side spawn request systems are committed. Unity import, code generation, compilation, Ghost baking, and multiplayer runtime tests are still pending.
+Status: ECS player authoring, server-side spawn, configurable dedicated-server port bootstrap, and fail-closed admission rejection source foundations are committed. Unity import, code generation, compilation, Ghost baking, UDP binding, and multiplayer runtime tests are still pending.
 
 ## Files
 
@@ -11,12 +11,13 @@ Status: First ECS player authoring, prefab reference, and server-side spawn requ
 
 ## How the first spawn works
 
-1. Netcode for Entities creates client/server worlds using its default bootstrap.
+1. Netcode creates client/server worlds through the custom dedicated-server bootstrap in server builds (or the default Editor bootstrap in non-server play modes).
 2. Once a client connection has a `NetworkId`, the client sends `RECONGoInGameRequest`.
-3. The server checks that the source connection still exists, has a `NetworkId`, and is not already marked `NetworkStreamInGame`.
-4. The server instantiates the configured player Ghost prefab, assigns `GhostOwner.NetworkId`, gives it a temporary staging position, and marks the connection in-game.
-5. The server attaches the spawned Ghost to the connection's `LinkedEntityGroup`, so it is cleaned up with the connection.
-6. Duplicate or stale requests are discarded. A client never directly instantiates its own authoritative player.
+3. The server checks that the source connection exists, has a `NetworkId`, and is not already in-game.
+4. When roster enforcement is enabled, the server requires a matching `RECONMatchAdmissionEntry` with `IsAdmitted=true` and a positive `SquadId`.
+5. On success, the server marks its connection in-game, instantiates the configured player Ghost, assigns `GhostOwner.NetworkId` and the trusted squad ID, and links the Ghost to connection cleanup.
+6. On rejection, the server adds `NetworkStreamRequestDisconnect`; it does not mark the server connection in-game or spawn a Ghost.
+7. Duplicate or stale requests are discarded. A client never directly instantiates its own authoritative player Ghost.
 
 The staging grid is temporary. Replace it with server-validated spawn points and squad-aware spawn selection before real matches.
 
@@ -58,6 +59,8 @@ Do not add the old MonoBehaviour `PlayerMotor` or `PlayerHealth` components to t
 - [ ] Both clients see both server-spawned player Ghosts.
 - [ ] Disconnecting a client removes its player Ghost through the connection's linked entity group.
 - [ ] A repeated Go-In-Game RPC does not spawn a duplicate player.
+- [ ] A connection absent from the required admission roster is disconnected and receives no Ghost.
+- [ ] Dedicated-server bootstrap reads RECON_UDP_PORT (or -reconPort) and binds the internal UDP port on all interfaces.
 - [ ] A connection absent from the required admission roster receives a transport disconnect and no Ghost.
 - [ ] Dedicated-server bootstrap reads RECON_UDP_PORT (or -reconPort) and binds the internal UDP port on all interfaces.
 - [ ] Dedicated Server build works without client-only presentation components.
