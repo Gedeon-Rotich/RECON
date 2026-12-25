@@ -107,6 +107,9 @@ namespace RECON.Entities
 
             var assignedPlayers = new HashSet<string>(StringComparer.Ordinal);
             var squadIds = new HashSet<string>(StringComparer.Ordinal);
+            var partyToTeam = new Dictionary<string, string>(StringComparer.Ordinal);
+            var partySlots = new HashSet<string>(StringComparer.Ordinal);
+            var partySquadSizes = new Dictionary<string, int>(StringComparer.Ordinal);
             int nextSquadId = 1;
 
             foreach (var team in response.matchProperties.teams)
@@ -126,9 +129,18 @@ namespace RECON.Entities
                     var player = FindPlayer(response.matchProperties.players, playerId);
                     var customData = player.customData;
                     int slot = customData != null ? customData.partySlot : -1;
-                    int squadSize = customData != null ? customData.squadSize : team.playerIDs.Length;
-                    if (slot < 0 || slot > 3 || squadSize < 1 || squadSize > MaximumSquadPlayers)
-                        return Reject("A player has invalid party slot or squad-size metadata.", out error);
+                    int squadSize = customData != null ? customData.squadSize : -1;
+                    string partyId = customData != null ? customData.partySessionId : null;
+                    if (slot < 0 || slot > 3 || squadSize < 1 || squadSize > MaximumSquadPlayers || string.IsNullOrWhiteSpace(partyId))
+                        return Reject("A player has invalid party ID, slot, or squad-size metadata.", out error);
+                    if (partyToTeam.TryGetValue(partyId, out var existingTeam) && !string.Equals(existingTeam, team.teamId, StringComparison.Ordinal))
+                        return Reject("A party was split across multiple Matchmaker teams.", out error);
+                    partyToTeam[partyId] = team.teamId;
+                    if (partySquadSizes.TryGetValue(partyId, out var existingSize) && existingSize != squadSize)
+                        return Reject("A party contains inconsistent squad-size metadata.", out error);
+                    partySquadSizes[partyId] = squadSize;
+                    if (!partySlots.Add(partyId + ":" + slot))
+                        return Reject("A party contains a duplicate party slot.", out error);
 
                     result.Players.Add(new RECONVerifiedRosterPlayer
                     {
@@ -145,6 +157,18 @@ namespace RECON.Entities
 
             if (assignedPlayers.Count != playerIds.Count)
                 return Reject("One or more matched players are not assigned to a team.", out error);
+            foreach (var party in partySquadSizes)
+            {
+                int memberCount = 0;
+                foreach (var rosterPlayer in result.Players)
+                {
+                    var source = FindPlayer(response.matchProperties.players, rosterPlayer.UnityPlayerId);
+                    if (source != null && source.customData != null && source.customData.partySessionId == party.Key)
+                        memberCount++;
+                }
+                if (memberCount > party.Value)
+                    return Reject("A party has more members than its selected squad size.", out error);
+            }
 
             roster = result;
             return true;
