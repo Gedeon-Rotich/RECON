@@ -1,22 +1,20 @@
 using System;
 using System.Globalization;
-using Unity.Entities;
 using Unity.NetCode;
-using Unity.Networking.Transport;
 using UnityEngine;
 
 namespace RECON.Entities
 {
     /// <summary>
-    /// Reads the allocated internal UDP port, creates the server world without auto-listening,
-    /// enables Netcode connection approval, then opens the socket.
+    /// Creates the server world but deliberately does not open the UDP socket.
+    /// RECONServerAdmissionBootstrapSystem opens it only after Matchmaker roster validation.
     /// </summary>
     [UnityEngine.Scripting.Preserve]
     public sealed class RECONDedicatedServerBootstrap : ClientServerBootstrap
     {
         private const ushort LocalDevelopmentPort = 7979;
-        private const string PortEnvironmentVariable = "RECON_UDP_PORT";
-        private const string PortArgument = "-reconPort";
+        public const string PortEnvironmentVariable = "RECON_UDP_PORT";
+        public const string PortArgument = "-reconPort";
 
         public override bool Initialize(string defaultWorldName)
         {
@@ -24,44 +22,16 @@ namespace RECON.Entities
             if (RequestedPlayType != PlayType.Server)
                 return base.Initialize(defaultWorldName);
 
-            ushort port = ReadListenPort();
-            var listenEndpoint = NetworkEndpoint.AnyIpv4.WithPort(port);
-            DefaultListenAddress = listenEndpoint;
-
-            // Prevent ClientServerBootstrap from listening before approval is enabled.
+            // Disable Netcode's automatic listen path. The trusted roster loader opens the
+            // socket only after the Matchmaker response and signing configuration are verified.
             AutoConnectPort = 0;
-            bool initialized = base.Initialize(defaultWorldName);
-            if (!initialized)
-                throw new InvalidOperationException("RECON dedicated server bootstrap did not create the default worlds.");
-
-            bool serverWorldFound = false;
-            foreach (var world in World.All)
-            {
-                if (world == null || !world.IsServer())
-                    continue;
-
-                using var driverQuery = world.EntityManager.CreateEntityQuery(
-                    ComponentType.ReadWrite<NetworkStreamDriver>());
-                if (driverQuery.IsEmptyIgnoreFilter)
-                    throw new InvalidOperationException("Netcode NetworkStreamDriver singleton was not created in the server world.");
-
-                var driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
-                driver.ValueRW.RequireConnectionApproval = true;
-                driver.ValueRW.Listen(listenEndpoint);
-                serverWorldFound = true;
-            }
-
-            if (!serverWorldFound)
-                throw new InvalidOperationException("No Netcode server world was created; refusing to report a ready server.");
-
-            Debug.Log($"RECON dedicated server listening on 0.0.0.0:{port}/UDP with connection approval required.");
-            return true;
+            DefaultListenAddress = NetworkEndpoint.AnyIpv4.WithPort(ReadListenPort());
+            return base.Initialize(defaultWorldName);
         }
 
-        private static ushort ReadListenPort()
+        public static ushort ReadListenPort()
         {
             string value = Environment.GetEnvironmentVariable(PortEnvironmentVariable);
-            string source = PortEnvironmentVariable;
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -70,7 +40,6 @@ namespace RECON.Entities
                 if (i + 1 >= args.Length)
                     throw new InvalidOperationException($"{PortArgument} requires a UDP port value.");
                 value = args[i + 1];
-                source = PortArgument;
                 break;
             }
 
@@ -85,7 +54,7 @@ namespace RECON.Entities
             }
 
             if (!ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ushort port) || port == 0)
-                throw new InvalidOperationException($"Invalid UDP port '{value}' from {source}. Expected an integer from 1 to 65535.");
+                throw new InvalidOperationException($"Invalid UDP port '{value}'. Expected an integer from 1 to 65535.");
             return port;
         }
     }
