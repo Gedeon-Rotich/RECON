@@ -91,7 +91,8 @@ namespace RECON.Entities
         public void OnUpdate(ref SystemState state)
         {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
-            bool hasRoster = SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var roster);
+            bool requireRoster = SystemAPI.TryGetSingleton<RECONMatchAdmissionConfig>(out var admissionConfig) && admissionConfig.RequireAdmissionRoster;
+            bool hasRoster = requireRoster && SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var roster);
             foreach (var (receive, request, requestEntity) in SystemAPI
                          .Query<RefRO<ReceiveRpcCommandRequest>, RefRO<RECONConnectionApprovalRequest>>()
                          .WithEntityAccess())
