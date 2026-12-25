@@ -32,6 +32,8 @@ namespace RECON.Entities
         public int SquadId;
         public bool IsAdmitted;
         public bool CredentialConsumed;
+        public byte ReconnectAttempts;
+        public long ReconnectExpiresAtUnixSeconds;
         public FixedString64Bytes UnityPlayerId;
     }
 
