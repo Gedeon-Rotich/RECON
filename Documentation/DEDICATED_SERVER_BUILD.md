@@ -1,6 +1,6 @@
 # RECON Dedicated Server Build and Validation
 
-Status: Dedicated-server startup and fail-closed connection admission source foundations are committed. Unity import, compilation, world bootstrap, Linux build, UDP bind, and multiplayer runtime tests are still pending.
+Status: Dedicated-server startup, pre-ID Netcode connection approval, and approved-identity player spawning source foundations are committed. Unity import, compilation, world bootstrap, Linux build, UDP bind, and multiplayer runtime tests are still pending.
 
 ## Target build
 - Unity Editor baseline: 6000.7.0f1.
@@ -25,13 +25,16 @@ A UNITY_SERVER build fails startup if no port is supplied or if the port is inva
 **Hosting contract:** configure the Edgegap named UDP port to match the server's internal listen port and inject that internal port as RECON_UDP_PORT (or -reconPort). Do not blindly use the externally mapped port returned to clients; the provider may map it to a different internal container port. This bootstrap opens the socket only. It does not authenticate a match allocation or populate the admission roster.
 
 ## Connection admission and spawn
-RECONGoInGameClientSystem sends one Go-In-Game RPC after the client receives its NetworkId. The client marks its local connection in-game to avoid duplicate requests. The server independently checks the request:
-- With RECONMatchAdmissionConfig.RequireAdmissionRoster=true, the server requires a matching RECONMatchAdmissionEntry with IsAdmitted=true and SquadId>0.
-- On success, the server marks its connection in-game, creates the owned player Ghost, assigns the trusted squad ID, and links the Ghost to connection cleanup.
-- On failure, the server adds NetworkStreamRequestDisconnect. It does not mark the connection in-game or spawn a Ghost.
-- If no admission config exists, or roster enforcement is disabled, the current development fallback admits using the connection NetworkId as squad ID. Production must keep roster enforcement enabled.
 
-The admission buffer is server-owned. A trusted backend/allocation adapter must validate authenticated player identity and populate it before entry. A Netcode NetworkId, MATCH_ID, public client payload, or player-supplied squad ID is not proof of identity or admission.
+Netcode connection approval is mandatory on the dedicated server. RECONDedicatedServerBootstrap disables automatic listening, sets NetworkStreamDriver.RequireConnectionApproval=true, then opens the UDP socket. The client sends RECONConnectionApprovalRequest (IApprovalRpcCommand) before it receives a NetworkId.
+
+The server compares the supplied short-lived opaque credential with its preloaded RECONMatchAdmissionEntry buffer. Only a matching record marked admitted, unused, and carrying a player ID plus positive squad ID is approved. The server consumes the credential and attaches RECONApprovedConnection to the transport connection. Invalid or replayed credentials are disconnected. Netcode assigns NetworkId only after ConnectionApproved.
+
+The later RECONGoInGameRequest is accepted only when the server-created RECONApprovedConnection exists. The server spawns the player Ghost and assigns the verified squad. There is no NetworkId-based admission fallback.
+
+The client obtains its credential through RECONConnectionCredentials.SetAdmissionToken(...). That method is an integration seam only. A trusted backend must mint and securely deliver one-time match-bound credentials, and a trusted server-side adapter must preload the matching player ID, squad ID, and credential records before the server listens. Neither credential issuance/delivery nor server roster retrieval/loading is implemented yet.
+
+A Netcode NetworkId, MATCH_ID, public client payload, or player-supplied squad ID is not proof of account identity. The opaque credential must be high entropy, short-lived, match-bound, and single-use; it must not be a long-lived Unity Authentication token.
 
 ## Command-line build reference
 Unity's Linux Dedicated Server build uses the Linux target and Server subtarget. Example command shape:
@@ -47,7 +50,7 @@ RECONBuild.BuildLinuxServer is a future Editor build entry point; it does not ex
 
 ## Remaining network requirements
 - Compile and verify the custom bootstrap against the exact resolved Netcode for Entities 7.1.0 package.
-- Implement a trusted server-to-server allocation adapter to retrieve/verify the expected match roster and populate RECONMatchAdmissionEntry.
+- Implement a trusted server-to-server allocation adapter to retrieve Matchmaker results, mint/deliver credentials, and preload RECONMatchAdmissionEntry before listening.
 - MATCH_ID is a lookup key only, not an admission credential. Never accept roster/team assignments from public clients.
 - Client must connect to the trusted matchmaking endpoint; it must not call Edgegap's privileged deployment API.
 - Provider-compatible readiness/health reporting and graceful shutdown are not implemented.
@@ -59,7 +62,7 @@ RECONBuild.BuildLinuxServer is a future Editor build entry point; it does not ex
 - [ ] Dedicated-server bootstrap compiles and reads expected port sources.
 - [ ] Linux Dedicated Server build completes.
 - [ ] Server starts headlessly and binds configured UDP port on all interfaces.
-- [ ] One client connects; invalid/unauthorized clients are disconnected.
+- [ ] One client connects with a valid one-time credential; missing, invalid, and replayed credentials are disconnected before NetworkId assignment.
 - [ ] Only an authorized connection receives a server-owned player Ghost.
 - [ ] Two clients see replicated player state.
 - [ ] Server exits cleanly and reports non-zero failure on startup errors.
