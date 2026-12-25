@@ -163,6 +163,24 @@ namespace RECON
             }
         }
 
+        private void Update()
+        {
+            // Keep observing the live connection after the initial handshake succeeds.
+            if (State != RECONServerConnectionState.Connected || clientWorld == null)
+                return;
+
+            if (!clientWorld.IsCreated || connectionEntity == Entity.Null ||
+                !clientWorld.EntityManager.Exists(connectionEntity) ||
+                !clientWorld.EntityManager.HasComponent<NetworkId>(connectionEntity))
+            {
+                LastError = "The connection to the match server was lost.";
+                connectionEntity = Entity.Null;
+                clientWorld = null;
+                SetState(RECONServerConnectionState.Failed, LastError);
+                Debug.LogWarning("[RECON Match Connection] " + LastError, this);
+            }
+        }
+
         private static async Task EnsureAuthenticatedAsync()
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
