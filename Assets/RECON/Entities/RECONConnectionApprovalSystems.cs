@@ -179,7 +179,12 @@ namespace RECON.Entities
                     for (int i = 0; i < roster.Length; i++)
                     {
                         var entry = roster[i];
-                        if (entry.CredentialConsumed || !entry.IsAdmitted || entry.SquadId <= 0 ||
+                        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                        bool reconnectExpired = entry.ReconnectAttempts > 0 &&
+                            (entry.ReconnectExpiresAtUnixSeconds <= 0 ||
+                             now > entry.ReconnectExpiresAtUnixSeconds);
+                        if (entry.CredentialConsumed || entry.NetworkId != 0 || !entry.IsAdmitted ||
+                            entry.SquadId <= 0 || entry.ReconnectAttempts > 2 || reconnectExpired ||
                             !entry.UnityPlayerId.Equals(request.ValueRO.UnityPlayerId))
                             continue;
 
