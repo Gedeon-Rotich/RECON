@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Unity.Entities;
 using Unity.NetCode;
 using Unity.Networking.Transport;
 using UnityEngine;
@@ -7,9 +8,8 @@ using UnityEngine;
 namespace RECON.Entities
 {
     /// <summary>
-    /// Reads the dedicated server's internal UDP listen port before Netcode creates its worlds.
-    /// Hosting platforms should inject RECON_UDP_PORT or pass -reconPort <port>.
-    /// The server binds AnyIpv4 so it listens on the container's network interfaces.
+    /// Reads the allocated internal UDP port, creates the server world without auto-listening,
+    /// enables Netcode connection approval, then opens the socket.
     /// </summary>
     [UnityEngine.Scripting.Preserve]
     public sealed class RECONDedicatedServerBootstrap : ClientServerBootstrap
@@ -21,14 +21,41 @@ namespace RECON.Entities
         public override bool Initialize(string defaultWorldName)
         {
             Application.runInBackground = true;
-            if (RequestedPlayType == PlayType.Server)
+            if (RequestedPlayType != PlayType.Server)
+                return base.Initialize(defaultWorldName);
+
+            ushort port = ReadListenPort();
+            var listenEndpoint = NetworkEndpoint.AnyIpv4.WithPort(port);
+            DefaultListenAddress = listenEndpoint;
+
+            // Prevent ClientServerBootstrap from listening before approval is enabled.
+            AutoConnectPort = 0;
+            bool initialized = base.Initialize(defaultWorldName);
+            if (!initialized)
+                throw new InvalidOperationException("RECON dedicated server bootstrap did not create the default worlds.");
+
+            bool serverWorldFound = false;
+            foreach (var world in World.All)
             {
-                ushort port = ReadListenPort();
-                AutoConnectPort = port;
-                DefaultListenAddress = NetworkEndpoint.AnyIpv4.WithPort(port);
-                Debug.Log($"RECON dedicated server listening on 0.0.0.0:{port} (UDP).");
+                if (world == null || !world.IsServer())
+                    continue;
+
+                using var driverQuery = world.EntityManager.CreateEntityQuery(
+                    ComponentType.ReadWrite<NetworkStreamDriver>());
+                if (driverQuery.IsEmptyIgnoreFilter)
+                    throw new InvalidOperationException("Netcode NetworkStreamDriver singleton was not created in the server world.");
+
+                var driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
+                driver.ValueRW.RequireConnectionApproval = true;
+                driver.ValueRW.Listen(listenEndpoint);
+                serverWorldFound = true;
             }
-            return base.Initialize(defaultWorldName);
+
+            if (!serverWorldFound)
+                throw new InvalidOperationException("No Netcode server world was created; refusing to report a ready server.");
+
+            Debug.Log($"RECON dedicated server listening on 0.0.0.0:{port}/UDP with connection approval required.");
+            return true;
         }
 
         private static ushort ReadListenPort()
@@ -46,6 +73,7 @@ namespace RECON.Entities
                 source = PortArgument;
                 break;
             }
+
             if (string.IsNullOrWhiteSpace(value))
             {
 #if UNITY_SERVER
@@ -55,6 +83,7 @@ namespace RECON.Entities
                 return LocalDevelopmentPort;
 #endif
             }
+
             if (!ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ushort port) || port == 0)
                 throw new InvalidOperationException($"Invalid UDP port '{value}' from {source}. Expected an integer from 1 to 65535.");
             return port;
