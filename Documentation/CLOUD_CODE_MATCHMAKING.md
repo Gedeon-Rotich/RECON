@@ -157,7 +157,7 @@ Credential format:
 - Bound to the exact Matchmaker match ID and Unity Authentication player ID.
 - Server accepts only a credential whose expiry is in the future and no more than 10 minutes ahead, and consumes that player's roster entry once.
 
-Client flow: after receiving the trusted Matchmaker assignment, call ClaimAdmissionCredential with the assigned matchId. On success, pass the returned playerId, credential, and expiresAtUnixSeconds to RECONConnectionCredentials.SetAdmissionCredential(...) before opening the Netcode connection. Do not log or persist the credential. If it expires before connection, call the endpoint again.
+Client flow: after receiving the trusted Matchmaker assignment, call ClaimAdmissionCredential with the assigned matchId. The Netcode client driver must have RequireConnectionApproval enabled before Connect; RECONClientConnectionApprovalSystem sets this as soon as the driver exists, so the eventual connection manager must wait for that system before connecting. On success, pass the returned playerId, credential, and expiresAtUnixSeconds to RECONConnectionCredentials.SetAdmissionCredential(...) before opening the Netcode connection. Do not log or persist the credential. If it expires before connection, call the endpoint again.
 
 The module uses the official Matchmaker getMatchmakingResults endpoint with a Cloud Code service token. Matchmaker supports this authorization method. See https://docs.unity.com/en-us/oas-matchmaker/2.0.0 and https://docs.unity.com/en-us/cloud-code/3.2/modules/how-to-guides/token-support.
 
@@ -182,6 +182,6 @@ Required dedicated-server environment variables:
 
 The service account needs the minimum project/environment permissions to exchange a token and read Matchmaker results. Keep its key ID/secret only in the Edgegap server's protected environment configuration. The HMAC secret must match the Cloud Code Secret Manager value. No secret values belong in GitHub or the Android client.
 
-The dedicated server computes/verifies the HMAC against the trusted Matchmaker roster; it does not need to store per-player credentials in the roster. An invalid roster, missing secret, failed token exchange, or Matchmaker API error leaves the server offline and it never opens the UDP listener.
+The dedicated server computes/verifies the HMAC against the trusted Matchmaker roster; it does not need to store per-player credentials in the roster. The client also enables RequireConnectionApproval before calling Connect, as required by Netcode's approval handshake. An invalid roster, missing secret, failed token exchange, or Matchmaker API error leaves the server offline and it never opens the UDP listener.
 
 This source has not been deployed or tested against a real Unity project/environment. The Cloud Code module still needs to be added to a generated Cloud Code C# module project, configured with its NuGet dependencies, deployed, and tested with real Matchmaker results. The Edgegap environment secrets and service-account permissions also remain unconfigured.
