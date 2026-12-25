@@ -54,6 +54,8 @@ namespace RECON
         public event Action<bool, string> OnOperationCompleted;
         public event Action<IReadOnlyList<RECONOnlinePartyMember>, string, string, string> OnPartyRosterChanged;
         public event Action<int, int> OnPartySettingsChanged;
+        public event Action<RECONMatchServerAssignment> OnMatchAssignmentReceived;
+        private string lastPublishedAssignmentKey = string.Empty;
 
         public bool HasPartySession => currentSession != null;
         public bool IsCurrentPlayerSessionHost => currentSession != null && currentSession.IsHost;
@@ -171,6 +173,7 @@ namespace RECON
                 PublishPartyRoster();
                 PublishPartySettings();
 
+                PublishMatchAssignment();
                 string message = "Joined party session " + currentSession.Id;
                 SetStatus(message);
                 OnJoinCodeAvailable?.Invoke(currentSession.Code);
@@ -264,6 +267,7 @@ namespace RECON
         {
             PublishPartySettings();
             PublishPartyRoster();
+            PublishMatchAssignment();
         }
 
         private void OnSessionHostChanged(string newHostId)
@@ -409,6 +413,92 @@ namespace RECON
             if (currentSession.Properties.TryGetValue("recon_squad_size", out var squadProperty))
                 int.TryParse(squadProperty.Value, out squadSize);
             OnPartySettingsChanged?.Invoke(gameMode, squadSize);
+        }
+
+
+        /// <summary>
+        /// Publishes the allocated public match endpoint to all members of this party.
+        /// Only the current party host can write these session properties.
+        /// </summary>
+        public async Task<bool> PublishMatchAssignmentAsync(string matchId, string serverIp, int externalUdpPort)
+        {
+            if (currentSession == null || !currentSession.IsHost)
+                return false;
+            if (string.IsNullOrWhiteSpace(matchId) || matchId.Length > 50 ||
+                string.IsNullOrWhiteSpace(serverIp) || externalUdpPort < 1 || externalUdpPort > 65535)
+                return false;
+
+            try
+            {
+                IHostSession host = currentSession.AsHost();
+                host.SetProperty("recon_match_id", new SessionProperty(matchId, VisibilityOptions.Member));
+                host.SetProperty("recon_server_ip", new SessionProperty(serverIp, VisibilityOptions.Member));
+                host.SetProperty("recon_server_port", new SessionProperty(externalUdpPort.ToString(), VisibilityOptions.Member));
+                await host.SavePropertiesAsync();
+                PublishMatchAssignment();
+                SetStatus("Match server assigned. Joining squad...");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                SetStatus("Could not share the match server assignment: " + exception.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Clears a previous assignment when matchmaking is cancelled or reset.</summary>
+        public async Task<bool> ClearMatchAssignmentAsync()
+        {
+            if (currentSession == null || !currentSession.IsHost)
+                return false;
+            try
+            {
+                IHostSession host = currentSession.AsHost();
+                host.SetProperty("recon_match_id", new SessionProperty(string.Empty, VisibilityOptions.Member));
+                host.SetProperty("recon_server_ip", new SessionProperty(string.Empty, VisibilityOptions.Member));
+                host.SetProperty("recon_server_port", new SessionProperty("0", VisibilityOptions.Member));
+                await host.SavePropertiesAsync();
+                lastPublishedAssignmentKey = string.Empty;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                return false;
+            }
+        }
+
+        private void PublishMatchAssignment()
+        {
+            if (currentSession == null)
+                return;
+
+            if (!currentSession.Properties.TryGetValue("recon_match_id", out var matchProperty) ||
+                !currentSession.Properties.TryGetValue("recon_server_ip", out var ipProperty) ||
+                !currentSession.Properties.TryGetValue("recon_server_port", out var portProperty))
+                return;
+
+            string matchId = matchProperty.Value;
+            string ip = ipProperty.Value;
+            if (string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(ip) ||
+                !int.TryParse(portProperty.Value, out int port) || port < 1 || port > 65535)
+            {
+                lastPublishedAssignmentKey = string.Empty;
+                return;
+            }
+
+            string key = matchId + "|" + ip + "|" + port;
+            if (string.Equals(key, lastPublishedAssignmentKey, StringComparison.Ordinal))
+                return;
+
+            lastPublishedAssignmentKey = key;
+            OnMatchAssignmentReceived?.Invoke(new RECONMatchServerAssignment
+            {
+                MatchId = matchId,
+                ServerIp = ip,
+                ExternalUdpPort = port
+            });
         }
 
         private void OnRemovedFromSession()
