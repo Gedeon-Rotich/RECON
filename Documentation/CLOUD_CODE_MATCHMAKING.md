@@ -124,3 +124,19 @@ The official allocator adds `MATCH_ID` to the server deployment environment. The
 Edgegap location selection depends on each ticket player's `player_ip` custom data. Add a privacy-reviewed flow to populate that value for each authenticated player before production; do not use a shared party IP, and never treat IP as identity.
 
 The Edgegap allocator has not been deployed in this project. No Edgegap account credentials, app/version values, Cloud Code secret, queue/pool, or server container are configured by these source commits.
+
+## Matchmaker results contract for the dedicated server
+
+Unity's Matchmaker API exposes the stored results endpoint:
+
+`GET /v2/projects/{projectId}/matches/{matchId}/matchmaking-results`
+
+It supports Service Account authorization. The result contains `matchProperties.teams` (including each team's `playerIDs`) and `matchProperties.players` (including each player's `id` and `customData`). The `MATCH_ID` supplied to the Edgegap deployment is used to look up these results; it is not an admission credential.
+
+RECON now has `Assets/RECON/Entities/RECONMatchmakerRosterParser.cs`, which validates this response shape and normalizes it into a maximum-100-player roster with server-local squad IDs. It rejects duplicate/unknown/unassigned player IDs, invalid team sizes, and invalid party-slot/squad-size metadata.
+
+The parser is deliberately separate from retrieval and authentication. A trusted server-side adapter must obtain the response over authenticated TLS using server-held Service Account credentials or a separately authenticated backend proxy. Do not put Service Account secrets in Android, do not accept results JSON from a client, and do not use a public client-supplied `MATCH_ID`.
+
+After loading the roster, the server still needs a secure identity-to-Netcode-connection binding. The next implementation stage should use Netcode connection approval (`IApprovalRpcCommand` and `ConnectionApproved`) and short-lived match-bound credentials issued to each authenticated player. A raw player ID sent in an RPC is not proof of account ownership.
+
+Official API reference: https://docs.unity.com/en-us/oas-matchmaker/2.0.0 (operation `getMatchmakingResults`).
