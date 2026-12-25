@@ -22,17 +22,19 @@ Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs extends Netcode's ClientS
 
 A UNITY_SERVER build fails startup if no port is supplied or if the port is invalid (1–65535). Editor/server-play-mode uses 7979 only as a local development fallback.
 
-**Hosting contract:** configure the Edgegap named UDP port to match the server's internal listen port and inject that internal port as RECON_UDP_PORT (or -reconPort). Do not blindly use the externally mapped port returned to clients; the provider may map it to a different internal container port. This bootstrap opens the socket only. It does not authenticate a match allocation or populate the admission roster.
+**Hosting contract:** configure the Edgegap named UDP port to match the server's internal listen port and inject that internal port as RECON_UDP_PORT (or -reconPort). Do not blindly use the externally mapped port returned to clients; the provider may map it to a different internal container port. The bootstrap disables automatic listen; RECONServerAdmissionBootstrapSystem authenticates the Matchmaker result, populates the server-owned roster, and opens the socket only after successful validation.
 
 ## Connection admission and spawn
 
-Netcode connection approval is mandatory on the dedicated server. RECONDedicatedServerBootstrap disables automatic listening. RECONServerAdmissionBootstrapSystem retrieves and validates the Matchmaker results, populates the trusted roster, sets NetworkStreamDriver.RequireConnectionApproval=true, and only then opens the UDP socket. The client sends RECONConnectionApprovalRequest (IApprovalRpcCommand) before it receives a NetworkId.
+Netcode connection approval is mandatory on the dedicated server. RECONDedicatedServerBootstrap disables automatic listening. RECONServerAdmissionBootstrapSystem retrieves and validates the Matchmaker results, populates the trusted roster, sets NetworkStreamDriver.RequireConnectionApproval=true, and only then opens the UDP socket. The client enables NetworkStreamDriver.RequireConnectionApproval before calling Connect, then sends RECONConnectionApprovalRequest (IApprovalRpcCommand) before it receives a NetworkId.
 
 The server checks the request's Unity player ID against its trusted RECONMatchAdmissionEntry buffer, verifies the 5-minute HMAC credential using RECON_ADMISSION_HMAC_SECRET and MATCH_ID, and requires a matching record marked admitted and unused with a positive squad ID. It consumes the roster entry and attaches RECONApprovedConnection to the transport connection. Invalid, expired, wrong-match, unknown, or replayed credentials are disconnected. Netcode assigns NetworkId only after ConnectionApproved.
 
 The later RECONGoInGameRequest is accepted only when the server-created RECONApprovedConnection exists. The server spawns the player Ghost and assigns the verified squad. There is no NetworkId-based admission fallback.
 
 The client obtains its credential from the ClaimAdmissionCredential Cloud Code C# module and calls RECONConnectionCredentials.SetAdmissionCredential(playerId, credential, expiresAtUnixSeconds) before connecting. The module verifies the authenticated caller against Matchmaker results and signs a 5-minute credential. The server independently retrieves Matchmaker results, validates the roster, and derives the expected HMAC during connection approval.
+
+The client-side approval system sets NetworkStreamDriver.RequireConnectionApproval as soon as the client driver exists. The eventual connection manager must not call Connect until that setting has been applied.
 
 A Netcode NetworkId, MATCH_ID, public client payload, or player-supplied squad ID is not proof of account identity. The opaque credential must be high entropy, short-lived, match-bound, and single-use; it must not be a long-lived Unity Authentication token.
 
@@ -63,7 +65,8 @@ RECONBuild.BuildLinuxServer is a future Editor build entry point; it does not ex
 - [ ] Dedicated-server bootstrap compiles and reads expected port sources.
 - [ ] Linux Dedicated Server build completes.
 - [ ] Server starts headlessly and binds configured UDP port on all interfaces.
-- [ ] One client connects with a valid one-time credential; missing, invalid, and replayed credentials are disconnected before NetworkId assignment.
+- [ ] Client sets RequireConnectionApproval before Connect.
+- [ ] One client connects with a valid one-time credential; missing, invalid, expired, wrong-match, and replayed credentials are disconnected before NetworkId assignment.
 - [ ] Only an authorized connection receives a server-owned player Ghost.
 - [ ] Two clients see replicated player state.
 - [ ] Server exits cleanly and reports non-zero failure on startup errors.
