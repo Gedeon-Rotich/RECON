@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Unity.NetCode;
+using Unity.Networking.Transport;
 using UnityEngine;
 
 namespace RECON.Entities
