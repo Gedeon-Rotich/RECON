@@ -12,7 +12,7 @@ It supports three actions:
 - `status`: retrieves the stored ticket status for a party member.
 - `cancel`: allows only the current party host who created the ticket to delete it.
 
-The client supplies only `action` and `partySessionId`. It cannot supply an arbitrary player list, host identity, squad identity, or ticket ID.
+The client supplies only `action` and `partySessionId`. It cannot supply an arbitrary player list, host identity, squad identity, or ticket ID. The active ticket record is stored in the authenticated party host's private Cloud Save data, keyed by the host's actual Unity Player ID; the party session ID is a record field, not a Cloud Save player ID. Only the host may poll or cancel the active ticket.
 
 ## Service SDKs
 
@@ -77,14 +77,14 @@ Use `status` or `cancel` for the other actions, with the same party session ID.
 
 ## Important production gaps
 
-- **Atomic duplicate protection:** the current active-ticket check and Cloud Save write are not a distributed compare-and-swap transaction. Simultaneous start calls can race. Before public release, add an atomic lock/idempotency mechanism (for example, a transactional backend store or a Cloud Save write-lock protocol that reserves the party key before ticket creation). The current check prevents ordinary repeated taps but is not a race-proof lock.
+- **Atomic duplicate protection:** the current active-ticket check and Cloud Save write are not a distributed compare-and-swap transaction. Simultaneous start calls can race. Before public release, add an atomic lock/idempotency mechanism (for example, a transactional backend store or a Cloud Save write-lock protocol that reserves the party key before ticket creation). The current check prevents ordinary repeated taps but is not a race-proof lock. The ticket record is scoped to the authenticated host's private Cloud Save item, and status/cancel verify the current host and party session before acting.
 - **Party changes during queue:** this first version validates the roster at ticket creation. A production session-event/heartbeat policy must cancel or invalidate a ticket if a member leaves, changes readiness, or changes queue settings while searching.
 - **Host migration:** cancellation is intentionally blocked if a new host did not create the ticket. Add a trusted host-transfer operation rather than trusting a client-supplied ticket ID.
 - **Queue completion cleanup:** ticket status is returned to the caller, but the active record is not automatically removed on assignment/error/timeout. Add lifecycle cleanup and publish the final assignment to all party members.
 - **Edgegap allocation:** no Edgegap API token or allocation secret belongs in this repository. The Cloud Code allocator/poll functions and deployment secret configuration are still outstanding.
 - **Match identity:** the match server must consume trusted Matchmaker matchmaking results, correlate authenticated Unity player IDs to Netcode connection IDs, and populate `RECONMatchAdmissionEntry`. Never accept client-provided squad IDs.
 - **Identity proof:** the existing admission roster is only a contract. The Unity Authentication identity must be securely bound to each Netcode transport connection before the server inserts an admission entry.
-- **Client integration:** the lobby Find Match and Cancel Search buttons are still prototype/local events. Add a client Cloud Code caller, queue status/timer UI, ticket polling at no more than once per second, assignment/reconnect flow, and visible failure handling.
+- **Client integration:** RECONMatchmakingClient.cs now calls the Cloud Code script for host-only ticket start/status/cancel, polls every 1.5 seconds, and shares the allocated public endpoint through member-visible party session properties. The lobby Find Match and Cancel Search buttons still need to be wired to this component, and the UI needs a queue timer/progress presentation. Non-host members receive the endpoint through session properties and independently claim their own admission credential.
 - **Tests:** this source has not been deployed or executed against a Unity environment. Verify SDK method signatures and actual serialized Lobby session property shapes in the linked project before production use.
 
 ## Security rules
@@ -185,3 +185,14 @@ The service account needs the minimum project/environment permissions to exchang
 The dedicated server computes/verifies the HMAC against the trusted Matchmaker roster; it does not need to store per-player credentials in the roster. The client also enables RequireConnectionApproval before calling Connect, as required by Netcode's approval handshake. An invalid roster, missing secret, failed token exchange, or Matchmaker API error leaves the server offline and it never opens the UDP listener.
 
 This source has not been deployed or tested against a real Unity project/environment. The Cloud Code module still needs to be added to a generated Cloud Code C# module project, configured with its NuGet dependencies, deployed, and tested with real Matchmaker results. The Edgegap environment secrets and service-account permissions also remain unconfigured.
+
+
+## Android Matchmaker client adapter
+
+RECONMatchmakingClient.cs calls the published JavaScript script RECONPartyMatchmaking through CloudCodeService.Instance.CallEndpointAsync. The party host starts one party ticket, polls status every 1.5 seconds, and cancels through the backend. The client does not call Matchmaker REST directly and never supplies the player list or ticket ID.
+
+When Matchmaker reports Found, the host validates the returned match ID, public IPv4 address, and external UDP port, then writes recon_match_id, recon_server_ip, and recon_server_port as member-visible party session properties. Each party member receives the assignment and uses RECONMatchConnectionManager to request their own one-use admission credential. The endpoint is public connection information; no HMAC credential is shared with the party.
+
+The client polls no faster than once per second, uses a configurable search timeout, tolerates a limited number of transient polling errors, and exposes state events for lobby UI. Only the party host can start, poll, or cancel the group ticket. The current script still relies on the party session ID being readable by the Lobby service API; verify this mapping in a linked Unity project before deployment.
+
+The current client implementation has no persistent ticket-resume UI, automatic retry after a terminal allocation failure, or reconnect lease. Cloud Code script deployment, Lobby/Session identity mapping, Cloud Save permissions, live Matchmaker assignment, and Android network tests remain outstanding.
