@@ -67,3 +67,14 @@ The server copies the canonical match snapshot to all registered player Ghosts e
 - Test disconnects and late join attempts before enabling public matchmaking.
 
 No Unity compilation, Ghost baking, dedicated-server run, or Android device validation has been performed by this source commit.
+
+
+## Trusted roster readiness barrier
+
+The dedicated server now derives the expected player count from the server-loaded Matchmaker admission buffer. Each roster entry receives its Netcode NetworkId only after the connection has passed admission and the player Ghost has spawned. The match snapshot replicates expected and connected player counts plus a roster-ready flag.
+
+The match remains in Waiting until every admitted roster entry has spawned. Only then does the normal warmup begin. If a squad member disconnects during warmup, the warmup countdown is reset and the readiness barrier closes again. A 90-second connection/readiness timeout aborts the match and marks the admission roster status failed instead of starting a partial squad match.
+
+This is a strict all-roster barrier: it does not silently shrink a four-player squad to three. It also does not implement reconnect leases; an admission credential is one-use, and a disconnected member cannot rejoin this allocation. During an active match, Netcode despawning removes disconnected player Ghosts from the alive-player count, but persistent placement attribution and reconnect restoration remain future work.
+
+Validation still required: test all party sizes, a member who never connects, a disconnect during warmup, a disconnect during active play, and server behavior after readiness timeout. No Unity compilation or dedicated-server runtime test has been performed.
