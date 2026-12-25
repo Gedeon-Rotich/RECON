@@ -133,7 +133,7 @@ Unity's Matchmaker API exposes the stored results endpoint:
 
 It supports Service Account authorization. The result contains `matchProperties.teams` (including each team's `playerIDs`) and `matchProperties.players` (including each player's `id` and `customData`). The `MATCH_ID` supplied to the Edgegap deployment is used to look up these results; it is not an admission credential.
 
-RECON now has `Assets/RECON/Entities/RECONMatchmakerRosterParser.cs`, which validates this response shape and normalizes it into a maximum-100-player roster with server-local squad IDs. It rejects duplicate/unknown/unassigned player IDs, invalid team sizes, and invalid party-slot/squad-size metadata.
+RECON now has `Assets/RECON/Entities/RECONMatchmakerRosterParser.cs`, which validates this response shape and normalizes it into a maximum-100-player roster with server-local squad IDs. It rejects duplicate/unknown/unassigned player IDs, invalid team sizes, missing party IDs, parties split across multiple teams, duplicate party slots, inconsistent squad-size metadata, and parties larger than their selected squad size.
 
 The parser is deliberately separate from retrieval and authentication. A trusted server-side adapter must obtain the response over authenticated TLS using server-held Service Account credentials or a separately authenticated backend proxy. Do not put Service Account secrets in Android, do not accept results JSON from a client, and do not use a public client-supplied `MATCH_ID`.
 
