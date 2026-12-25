@@ -104,10 +104,20 @@ namespace RECON.Entities
     [CreateAfter(typeof(RpcSystem))]
     public partial struct RECONClientConnectionApprovalSystem : ISystem
     {
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<RpcCollection>();
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<RpcCollection>();
+            state.RequireForUpdate<NetworkStreamDriver>();
+        }
 
         public void OnUpdate(ref SystemState state)
         {
+            // Netcode requires approval to be enabled on the client before Connect is called.
+            var driverQuery = state.EntityManager.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>());
+            if (!driverQuery.IsEmptyIgnoreFilter)
+                driverQuery.GetSingletonRW<NetworkStreamDriver>().ValueRW.RequireConnectionApproval = true;
+            driverQuery.Dispose();
+
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             foreach (var (_, entity) in SystemAPI.Query<RefRO<NetworkStreamConnection>>()
                          .WithNone<NetworkId, RECONApprovalStarted>().WithEntityAccess())
