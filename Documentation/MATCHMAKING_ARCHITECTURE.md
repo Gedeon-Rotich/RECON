@@ -260,3 +260,24 @@ This repository documents and links the official allocator; it does not vendor o
 - [ ] Both clients receive the same assignment and connect to the same dedicated server.
 - [ ] The server retrieves the match roster and rejects unlisted or unauthenticated connections.
 - [ ] Server shutdown stops the Edgegap deployment after match completion.
+
+## Matchmaker results to validated server roster
+
+`Assets/RECON/Entities/RECONMatchmakerRosterParser.cs` adds a strict parser for Unity's stored Matchmaker results response. It consumes the documented `matchProperties.teams[].playerIDs` and `matchProperties.players[].id/customData` fields and produces a normalized roster with one server-local integer squad ID per Matchmaker team.
+
+The parser rejects:
+- missing match ID, teams, or player arrays
+- empty or duplicate player identities
+- rosters above 100 players
+- teams with no players or more than four players
+- unknown or multiply assigned player IDs
+- players omitted from team assignment
+- invalid party slot or squad-size metadata
+
+**Security boundary:** parsing is not authentication. The JSON must be retrieved by a trusted server-side adapter over authenticated TLS using server-held credentials or a separately authenticated backend proxy. Never accept the payload from a game client, and never treat `MATCH_ID` by itself as proof of identity or authorization.
+
+### Required remaining identity binding
+
+The parser returns stable Unity Authentication player IDs and normalized squad IDs. The dedicated server must still securely prove which Unity player ID belongs to each incoming Netcode connection before inserting a `RECONMatchAdmissionEntry`. The recommended next networking step is Netcode connection approval (`IApprovalRpcCommand` / `ConnectionApproved`), with short-lived match-bound credentials issued only to the authenticated player and verified against this server-loaded roster. Do not assign `NetworkId` to an expected player before the connection has passed approval.
+
+The current parser does not retrieve Matchmaker results, issue credentials, verify signatures, or map a player ID to a transport connection. Those remain separate trusted-adapter tasks.
