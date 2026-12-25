@@ -56,6 +56,8 @@ namespace RECONAdmission
                         var root = document.RootElement;
                         if (!root.TryGetProperty("matchId", out var returnedMatchId) ||
                             !string.Equals(returnedMatchId.GetString(), matchId, StringComparison.Ordinal) ||
+                            !root.TryGetProperty("environmentId", out var returnedEnvironmentId) ||
+                            !string.Equals(returnedEnvironmentId.GetString(), context.EnvironmentId, StringComparison.Ordinal) ||
                             !root.TryGetProperty("matchProperties", out var properties) ||
                             !properties.TryGetProperty("players", out var players) ||
                             players.ValueKind != JsonValueKind.Array)
