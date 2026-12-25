@@ -109,6 +109,9 @@ async function startPartySearch({ params, context, logger }) {
 
   const existing = await readActiveTicket(dataApi, context.projectId, callerId);
   if (existing && existing.ticketId) {
+    if (existing.partySessionId !== partySessionId) {
+      fail("You already have an active matchmaking ticket for another party.");
+    }
     return {
       accepted: true,
       alreadySearching: true,
@@ -197,6 +200,9 @@ async function cancelPartySearch({ params, context, logger }) {
   const record = await readActiveTicket(dataApi, context.projectId, callerId);
   if (!record || !record.ticketId) {
     return { cancelled: false, reason: "no-active-ticket" };
+  }
+  if (record.partySessionId !== partySessionId) {
+    fail("The active ticket belongs to a different party session.");
   }
 
   if (record.hostPlayerId !== callerId) {
