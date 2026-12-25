@@ -1,99 +1,77 @@
 # RECON Dedicated Server Build and Validation
 
-Status: Preparation checklist only. No Linux Dedicated Server build has been produced or run yet. The project currently has the Netcode for Entities package pinned, but it does not yet contain verified ECS gameplay systems, network Ghost prefabs, or a working player-connection/spawn flow.
-
-## Why this comes before Edgegap deployment
-
-A hosting provider can launch a process, expose a UDP port, and report health. It cannot make an unfinished Unity server authoritative. RECON must first build and run a dedicated server locally, then prove that a client can connect through Netcode for Entities. Only after that should we containerize and deploy it to Edgegap.
+Status: Dedicated-server startup and fail-closed connection admission source foundations are committed. Unity import, compilation, world bootstrap, Linux build, UDP bind, and multiplayer runtime tests are still pending.
 
 ## Target build
-
 - Unity Editor baseline: 6000.7.0f1.
-- Build target: Linux Dedicated Server.
-- Runtime: headless; no camera, audio listener, UI Canvas, or client-only presentation work.
-- Network: Netcode for Entities 7.1.0.
-- Transport: UDP; port must be configurable by the hosting allocation.
-- Server authority: server owns match state, player spawning, movement validation, damage, loot, safe-zone timing, elimination, and results.
-- Client target: Android.
+- Build target: Linux Dedicated Server; headless.
+- Network: Netcode for Entities 7.1.0 over UDP.
+- Internal container listen port is supplied at runtime; client receives the external mapped endpoint from trusted matchmaking.
+- Android is the client target.
 
 ## Unity Editor setup
+1. Install Linux Dedicated Server Build Support for the pinned Editor.
+2. Resolve packages in Unity 6000.7.0f1.
+3. Create a Build Profile: File → Build Profiles → Add Build Profile → Linux Dedicated Server.
+4. Add the eventual ECS gameplay scenes. The MonoBehaviour bootstrap scene is not a finished multiplayer scene.
+5. Enable Run In Background and keep server/client presentation separated by world filters.
+6. Build a Development Server first for startup diagnostics.
 
-1. Install the Linux Dedicated Server Build Support module for the pinned Unity Editor through Unity Hub.
-2. Open the RECON project in Unity 6000.7.0f1 and resolve all packages.
-3. Create a dedicated-server Build Profile using **File → Build Profiles → Add Build Profile → Linux Dedicated Server**.
-4. Add the eventual ECS gameplay scene(s) to the build scene list. Do not treat the current MonoBehaviour bootstrap scene as a finished multiplayer scene.
-5. Enable **Run In Background** in Player settings for server and client builds.
-6. Keep server-only and client-only code separated with Netcode world filters and server/client build guards where appropriate.
-7. Build a Development Server first so startup logs and connection errors are visible.
+## Dedicated-server startup code
+Assets/RECON/Entities/RECONDedicatedServerBootstrap.cs extends Netcode's ClientServerBootstrap. Before default worlds are created, it enables Application.runInBackground, reads the internal UDP port from RECON_UDP_PORT or -reconPort <port> (argument takes precedence), and configures AutoConnectPort plus DefaultListenAddress to listen on NetworkEndpoint.AnyIpv4.
+
+A UNITY_SERVER build fails startup if no port is supplied or if the port is invalid (1–65535). Editor/server-play-mode uses 7979 only as a local development fallback.
+
+**Hosting contract:** configure the Edgegap named UDP port to match the server's internal listen port and inject that internal port as RECON_UDP_PORT (or -reconPort). Do not blindly use the externally mapped port returned to clients; the provider may map it to a different internal container port. This bootstrap opens the socket only. It does not authenticate a match allocation or populate the admission roster.
+
+## Connection admission and spawn
+RECONGoInGameClientSystem sends one Go-In-Game RPC after the client receives its NetworkId. The client marks its local connection in-game to avoid duplicate requests. The server independently checks the request:
+- With RECONMatchAdmissionConfig.RequireAdmissionRoster=true, the server requires a matching RECONMatchAdmissionEntry with IsAdmitted=true and SquadId>0.
+- On success, the server marks its connection in-game, creates the owned player Ghost, assigns the trusted squad ID, and links the Ghost to connection cleanup.
+- On failure, the server adds NetworkStreamRequestDisconnect. It does not mark the connection in-game or spawn a Ghost.
+- If no admission config exists, or roster enforcement is disabled, the current development fallback admits using the connection NetworkId as squad ID. Production must keep roster enforcement enabled.
+
+The admission buffer is server-owned. A trusted backend/allocation adapter must validate authenticated player identity and populate it before entry. A Netcode NetworkId, MATCH_ID, public client payload, or player-supplied squad ID is not proof of identity or admission.
 
 ## Command-line build reference
+Unity's Linux Dedicated Server build uses the Linux target and Server subtarget. Example command shape:
 
-Unity documents a scripted Dedicated Server build using the Linux target and the Server subtarget. Example command shape:
-
-```sh
+~~~sh
 Unity -batchmode -quit -projectPath . \
   -buildTarget Linux64 \
   -standaloneBuildSubtarget Server \
   -executeMethod RECONBuild.BuildLinuxServer
-```
+~~~
 
-The `RECONBuild.BuildLinuxServer` method is a future project Editor build entry point; it does not exist yet. Until it is added and validated in the pinned Editor, use the Build Profiles window rather than copying this example as a working command.
+RECONBuild.BuildLinuxServer is a future Editor build entry point; it does not exist yet. Until implemented and validated, use the Build Profiles window. Unity's Dedicated Server target defines UNITY_SERVER and strips client-oriented assets/code.
 
-Unity's Dedicated Server target defines `UNITY_SERVER` and strips client-oriented assets/code to reduce server CPU, memory, and build size. Keep shared gameplay data available to both client and server.
-
-## Network bootstrap requirements
-
-- Use the Netcode for Entities 7.1.0 API that resolves in this project. Do not copy older 1.x bootstrap code without checking 7.1.0 package documentation and compiling it.
-- Server process must bind the allocated UDP port on all container interfaces (not localhost only).
-- Read the allocated port and match allocation metadata from environment variables or command-line arguments supplied by the trusted hosting adapter.
-- Never accept an arbitrary player roster, team assignment, or game rules directly from a public client.
-- The server validates a short-lived allocation credential or signed backend payload before opening the match to expected players.
-- The client connects to the server address and port returned by the trusted matchmaking assignment. It must not call Edgegap's privileged deployment API.
-- The server should expose provider-compatible readiness/health information and shut down cleanly when the match is complete or the allocation is terminated.
+## Remaining network requirements
+- Compile and verify the custom bootstrap against the exact resolved Netcode for Entities 7.1.0 package.
+- Implement a trusted server-to-server allocation adapter to retrieve/verify the expected match roster and populate RECONMatchAdmissionEntry.
+- MATCH_ID is a lookup key only, not an admission credential. Never accept roster/team assignments from public clients.
+- Client must connect to the trusted matchmaking endpoint; it must not call Edgegap's privileged deployment API.
+- Provider-compatible readiness/health reporting and graceful shutdown are not implemented.
+- No Edgegap app/version, API token, allocator, Cloud Code module, or container has been configured.
 
 ## Required implementation gates
-
-Do not deploy to Edgegap until all of these gates pass:
-
 - [ ] Unity resolves Netcode for Entities 7.1.0 without package errors.
-- [ ] All existing scripts compile in the pinned Editor.
+- [ ] All scripts compile in the pinned Editor.
+- [ ] Dedicated-server bootstrap compiles and reads expected port sources.
 - [ ] Linux Dedicated Server build completes.
-- [ ] Server starts headlessly and binds the configured UDP port.
-- [ ] One client connects to the server.
-- [ ] Server rejects an invalid or unauthorized connection.
-- [ ] Server can spawn a server-owned player Ghost for an authorized connection.
-- [ ] Two clients can connect and see server-replicated player state.
-- [ ] Server exits cleanly and reports a non-zero failure state on startup errors.
-- [ ] Logs confirm no client-only UI, camera, or local-input code is running in the server world.
+- [ ] Server starts headlessly and binds configured UDP port on all interfaces.
+- [ ] One client connects; invalid/unauthorized clients are disconnected.
+- [ ] Only an authorized connection receives a server-owned player Ghost.
+- [ ] Two clients see replicated player state.
+- [ ] Server exits cleanly and reports non-zero failure on startup errors.
+- [ ] No client-only UI, camera, or local-input code runs in the server world.
 
 ## Capacity and latency test plan
-
-Do not assume that a 100-player match fits on a 4-vCPU Edge Cloud deployment. Measure it.
-
-Run staged tests at 2, 4, 8, 16, 32, 64, and 100 simulated clients. Record:
-- server simulation tick time and missed ticks
-- CPU and peak memory
-- inbound/outbound bandwidth and packets per second
-- connection success and disconnect rate
-- snapshot size and update frequency
-- average, p95, and p99 round-trip latency
-- packet loss and jitter
-- player spawn/despawn and reconnect behavior
-
-Use realistic movement, firing, loot, safe-zone updates, and combat traffic. Idle clients are not a meaningful 100-player benchmark. Repeat placement tests from Kenyan mobile networks and other expected player regions. Select Edgegap Edge Cloud, Edgegap Private Fleet, or the AWS fallback only after these results are available.
-
-## Current known blockers
-
-- ECS gameplay migration is not yet implemented.
-- No production player Ghost prefab or server-authoritative spawn flow exists.
-- No Linux Dedicated Server build has been run.
-- No Edgegap app/version, API token, allocator, or Cloud Code module has been configured.
-- No 100-player benchmark or East African latency measurement exists.
+Test 2, 4, 8, 16, 32, 64, and 100 simulated clients. Record server tick time, missed ticks, CPU, peak memory, bandwidth, packets per second, connection success/disconnect rate, snapshot size/update frequency, average/p95/p99 RTT, packet loss, jitter, and spawn/despawn/reconnect behavior. Use realistic movement, firing, loot, safe-zone, and combat traffic. Repeat placement tests from Kenyan mobile networks and other expected regions before selecting Edgegap Edge Cloud, Private Fleet, or AWS.
 
 ## References
-
 - Unity 6.7 Dedicated Server overview: https://docs.unity.com/en-us/engine/6000.7/manual/platform-specific/dedicated-server/introduction
 - Unity Dedicated Server build: https://docs.unity.com/en-us/engine/6000.5/manual/platform-specific/dedicated-server/build
 - Netcode for Entities client/server worlds: https://docs.unity.cn/Packages/com.unity.netcode%401.9/manual/client-server-worlds.html
+- Netcode for Entities network connection/disconnect: https://docs.unity.cn/Packages/com.unity.netcode%401.6/manual/network-connection.html
 - Unity Multiplayer Services with Netcode for Entities: https://docs.unity.com/en-us/mps-sdk/build-with-netcode-for-entities
 - Edgegap Unity server integration: https://edgegap.com/integration/unity-engine
