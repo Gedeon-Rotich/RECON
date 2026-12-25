@@ -13,6 +13,14 @@ namespace RECON.Entities
         public bool RequireAdmissionRoster;
     }
 
+    /// <summary>Server startup state for trusted Matchmaker roster loading.</summary>
+    public struct RECONAdmissionRosterStatus : IComponentData
+    {
+        // 0 = waiting, 1 = loading, 2 = ready/listening, 3 = failed (server remains closed).
+        public byte State;
+        public int PlayerCount;
+    }
+
     /// <summary>
     /// Server-owned mapping from a connected Netcode NetworkId to a validated party squad.
     /// Populate this buffer only after authenticating the connection against the allocation roster.
@@ -43,6 +51,7 @@ namespace RECON.Entities
                     RequireAdmissionRoster = authoring.requireAdmissionRoster
                 });
                 AddBuffer<RECONMatchAdmissionEntry>(entity);
+                AddComponent<RECONAdmissionRosterStatus>(entity);
             }
         }
     }
