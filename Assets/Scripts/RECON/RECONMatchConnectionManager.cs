@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
+using RECON.Entities;
 using Unity.Networking.Transport;
 using Unity.Services.Authentication;
 using Unity.Services.CloudCode;
