@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS recon_matches (
   longitude double precision NULL,
   last_heartbeat_utc timestamptz NOT NULL,
   recovery_started_at_utc timestamptz NULL,
+  allocation_attempts integer NOT NULL DEFAULT 0 CHECK (allocation_attempts BETWEEN 0 AND 3),
   updated_at_utc timestamptz NOT NULL,
   PRIMARY KEY (match_id, environment_id)
 );
@@ -31,3 +32,6 @@ CREATE TABLE IF NOT EXISTS recon_checkpoints (
 
 CREATE INDEX IF NOT EXISTS ix_recon_matches_heartbeat
   ON recon_matches(state, last_heartbeat_utc);
+
+-- Idempotent migration for databases created before bounded allocation retries.
+ALTER TABLE recon_matches ADD COLUMN IF NOT EXISTS allocation_attempts integer NOT NULL DEFAULT 0;
