@@ -105,6 +105,26 @@ namespace RECON.Entities
                 if (entries.Length < 1 || entries.Length > RECONMatchmakerRosterParser.MaximumMatchPlayers)
                     throw new InvalidOperationException("Loaded admission roster must contain between 1 and 100 players.");
 
+                // A checkpoint is accepted only when its HMAC, age, match/environment IDs,
+                // schema and complete player/squad roster all match this fresh Matchmaker result.
+                string checkpointSecret = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
+                if (RECONMatchCheckpointStore.TryLoad(matchId, environmentId, checkpointSecret,
+                        out var checkpoint, out var checkpointError))
+                {
+                    if (!TryApplyCheckpoint(checkpoint, entries, out var restoreError))
+                        throw new InvalidOperationException("Stored match checkpoint cannot be safely restored: " + restoreError);
+                    var checkpointControl = EntityManager.GetComponentData<RECONMatchCheckpointControl>(admissionEntity);
+                    checkpointControl.RestorePending = true;
+                    checkpointControl.Sequence = checkpoint.Sequence;
+                    checkpointControl.RestoredRuntime = checkpoint.Runtime;
+                    EntityManager.SetComponentData(admissionEntity, checkpointControl);
+                    Debug.Log("RECON: authenticated checkpoint accepted; restoring the existing match after players reconnect.");
+                }
+                else if (!string.IsNullOrEmpty(checkpointError))
+                {
+                    throw new InvalidOperationException("Stored match checkpoint was rejected: " + checkpointError);
+                }
+
                 ushort port = RECONDedicatedServerBootstrap.ReadListenPort();
                 var endpoint = NetworkEndpoint.AnyIpv4.WithPort(port);
                 using (var driverQuery = EntityManager.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>()))
@@ -127,6 +147,62 @@ namespace RECON.Entities
             {
                 FailClosed(exception.Message);
             }
+        }
+
+        private static bool TryApplyCheckpoint(RECONMatchCheckpointData checkpoint,
+            Unity.Entities.DynamicBuffer<RECONMatchAdmissionEntry> entries, out string error)
+        {
+            error = null;
+            if (checkpoint == null || checkpoint.Players == null || checkpoint.Players.Length != entries.Length)
+            {
+                error = "Checkpoint roster size differs from the verified Matchmaker roster.";
+                return false;
+            }
+
+            var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            for (int p = 0; p < checkpoint.Players.Length; p++)
+            {
+                var saved = checkpoint.Players[p];
+                if (string.IsNullOrWhiteSpace(saved.UnityPlayerId) || !seen.Add(saved.UnityPlayerId))
+                {
+                    error = "Checkpoint contains an empty or duplicate player identity.";
+                    return false;
+                }
+
+                int rosterIndex = -1;
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    if (!string.Equals(entries[i].UnityPlayerId.ToString(), saved.UnityPlayerId, StringComparison.Ordinal))
+                        continue;
+                    rosterIndex = i;
+                    break;
+                }
+                if (rosterIndex < 0 || entries[rosterIndex].SquadId != saved.SquadId)
+                {
+                    error = "Checkpoint player identity or squad does not match Matchmaker.";
+                    return false;
+                }
+                if (!saved.HasEverSpawned || !saved.HasRecoverySnapshot)
+                {
+                    error = "Checkpoint is missing a complete server snapshot for a match participant.";
+                    return false;
+                }
+
+                var entry = entries[rosterIndex];
+                entry.NetworkId = 0;
+                entry.HasEverSpawned = true;
+                entry.CredentialConsumed = false;
+                entry.ApprovalStartedAtUnixSeconds = 0;
+                entry.ReconnectAttempts = 0;
+                entry.ReconnectExpiresAtUnixSeconds = now + RECONServerReconnectLeaseSystem.ReconnectGraceSeconds;
+                entry.RecoverySnapshot = saved.Snapshot;
+                entry.HasRecoverySnapshot = true;
+                entry.RecoveryWasEliminated = saved.WasEliminated || saved.Snapshot.Vitals.IsEliminated;
+                entry.IsAdmitted = !entry.RecoveryWasEliminated;
+                entries[rosterIndex] = entry;
+            }
+            return true;
         }
 
         private void FailClosed(string reason)
