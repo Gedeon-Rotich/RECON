@@ -509,12 +509,26 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 }
             }
 
-            await using var expired = new NpgsqlCommand("""
-                UPDATE recon_matches SET state='closed', pending_generation=NULL, pending_instance_id=NULL,
-                  updated_at_utc=now()
+            var expiredIds = new List<(string Match, string Env, string? Deployment)>();
+            await using (var expiredRead = new NpgsqlCommand("""
+                SELECT match_id, environment_id, pending_instance_id
+                FROM recon_matches
                 WHERE state='recovering' AND recovery_started_at_utc < now() - interval '60 seconds'
-                """, conn);
-            await expired.ExecuteNonQueryAsync(ct);
+                """, conn))
+            await using (var reader = await expiredRead.ExecuteReaderAsync(ct))
+                while (await reader.ReadAsync(ct))
+                    expiredIds.Add((reader.GetString(0), reader.GetString(1),
+                        reader.IsDBNull(2) || reader.GetString(2) == "allocating" ? null : reader.GetString(2)));
+
+            foreach (var expiredMatch in expiredIds)
+            {
+                await CloseAsync(conn, expiredMatch.Match, expiredMatch.Env, ct);
+                if (!string.IsNullOrWhiteSpace(expiredMatch.Deployment))
+                {
+                    try { await edgegap.StopDeploymentAsync(expiredMatch.Deployment, ct); }
+                    catch (Exception ex) { logger.LogWarning(ex, "Could not stop expired replacement deployment {DeploymentId}", expiredMatch.Deployment); }
+                }
+            }
         }
     }
 
