@@ -337,13 +337,17 @@ namespace RECON.Entities
             }
             if (runtime.State == 3)
             {
-                string completedMatchId = Environment.GetEnvironmentVariable("MATCH_ID");
-                RECONMatchCheckpointStore.Delete(completedMatchId);
-                if (RECONMatchCheckpointRemoteStorage.IsConfigured)
-                    RECONMatchCheckpointRemoteWriteState.Pending = RECONMatchCheckpointRemoteStorage.DeleteAsync(completedMatchId,
-                        Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID"));
-                control.LastSaveElapsed = now;
-                SystemAPI.SetSingleton(control);
+                if (!control.CompletionCheckpointDeleted)
+                {
+                    string completedMatchId = Environment.GetEnvironmentVariable("MATCH_ID");
+                    RECONMatchCheckpointStore.Delete(completedMatchId);
+                    if (RECONMatchCheckpointRemoteStorage.IsConfigured)
+                        RECONMatchCheckpointRemoteWriteState.Pending = RECONMatchCheckpointRemoteStorage.DeleteAsync(completedMatchId,
+                            Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID"));
+                    control.CompletionCheckpointDeleted = true;
+                    control.LastSaveElapsed = now;
+                    SystemAPI.SetSingleton(control);
+                }
                 return;
             }
             if (runtime.State != 1 && runtime.State != 2) return;
