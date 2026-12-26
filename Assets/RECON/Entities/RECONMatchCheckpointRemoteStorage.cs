@@ -103,6 +103,17 @@ namespace RECON.Entities
             var request = new HttpRequestMessage(method, endpoint);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            // Fencing prevents an old server process from overwriting or deleting
+            // checkpoints after the recovery coordinator has promoted a replacement.
+            string instanceId = Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
+            string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+            if (string.IsNullOrWhiteSpace(instanceId) ||
+                !int.TryParse(generationText, out int generation) || generation < 1)
+                throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID and a positive RECON_SERVER_GENERATION are required for remote checkpoint access.");
+            request.Headers.Add("X-RECON-Server-Instance", instanceId.Trim());
+            request.Headers.Add("X-RECON-Server-Generation", generation.ToString(
+                System.Globalization.CultureInfo.InvariantCulture));
             return request;
         }
 
