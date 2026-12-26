@@ -328,6 +328,15 @@ sealed class Heartbeat
 
 sealed class CoordinatorConfig
 {
+    public CoordinatorConfig()
+    {
+        if (ServerToken.Length < 32 || LookupToken.Length < 32 ||
+            string.Equals(ServerToken, LookupToken, StringComparison.Ordinal))
+            throw new InvalidOperationException("Server and read-only lookup tokens must be distinct random values of at least 32 characters.");
+        if (Encoding.UTF8.GetByteCount(AdmissionSecret) < 32)
+            throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
+    }
+
     public string Database { get; } = Required("DATABASE_CONNECTION_STRING");
     public string ServerToken { get; } = Required("RECON_SERVER_API_TOKEN");
     public string LookupToken { get; } = Required("RECON_RECOVERY_LOOKUP_API_TOKEN");
@@ -341,8 +350,13 @@ sealed class CoordinatorConfig
     public string UnityEnvironmentId { get; } = Required("UNITY_ENVIRONMENT_ID");
     public string UnityServiceKeyId { get; } = Required("UNITY_SERVICE_ACCOUNT_KEY_ID");
     public string UnityServiceSecret { get; } = Required("UNITY_SERVICE_ACCOUNT_SECRET");
-    public static string Required(string key) => System.Environment.GetEnvironmentVariable(key) ??
-        throw new InvalidOperationException("Missing environment variable " + key);
+    public static string Required(string key)
+    {
+        var value = System.Environment.GetEnvironmentVariable(key);
+        if (string.IsNullOrWhiteSpace(value))
+            throw new InvalidOperationException("Missing environment variable " + key);
+        return value;
+    }
 }
 
 sealed class ProviderDeployment
