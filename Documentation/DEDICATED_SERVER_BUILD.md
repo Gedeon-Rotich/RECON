@@ -21,3 +21,9 @@ Recovery limits:
 - [ ] Reconnect restores vitals, inventory, attachments, statistics and transform exactly once.
 - [ ] Transient actions are reset and replayed credentials cannot duplicate inventory.
 - [ ] Test abrupt disconnects, packet loss, reconnect expiry and the two-attempt limit.
+
+## Safe recovery placement and approval timeout
+
+Before restoring a returning player, the server validates the saved transform for finite coordinates and broad world bounds, then checks a standing-body AABB against the current Unity Physics collision world. If blocked, it tries twelve deterministic nearby offsets. If no candidate is clear, the server disconnects that attempt instead of placing the player inside geometry. Recovery waits until PhysicsWorldSingleton is available; it does not bypass collision checks when physics has not initialized. The AABB check is conservative and may reject a position near an obstacle, so it requires in-editor testing with the actual baked character capsule and level collision.
+
+An approval that never reaches player spawn has a 15-second server deadline. A first-time admission releases its consumed credential for a fresh claim without counting a reconnect. A previously spawned player's failed reconnect consumes another bounded attempt and receives a fresh 60-second lease if attempts remain.
