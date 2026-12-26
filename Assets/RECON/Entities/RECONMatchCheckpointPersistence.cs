@@ -133,7 +133,13 @@ namespace RECON.Entities
 
         private static string Sign(string payload, string secret)
         {
-            using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret)))
+            // Derive a checkpoint-specific key so admission credentials and stored snapshots
+            // do not use the same raw HMAC key for different message domains.
+            byte[] masterKey = Encoding.UTF8.GetBytes(secret);
+            byte[] checkpointKey;
+            using (var derivation = new HMACSHA256(masterKey))
+                checkpointKey = derivation.ComputeHash(Encoding.UTF8.GetBytes("RECON_MATCH_CHECKPOINT_V1"));
+            using (var hmac = new HMACSHA256(checkpointKey))
                 return Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload)));
         }
 
