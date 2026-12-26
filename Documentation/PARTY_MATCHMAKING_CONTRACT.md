@@ -18,16 +18,17 @@ Unity documentation:
 2. Cloud Code derives the caller from the authenticated `context.playerId`; it does not trust a client-supplied host or player list.
 3. Cloud Code retrieves the backing Lobby and verifies caller is the current host and member.
 4. It reads the Lobby's player IDs and member-visible `recon_ready`, plus host-controlled `recon_game_mode` and `recon_squad_size` properties.
-5. It creates one Matchmaker ticket containing every party member, with party slot and squad metadata.
-6. Cloud Save records the ticket against the authenticated host player ID. The same host can query status or cancel only for that same party session.
+5. Cloud Code hashes the authoritative roster and obtains a transactional reservation from the private recovery coordinator before calling Matchmaker.
+6. The reservation transitions from `reserved` to `creating` before the external ticket-create request. A successful ticket ID is persisted as `created`; an ambiguous timeout is fenced as `uncertain` and cannot be retried as a new ticket.
+7. Status reads the coordinator's durable ticket record. Cancellation deletes the exact Matchmaker ticket first, then releases the coordinator reservation. Cloud Save is retained only as a compatibility mirror, not as the source of truth.
 
-## Important production blocker: duplicate start race
+## Atomic ticket reservation and recovery
 
-The current Cloud Save read-then-create-then-write sequence is **not atomic**. Two simultaneous `start` invocations can both observe no active ticket and create two Matchmaker tickets before either writes its Cloud Save record. Cloud Save is currently used as a record store here, not as a compare-and-swap lock.
+The duplicate-start race is now guarded by the PostgreSQL-backed coordinator reservation API. The Cloud Code script verifies the authoritative Lobby host, roster and readiness first, hashes the roster and matchmaking settings, then reserves the host/party identity before creating one grouped Matchmaker ticket.
 
-Do not treat the current flow as production-safe against duplicate concurrent starts. A correct fix needs a transactional reservation/idempotency service with a durable reservation ID and explicit handling for the uncertain outcome where Matchmaker created a ticket but Cloud Code timed out before saving its ticket ID. A reservation lease must not simply expire and permit another create: that could produce a second ticket while the first remains live. The coordinator or an equivalent transactional backend must reconcile that ambiguous state before releasing the reservation.
+A reservation in `creating` or `uncertain` is never automatically expired. This is intentional: a timeout may occur after Matchmaker created a ticket but before Cloud Code received its ID. Such a reservation remains locked until an operator reconciles the Matchmaker ticket and releases it safely. A confirmed cancellation deletes the ticket before releasing the durable reservation. Cloud Save is only a compatibility mirror.
 
-The party-to-Lobby mapping is not the blocker: MPS documents that each session uses an underlying Lobby record. The unresolved work is atomic ticket creation/idempotency and its crash-recovery behavior.
+Deployment requirements: configure `RECON_MATCHMAKING_API_URL` and `RECON_MATCHMAKING_API_TOKEN` as Cloud Code secrets, grant the script access to both, and expose the coordinator only over HTTPS. This is source-code integration; it has not yet been deployed to Unity Cloud Code or exercised against a live Matchmaker queue.
 
 ## Current scope
 
