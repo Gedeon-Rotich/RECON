@@ -138,6 +138,27 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.Equal(2, reader.GetInt32(1));
                 Assert.Equal(8, reader.GetInt32(2));
             }
+
+            // Concurrent Cloud Code invocations for the same host/party must create
+            // exactly one durable reservation, even across separate database connections.
+            var partyReservations = await Task.WhenAll(
+                TryReserveParty(dataSource, environmentId, "host-race", "party-race"),
+                TryReserveParty(dataSource, environmentId, "host-race", "party-race"));
+            Assert.Equal(1, partyReservations.Count(reserved => reserved));
+            await using (var verifyParty = new NpgsqlCommand("""
+                SELECT count(*) FROM recon_matchmaking_reservations
+                WHERE environment_id=@e AND host_player_id='host-race'
+                  AND status IN ('reserved','creating','uncertain','created')
+                """, connection))
+            {
+                verifyParty.Parameters.AddWithValue("e", environmentId);
+                Assert.Equal(1L, (long)(await verifyParty.ExecuteScalarAsync())!);
+            }
+
+            // A second party cannot reserve while the first reservation is uncertain:
+            // uncertain is intentionally still an active lock, not an auto-expiring lease.
+            var competingParty = await TryReserveParty(dataSource, environmentId, "host-race", "party-other");
+            Assert.False(competingParty);
         }
         finally
         {
@@ -146,12 +167,37 @@ public sealed class RecoveryDatabaseIntegrationTests
             cleanup.Parameters.AddWithValue("m", matchId);
             cleanup.Parameters.AddWithValue("e", environmentId);
             await cleanup.ExecuteNonQueryAsync();
+            await using (var reservationCleanup = new NpgsqlCommand(
+                "DELETE FROM recon_matchmaking_reservations WHERE environment_id=@e AND host_player_id='host-race'", connection))
+            {
+                reservationCleanup.Parameters.AddWithValue("e", environmentId);
+                await reservationCleanup.ExecuteNonQueryAsync();
+            }
             await using var raceCleanup = new NpgsqlCommand(
                 "DELETE FROM recon_matches WHERE match_id=@m AND environment_id=@e", connection);
             raceCleanup.Parameters.AddWithValue("m", concurrentMatchId);
             raceCleanup.Parameters.AddWithValue("e", environmentId);
             await raceCleanup.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task<bool> TryReserveParty(
+        NpgsqlDataSource dataSource, string environmentId, string hostPlayerId, string partySessionId)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync();
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO recon_matchmaking_reservations
+              (environment_id, host_player_id, party_session_id, roster_hash, status,
+               lease_token, lease_expires_at_utc, created_at_utc, updated_at_utc)
+            VALUES (@e,@h,@p,repeat('a',64),'reserved','reservation-token',
+                    now()+interval '30 seconds',now(),now())
+            ON CONFLICT DO NOTHING
+            RETURNING reservation_id
+            """, connection);
+        command.Parameters.AddWithValue("e", environmentId);
+        command.Parameters.AddWithValue("h", hostPlayerId);
+        command.Parameters.AddWithValue("p", partySessionId);
+        return await command.ExecuteScalarAsync() is not null;
     }
 
     private static async Task<bool> TryReserveRecovery(
