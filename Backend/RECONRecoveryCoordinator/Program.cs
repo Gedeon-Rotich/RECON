@@ -187,7 +187,7 @@ app.MapPut("/v1/matches/{matchId}/checkpoint", async (
     using var reader = new StreamReader(request.Body, Encoding.UTF8);
     var envelope = await reader.ReadToEndAsync(ct);
     if (Encoding.UTF8.GetByteCount(envelope) is 0 or > 10_485_760) return Results.StatusCode(413);
-    if (!VerifyCheckpointEnvelope(envelope, matchId, environmentId, sequence, config.AdmissionSecret))
+    if (!RECONCheckpointEnvelopeValidator.Verify(envelope, matchId, environmentId, sequence, config.AdmissionSecret))
         return Results.BadRequest(new { error = "Checkpoint signature, age, identity or sequence is invalid." });
 
     await using var conn = await db.OpenConnectionAsync(ct);
@@ -274,40 +274,6 @@ static bool TryServerIdentity(HttpRequest request, out string instance, out int 
 
 static bool SafeId(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64 &&
     value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_');
-
-static bool VerifyCheckpointEnvelope(string envelope, string matchId, string environmentId,
-    int sequence, string secret)
-{
-    try
-    {
-        using var doc = JsonDocument.Parse(envelope);
-        string payload = doc.RootElement.GetProperty("Payload").GetString() ?? "";
-        string signature = doc.RootElement.GetProperty("Signature").GetString() ?? "";
-        using var payloadDoc = JsonDocument.Parse(payload);
-        var root = payloadDoc.RootElement;
-        if (root.GetProperty("SchemaVersion").GetInt32() != 1 ||
-            root.GetProperty("Sequence").GetInt32() != sequence ||
-            root.GetProperty("MatchId").GetString() != matchId ||
-            root.GetProperty("EnvironmentId").GetString() != environmentId)
-            return false;
-
-        long savedAt = root.GetProperty("SavedAtUnixSeconds").GetInt64();
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (savedAt > now + 5 || now - savedAt > 45)
-            return false;
-
-        byte[] masterKey = Encoding.UTF8.GetBytes(secret);
-        byte[] checkpointKey;
-        using (var derivation = new HMACSHA256(masterKey))
-            checkpointKey = derivation.ComputeHash(Encoding.UTF8.GetBytes("RECON_MATCH_CHECKPOINT_V1"));
-        using var hmac = new HMACSHA256(checkpointKey);
-        byte[] expected = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
-        byte[] supplied = Convert.FromBase64String(signature);
-        return supplied.Length == expected.Length &&
-            CryptographicOperations.FixedTimeEquals(supplied, expected);
-    }
-    catch { return false; }
-}
 
 static void AddMatchParams(NpgsqlCommand cmd, string match, string env, int gen, string instance,
     string ip, int port, DateTimeOffset now, double? lat, double? lon)
