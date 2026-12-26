@@ -240,7 +240,7 @@ async function cancelPartySearch({ params, context, logger, secretManager }) {
     environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
     rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
   };
-  const reservation = await callReservationCoordinator("reserve", identity, null, secretManager);
+  const reservation = await callReservationCoordinator("status", identity, null, secretManager);
   if (reservation.status === "reserved" && reservation.reservationId && reservation.reservationToken) {
     await callReservationCoordinator("reject", identity, {
       reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
@@ -274,7 +274,7 @@ async function getPartySearchStatus({ params, context, secretManager }) {
     environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
     rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
   };
-  const reservation = await callReservationCoordinator("reserve", identity, null, secretManager);
+  const reservation = await callReservationCoordinator("status", identity, null, secretManager);
   if (reservation.status === "creating" || reservation.status === "uncertain")
     return { searching: true, ticketCreationState: reservation.status, reconciliationRequired: true };
   if (reservation.status !== "created" || !reservation.ticketId)
