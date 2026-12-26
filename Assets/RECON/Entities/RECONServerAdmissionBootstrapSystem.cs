@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -55,6 +56,27 @@ namespace RECON.Entities
                     string hmacSecret = RequiredEnvironment(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
                     if (Encoding.UTF8.GetByteCount(hmacSecret) < 32)
                         throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
+
+                    if (RECONMatchCheckpointRemoteStorage.HasAnyConfiguration &&
+                        !RECONMatchCheckpointRemoteStorage.IsConfigured)
+                        throw new InvalidOperationException("Both RECON_CHECKPOINT_API_URL and RECON_CHECKPOINT_API_TOKEN must be configured together.");
+
+                    if (RECONMatchCheckpointRemoteStorage.IsConfigured)
+                    {
+                        string instanceId = RequiredEnvironment("RECON_SERVER_INSTANCE_ID");
+                        if (instanceId.Length > 128)
+                            throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID is too long.");
+                        if (!int.TryParse(RequiredEnvironment("RECON_SERVER_GENERATION"), out int generation) ||
+                            generation < 1)
+                            throw new InvalidOperationException("RECON_SERVER_GENERATION must be a positive integer.");
+                        string publicIp = RequiredEnvironment("RECON_PUBLIC_IP");
+                        if (!IPAddress.TryParse(publicIp, out var parsedPublicIp) ||
+                            parsedPublicIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                            throw new InvalidOperationException("RECON_PUBLIC_IP must be a valid public IPv4 address.");
+                        if (!int.TryParse(RequiredEnvironment("RECON_PUBLIC_UDP_PORT"), out int externalPort) ||
+                            externalPort < 1 || externalPort > 65535)
+                            throw new InvalidOperationException("RECON_PUBLIC_UDP_PORT must be between 1 and 65535.");
+                    }
 
                     var status = EntityManager.GetComponentData<RECONAdmissionRosterStatus>(admissionEntity);
                     status.State = 1;
