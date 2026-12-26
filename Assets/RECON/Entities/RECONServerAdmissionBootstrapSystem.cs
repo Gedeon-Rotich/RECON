@@ -195,11 +195,12 @@ namespace RECON.Entities
                 entry.CredentialConsumed = false;
                 entry.ApprovalStartedAtUnixSeconds = 0;
                 entry.ReconnectAttempts = 0;
-                entry.ReconnectExpiresAtUnixSeconds = now + RECONServerReconnectLeaseSystem.ReconnectGraceSeconds;
+                entry.ReconnectExpiresAtUnixSeconds = saved.WasAdmitted
+                    ? now + RECONServerReconnectLeaseSystem.ReconnectGraceSeconds : 0;
                 entry.RecoverySnapshot = saved.Snapshot;
                 entry.HasRecoverySnapshot = true;
                 entry.RecoveryWasEliminated = saved.WasEliminated || saved.Snapshot.Vitals.IsEliminated;
-                entry.IsAdmitted = !entry.RecoveryWasEliminated;
+                entry.IsAdmitted = saved.WasAdmitted && !entry.RecoveryWasEliminated;
                 entries[rosterIndex] = entry;
             }
             return true;
