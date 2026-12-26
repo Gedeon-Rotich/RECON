@@ -1,0 +1,503 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Npgsql;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton<CoordinatorConfig>();
+builder.Services.AddHttpClient<EdgegapClient>();
+builder.Services.AddHostedService<RecoveryWorker>();
+var app = builder.Build();
+
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
+
+app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, EdgegapClient edgegap,
+    CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<Heartbeat>(request.Body, JsonOptions, ct);
+    if (body is null || !SafeId(matchId) || body.matchId != matchId ||
+        string.IsNullOrWhiteSpace(body.environmentId) ||
+        !string.Equals(request.Query["environmentId"], body.environmentId, StringComparison.Ordinal) ||
+        string.IsNullOrWhiteSpace(body.serverInstanceId) ||
+        body.serverGeneration < 1 || body.externalUdpPort is < 1 or > 65535 ||
+        !IPAddress.TryParse(body.publicIp, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+        return Results.BadRequest(new { error = "Invalid heartbeat identity or endpoint." });
+
+    var instanceHeader = request.Headers["X-RECON-Server-Instance"].ToString();
+    var generationHeader = request.Headers["X-RECON-Server-Generation"].ToString();
+    if (instanceHeader != body.serverInstanceId ||
+        !int.TryParse(generationHeader, out var headerGeneration) ||
+        headerGeneration != body.serverGeneration)
+        return Results.Unauthorized();
+
+    ProviderDeployment? deployment;
+    try { deployment = await edgegap.GetDeploymentAsync(body.serverInstanceId, ct); }
+    catch { return Results.StatusCode(503); }
+    if (deployment is null || deployment.App != config.EdgegapApplication ||
+        deployment.Version != config.EdgegapVersion ||
+        deployment.PublicIp != body.publicIp || deployment.ExternalPort != body.externalUdpPort ||
+        !deployment.Ready)
+        return Results.Conflict(new { error = "Heartbeat endpoint does not match a ready Edgegap deployment." });
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    var row = await ReadMatchAsync(conn, tx, matchId, body.environmentId, ct);
+    var now = DateTimeOffset.UtcNow;
+
+    if (row is null)
+    {
+        if (body.serverGeneration != 1) return Results.Conflict(new { error = "First server generation must be 1." });
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO recon_matches
+            (match_id, environment_id, state, active_generation, active_instance_id,
+             edgegap_request_id, public_ip, external_port, last_heartbeat_utc,
+             latitude, longitude, updated_at_utc)
+            VALUES (@m,@e,'active',@g,@i,@i,@ip,@p,@h,@lat,@lon,@h)
+            """, conn, tx);
+        AddMatchParams(insert, matchId, body.environmentId, body.serverGeneration,
+            body.serverInstanceId, body.publicIp, body.externalUdpPort, now, deployment.Latitude, deployment.Longitude);
+        await insert.ExecuteNonQueryAsync(ct);
+    }
+    else if (row.State == "closed")
+        return Results.Conflict(new { error = "Match is closed." });
+    else if (row.PendingGeneration == body.serverGeneration &&
+             row.PendingInstanceId == body.serverInstanceId)
+    {
+        await using var promote = new NpgsqlCommand("""
+            UPDATE recon_matches SET state='active', active_generation=@g, active_instance_id=@i,
+              edgegap_request_id=@i, public_ip=@ip, external_port=@p, last_heartbeat_utc=@h,
+              latitude=@lat, longitude=@lon, pending_generation=NULL, pending_instance_id=NULL,
+              recovery_started_at_utc=NULL, updated_at_utc=@h
+            WHERE match_id=@m AND environment_id=@e AND pending_generation=@g AND pending_instance_id=@i
+            """, conn, tx);
+        AddMatchParams(promote, matchId, body.environmentId, body.serverGeneration,
+            body.serverInstanceId, body.publicIp, body.externalUdpPort, now, deployment.Latitude, deployment.Longitude);
+        if (await promote.ExecuteNonQueryAsync(ct) != 1)
+            return Results.Conflict(new { error = "Replacement generation was not promoted." });
+    }
+    else if (row.ActiveGeneration == body.serverGeneration &&
+             row.ActiveInstanceId == body.serverInstanceId)
+    {
+        await using var update = new NpgsqlCommand("""
+            UPDATE recon_matches SET last_heartbeat_utc=@h, public_ip=@ip, external_port=@p,
+              latitude=@lat, longitude=@lon, updated_at_utc=@h
+            WHERE match_id=@m AND environment_id=@e AND active_generation=@g AND active_instance_id=@i AND state='active'
+            """, conn, tx);
+        AddMatchParams(update, matchId, body.environmentId, body.serverGeneration,
+            body.serverInstanceId, body.publicIp, body.externalUdpPort, now, deployment.Latitude, deployment.Longitude);
+        await update.ExecuteNonQueryAsync(ct);
+    }
+    else
+        return Results.Conflict(new { error = "This server generation has been fenced." });
+
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { accepted = true, serverGeneration = body.serverGeneration });
+});
+
+app.MapGet("/v1/matches/{matchId}/recovery-assignment", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.LookupToken)) return Results.Unauthorized();
+    var environmentId = request.Query["environmentId"].ToString();
+    if (!SafeId(matchId) || string.IsNullOrWhiteSpace(environmentId)) return Results.BadRequest();
+    await using var conn = await db.OpenConnectionAsync(ct);
+    var row = await ReadMatchAsync(conn, null, matchId, environmentId, ct);
+    if (row is null) return Results.NotFound();
+    var status = row.State switch
+    {
+        "active" when row.LastHeartbeatUtc > DateTimeOffset.UtcNow.AddSeconds(-15) => "active",
+        "active" => "recovering",
+        "recovering" => "recovering",
+        _ => "closed"
+    };
+    return Results.Ok(new
+    {
+        matchId, environmentId, status,
+        generation = row.ActiveGeneration,
+        ip = status == "active" ? row.PublicIp : null,
+        port = status == "active" ? row.ExternalPort : 0,
+        updatedAtUnixSeconds = row.UpdatedAtUtc.ToUnixTimeSeconds()
+    });
+});
+
+app.MapGet("/v1/matches/{matchId}/checkpoint", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
+    var environmentId = request.Query["environmentId"].ToString();
+    if (!TryServerIdentity(request, out var instance, out var generation) ||
+        !SafeId(matchId) || string.IsNullOrWhiteSpace(environmentId)) return Results.Unauthorized();
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    var row = await ReadMatchAsync(conn, null, matchId, environmentId, ct);
+    if (row is null)
+    {
+        // First allocation: allow only generation 1 to initialize its own match record.
+        if (generation != 1) return Results.Conflict();
+        return Results.NotFound();
+    }
+    bool active = row.ActiveGeneration == generation && row.ActiveInstanceId == instance && row.State == "active";
+    bool pending = row.PendingGeneration == generation && row.PendingInstanceId == instance && row.State == "recovering";
+    if (!active && !pending) return Results.Conflict();
+    await using var cmd = new NpgsqlCommand("""
+        SELECT envelope FROM recon_checkpoints WHERE match_id=@m AND environment_id=@e
+        """, conn);
+    cmd.Parameters.AddWithValue("m", matchId);
+    cmd.Parameters.AddWithValue("e", environmentId);
+    var value = await cmd.ExecuteScalarAsync(ct);
+    if (value is not byte[] bytes) return Results.NotFound();
+    return Results.Text(Encoding.UTF8.GetString(bytes), "application/json");
+});
+
+app.MapPut("/v1/matches/{matchId}/checkpoint", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
+    var environmentId = request.Query["environmentId"].ToString();
+    if (!TryServerIdentity(request, out var instance, out var generation) ||
+        !int.TryParse(request.Headers["X-RECON-Checkpoint-Sequence"], out var sequence) ||
+        sequence < 1 || !SafeId(matchId) || string.IsNullOrWhiteSpace(environmentId))
+        return Results.BadRequest();
+    if (request.ContentLength is > 10_485_760) return Results.StatusCode(413);
+    using var reader = new StreamReader(request.Body, Encoding.UTF8);
+    var envelope = await reader.ReadToEndAsync(ct);
+    if (Encoding.UTF8.GetByteCount(envelope) is 0 or > 10_485_760) return Results.StatusCode(413);
+    try
+    {
+        using var doc = JsonDocument.Parse(envelope);
+        var payload = doc.RootElement.GetProperty("Payload").GetString();
+        using var payloadDoc = JsonDocument.Parse(payload ?? "");
+        if (payloadDoc.RootElement.GetProperty("Sequence").GetInt32() != sequence ||
+            payloadDoc.RootElement.GetProperty("MatchId").GetString() != matchId ||
+            payloadDoc.RootElement.GetProperty("EnvironmentId").GetString() != environmentId)
+            return Results.BadRequest(new { error = "Checkpoint identity or sequence mismatch." });
+    }
+    catch { return Results.BadRequest(new { error = "Invalid signed checkpoint envelope." }); }
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    var row = await ReadMatchAsync(conn, tx, matchId, environmentId, ct, true);
+    if (row is null || row.State != "active" || row.ActiveGeneration != generation ||
+        row.ActiveInstanceId != instance) return Results.Conflict();
+    await using var cmd = new NpgsqlCommand("""
+        INSERT INTO recon_checkpoints(match_id, environment_id, sequence, envelope, updated_at_utc)
+        VALUES (@m,@e,@s,@b,now())
+        ON CONFLICT (match_id, environment_id) DO UPDATE
+        SET sequence=EXCLUDED.sequence, envelope=EXCLUDED.envelope, updated_at_utc=now()
+        WHERE recon_checkpoints.sequence < EXCLUDED.sequence
+        """, conn, tx);
+    cmd.Parameters.AddWithValue("m", matchId);
+    cmd.Parameters.AddWithValue("e", environmentId);
+    cmd.Parameters.AddWithValue("s", sequence);
+    cmd.Parameters.AddWithValue("b", Encoding.UTF8.GetBytes(envelope));
+    if (await cmd.ExecuteNonQueryAsync(ct) != 1) return Results.Conflict();
+    await tx.CommitAsync(ct);
+    return Results.NoContent();
+});
+
+app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
+    var environmentId = request.Query["environmentId"].ToString();
+    if (!TryServerIdentity(request, out var instance, out var generation) ||
+        !SafeId(matchId) || string.IsNullOrWhiteSpace(environmentId)) return Results.Unauthorized();
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    var row = await ReadMatchAsync(conn, tx, matchId, environmentId, ct, true);
+    if (row is null || row.State != "active" || row.ActiveGeneration != generation ||
+        row.ActiveInstanceId != instance) return Results.Conflict();
+    await using (var del = new NpgsqlCommand(
+        "DELETE FROM recon_checkpoints WHERE match_id=@m AND environment_id=@e", conn, tx))
+    {
+        del.Parameters.AddWithValue("m", matchId);
+        del.Parameters.AddWithValue("e", environmentId);
+        await del.ExecuteNonQueryAsync(ct);
+    }
+    await using (var close = new NpgsqlCommand("""
+        UPDATE recon_matches SET state='closed', updated_at_utc=now()
+        WHERE match_id=@m AND environment_id=@e AND active_generation=@g AND active_instance_id=@i
+        """, conn, tx))
+    {
+        close.Parameters.AddWithValue("m", matchId);
+        close.Parameters.AddWithValue("e", environmentId);
+        close.Parameters.AddWithValue("g", generation);
+        close.Parameters.AddWithValue("i", instance);
+        await close.ExecuteNonQueryAsync(ct);
+    }
+    await tx.CommitAsync(ct);
+    return Results.NoContent();
+});
+
+await app.RunAsync();
+
+static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+static bool Auth(HttpRequest request, string expected)
+{
+    var value = request.Headers.Authorization.ToString();
+    if (!value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return false;
+    var supplied = Encoding.UTF8.GetBytes(value[7..].Trim());
+    var known = Encoding.UTF8.GetBytes(expected);
+    return supplied.Length == known.Length && CryptographicOperations.FixedTimeEquals(supplied, known);
+}
+
+static bool TryServerIdentity(HttpRequest request, out string instance, out int generation)
+{
+    instance = request.Headers["X-RECON-Server-Instance"].ToString();
+    return int.TryParse(request.Headers["X-RECON-Server-Generation"], out generation) &&
+           generation > 0 && !string.IsNullOrWhiteSpace(instance) && instance.Length <= 128;
+}
+
+static bool SafeId(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64 &&
+    value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_');
+
+static void AddMatchParams(NpgsqlCommand cmd, string match, string env, int gen, string instance,
+    string ip, int port, DateTimeOffset now, double? lat, double? lon)
+{
+    cmd.Parameters.AddWithValue("m", match);
+    cmd.Parameters.AddWithValue("e", env);
+    cmd.Parameters.AddWithValue("g", gen);
+    cmd.Parameters.AddWithValue("i", instance);
+    cmd.Parameters.AddWithValue("ip", ip);
+    cmd.Parameters.AddWithValue("p", port);
+    cmd.Parameters.AddWithValue("h", now);
+    cmd.Parameters.AddWithValue("lat", (object?)lat ?? DBNull.Value);
+    cmd.Parameters.AddWithValue("lon", (object?)lon ?? DBNull.Value);
+}
+
+static async Task<MatchRow?> ReadMatchAsync(NpgsqlConnection conn, NpgsqlTransaction? tx,
+    string match, string env, CancellationToken ct, bool forUpdate = false)
+{
+    await using var cmd = new NpgsqlCommand("""
+        SELECT state, active_generation, active_instance_id, pending_generation, pending_instance_id,
+               public_ip, external_port, last_heartbeat_utc, updated_at_utc, latitude, longitude
+        FROM recon_matches WHERE match_id=@m AND environment_id=@e
+        """ + (forUpdate ? " FOR UPDATE" : ""), conn, tx);
+    cmd.Parameters.AddWithValue("m", match);
+    cmd.Parameters.AddWithValue("e", env);
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    if (!await reader.ReadAsync(ct)) return null;
+    return new MatchRow(reader.GetString(0), reader.GetInt32(1), reader.GetString(2),
+        reader.IsDBNull(3) ? null : reader.GetInt32(3),
+        reader.IsDBNull(4) ? null : reader.GetString(4),
+        reader.IsDBNull(5) ? null : reader.GetString(5),
+        reader.IsDBNull(6) ? null : reader.GetInt32(6),
+        reader.GetFieldValue<DateTimeOffset>(7), reader.GetFieldValue<DateTimeOffset>(8),
+        reader.IsDBNull(9) ? null : reader.GetDouble(9), reader.IsDBNull(10) ? null : reader.GetDouble(10));
+}
+
+sealed record MatchRow(string State, int ActiveGeneration, string ActiveInstanceId,
+    int? PendingGeneration, string? PendingInstanceId, string? PublicIp, int? ExternalPort,
+    DateTimeOffset LastHeartbeatUtc, DateTimeOffset UpdatedAtUtc, double? Latitude, double? Longitude);
+
+sealed class Heartbeat
+{
+    public string matchId { get; set; } = "";
+    public string environmentId { get; set; } = "";
+    public string serverInstanceId { get; set; } = "";
+    public int serverGeneration { get; set; }
+    public string publicIp { get; set; } = "";
+    public int externalUdpPort { get; set; }
+    public int checkpointSequence { get; set; }
+    public long sentAtUnixSeconds { get; set; }
+}
+
+sealed class CoordinatorConfig
+{
+    public string Database { get; } = Required("DATABASE_URL");
+    public string ServerToken { get; } = Required("RECON_SERVER_API_TOKEN");
+    public string LookupToken { get; } = Required("RECON_RECOVERY_LOOKUP_API_TOKEN");
+    public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
+    public string EdgegapApplication { get; } = Required("EDGEGAP_APPLICATION");
+    public string EdgegapVersion { get; } = Required("EDGEGAP_VERSION");
+    public string EdgegapPortName { get; } = Environment.GetEnvironmentVariable("EDGEGAP_PORT_NAME") ?? "gameport";
+    public string CheckpointUrl { get; } = Required("RECON_CHECKPOINT_API_URL");
+    public string AdmissionSecret { get; } = Required("RECON_ADMISSION_HMAC_SECRET");
+    public string UnityProjectId { get; } = Required("UNITY_PROJECT_ID");
+    public string UnityEnvironmentId { get; } = Required("UNITY_ENVIRONMENT_ID");
+    public string UnityServiceKeyId { get; } = Required("UNITY_SERVICE_ACCOUNT_KEY_ID");
+    public string UnityServiceSecret { get; } = Required("UNITY_SERVICE_ACCOUNT_SECRET");
+    public string Environment => UnityEnvironmentId;
+    public static string Required(string key) => Environment.GetEnvironmentVariable(key) ??
+        throw new InvalidOperationException("Missing environment variable " + key);
+}
+
+sealed class ProviderDeployment
+{
+    public string App { get; init; } = "";
+    public string Version { get; init; } = "";
+    public string PublicIp { get; init; } = "";
+    public int ExternalPort { get; init; }
+    public bool Ready { get; init; }
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+}
+
+sealed class EdgegapClient(HttpClient http, CoordinatorConfig config)
+{
+    public async Task<ProviderDeployment?> GetDeploymentAsync(string id, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.edgegap.com/v1/status/" + Uri.EscapeDataString(id));
+        req.Headers.Authorization = new AuthenticationHeaderValue("token", config.EdgegapToken);
+        using var res = await http.SendAsync(req, ct);
+        if (res.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!res.IsSuccessStatusCode) throw new InvalidOperationException("Edgegap status lookup failed.");
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        string app = root.TryGetProperty("app_name", out var av) ? av.GetString() ?? "" : "";
+        string version = root.TryGetProperty("app_version", out var vv) ? vv.GetString() ?? "" : "";
+        string ip = root.TryGetProperty("public_ip", out var ipv) ? ipv.GetString() ?? "" : "";
+        string state = root.TryGetProperty("current_status", out var sv) ? sv.GetString() ?? "" : "";
+        int port = 0;
+        if (root.TryGetProperty("ports", out var ports) && ports.TryGetProperty(config.EdgegapPortName, out var portObj) &&
+            portObj.TryGetProperty("external", out var ext)) port = ext.GetInt32();
+        double? lat = null, lon = null;
+        if (root.TryGetProperty("location", out var location))
+        {
+            if (location.TryGetProperty("latitude", out var latV)) lat = latV.GetDouble();
+            if (location.TryGetProperty("longitude", out var lonV)) lon = lonV.GetDouble();
+        }
+        return new ProviderDeployment { App = app, Version = version, PublicIp = ip, ExternalPort = port,
+            Ready = string.Equals(state, "Ready", StringComparison.OrdinalIgnoreCase), Latitude = lat, Longitude = lon };
+    }
+
+    public async Task<string> DeployReplacementAsync(string matchId, string environmentId, int generation,
+        double latitude, double longitude, CancellationToken ct)
+    {
+        var variables = new[]
+        {
+            Env("MATCH_ID", matchId), Env("UNITY_PROJECT_ID", config.UnityProjectId),
+            Env("UNITY_ENVIRONMENT_ID", environmentId), Env("RECON_SERVER_GENERATION", generation.ToString()),
+            Env("RECON_EXPECT_CHECKPOINT", "true"), Env("RECON_CHECKPOINT_API_URL", config.CheckpointUrl),
+            Env("RECON_CHECKPOINT_API_TOKEN", config.ServerToken, true),
+            Env("RECON_ADMISSION_HMAC_SECRET", config.AdmissionSecret, true),
+            Env("UNITY_SERVICE_ACCOUNT_KEY_ID", config.UnityServiceKeyId, true),
+            Env("UNITY_SERVICE_ACCOUNT_SECRET", config.UnityServiceSecret, true)
+        };
+        var body = new
+        {
+            application = config.EdgegapApplication,
+            version = config.EdgegapVersion,
+            users = new[] { new { user_type = "geo_coordinates", user_data = new { latitude, longitude } } },
+            environment_variables = variables,
+            tags = new[] { "recon", "recovery", "match-" + matchId, "generation-" + generation }
+        };
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.edgegap.com/v2/deployments");
+        req.Headers.Authorization = new AuthenticationHeaderValue("token", config.EdgegapToken);
+        req.Content = JsonContent.Create(body);
+        using var res = await http.SendAsync(req, ct);
+        var responseBody = await res.Content.ReadAsStringAsync(ct);
+        if (res.StatusCode != HttpStatusCode.Accepted)
+            throw new InvalidOperationException("Edgegap replacement allocation failed (HTTP " + (int)res.StatusCode + "): " + responseBody);
+        using var doc = JsonDocument.Parse(responseBody);
+        return doc.RootElement.GetProperty("request_id").GetString() ??
+            throw new InvalidOperationException("Edgegap did not return a deployment request ID.");
+    }
+
+    private static object Env(string key, string value, bool hidden = false) =>
+        new { key, value, is_hidden = hidden };
+}
+
+sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await ScanAsync(stoppingToken); }
+            catch (Exception ex) { logger.LogError(ex, "RECON recovery scan failed"); }
+            await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
+        }
+    }
+
+    private async Task ScanAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var config = scope.ServiceProvider.GetRequiredService<CoordinatorConfig>();
+        var db = NpgsqlDataSource.Create(config.Database);
+        var edgegap = scope.ServiceProvider.GetRequiredService<EdgegapClient>();
+        await using (db)
+        await using (var conn = await db.OpenConnectionAsync(ct))
+        {
+            await using var cmd = new NpgsqlCommand("""
+                SELECT match_id, environment_id, active_generation, active_instance_id,
+                       latitude, longitude, recovery_started_at_utc
+                FROM recon_matches
+                WHERE state='active' AND last_heartbeat_utc < now() - interval '15 seconds'
+                LIMIT 20
+                """, conn);
+            var stale = new List<(string Match,string Env,int Gen,string Instance,double? Lat,double? Lon)>();
+            await using (var reader = await cmd.ExecuteReaderAsync(ct))
+                while (await reader.ReadAsync(ct))
+                    stale.Add((reader.GetString(0), reader.GetString(1), reader.GetInt32(2),
+                        reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetDouble(4),
+                        reader.IsDBNull(5) ? null : reader.GetDouble(5)));
+
+            foreach (var item in stale)
+            {
+                if (item.Lat is null || item.Lon is null)
+                {
+                    await CloseAsync(conn, item.Match, item.Env, ct);
+                    continue;
+                }
+                int next = item.Gen + 1;
+                await using var lockCmd = new NpgsqlCommand("""
+                    UPDATE recon_matches SET state='recovering', pending_generation=@g,
+                      pending_instance_id='allocating', recovery_started_at_utc=now(), updated_at_utc=now()
+                    WHERE match_id=@m AND environment_id=@e AND state='active'
+                      AND active_generation=@old AND last_heartbeat_utc < now() - interval '15 seconds'
+                    RETURNING match_id
+                    """, conn);
+                lockCmd.Parameters.AddWithValue("g", next);
+                lockCmd.Parameters.AddWithValue("m", item.Match);
+                lockCmd.Parameters.AddWithValue("e", item.Env);
+                lockCmd.Parameters.AddWithValue("old", item.Gen);
+                if (await lockCmd.ExecuteScalarAsync(ct) is null) continue;
+
+                try
+                {
+                    string requestId = await edgegap.DeployReplacementAsync(item.Match, item.Env,
+                        next, item.Lat.Value, item.Lon.Value, ct);
+                    await using var save = new NpgsqlCommand("""
+                        UPDATE recon_matches SET pending_instance_id=@i, edgegap_pending_request_id=@i,
+                          updated_at_utc=now()
+                        WHERE match_id=@m AND environment_id=@e AND state='recovering' AND pending_generation=@g
+                        """, conn);
+                    save.Parameters.AddWithValue("i", requestId);
+                    save.Parameters.AddWithValue("m", item.Match);
+                    save.Parameters.AddWithValue("e", item.Env);
+                    save.Parameters.AddWithValue("g", next);
+                    await save.ExecuteNonQueryAsync(ct);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Replacement allocation failed for match {MatchId}", item.Match);
+                    await CloseAsync(conn, item.Match, item.Env, ct);
+                }
+            }
+
+            await using var expired = new NpgsqlCommand("""
+                UPDATE recon_matches SET state='closed', pending_generation=NULL, pending_instance_id=NULL,
+                  updated_at_utc=now()
+                WHERE state='recovering' AND recovery_started_at_utc < now() - interval '60 seconds'
+                """, conn);
+            await expired.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task CloseAsync(NpgsqlConnection conn, string match, string env, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE recon_matches SET state='closed', pending_generation=NULL, pending_instance_id=NULL,
+              updated_at_utc=now() WHERE match_id=@m AND environment_id=@e
+            """, conn);
+        cmd.Parameters.AddWithValue("m", match);
+        cmd.Parameters.AddWithValue("e", env);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+}
