@@ -52,7 +52,7 @@ The service must verify the instance and generation against a trusted allocation
 
 `GET /v1/matches/{matchId}/recovery-assignment?environmentId={environmentId}`
 
-Cloud Code calls this endpoint using the recovery API token after independently verifying that the authenticated caller appears exactly once in the official Matchmaker result for the same match and environment.
+Cloud Code calls this endpoint using a dedicated read-only recovery lookup token after independently verifying that the authenticated caller appears exactly once in the official Matchmaker result for the same match and environment.
 
 Response JSON:
 - `matchId`, `environmentId`
@@ -76,7 +76,8 @@ Deploy `RECONAdmissionCredentialModule.cs` with both endpoints:
 Add these Cloud Code Secret Manager secrets:
 - `RECON_ADMISSION_HMAC_SECRET`
 - `RECON_CHECKPOINT_API_URL`
-- `RECON_CHECKPOINT_API_TOKEN`
+- `RECON_CHECKPOINT_API_TOKEN` (server-only read/write/heartbeat token)
+- `RECON_RECOVERY_LOOKUP_API_TOKEN` (Cloud Code read-only lookup token)
 
 The C# module verifies the caller against Matchmaker before it requests the recovery assignment. The token and endpoint are never returned to the client. The existing admission credential function continues to issue a fresh five-minute one-use credential for the recovered server.
 
