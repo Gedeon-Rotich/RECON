@@ -17,6 +17,153 @@ var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
+app.MapPost("/v1/matchmaking/reservations/{action}", async (
+    string action, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.MatchmakingToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<MatchmakingReservationRequest>(request.Body, jsonOptions, ct);
+    if (body is null || !SafeId(body.environmentId) || !SafeId(body.hostPlayerId) ||
+        !SafeId(body.partySessionId) || body.rosterHash is null ||
+        body.rosterHash.Length != 64 || !body.rosterHash.All(Uri.IsHexDigit))
+        return Results.BadRequest(new { error = "Invalid reservation identity or roster hash." });
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    if (action == "reserve")
+    {
+        // Serialize reservations for this authenticated host. The Cloud Code service token
+        // is never exposed to the client; Lobby membership/host checks happen before this call.
+        await using (var hostLock = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", conn, tx))
+        {
+            hostLock.Parameters.AddWithValue("key", body.environmentId + ":" + body.hostPlayerId);
+            await hostLock.ExecuteNonQueryAsync(ct);
+        }
+        await using (var read = new NpgsqlCommand("""
+            SELECT reservation_id, party_session_id, roster_hash, status, lease_token,
+                   lease_expires_at_utc, ticket_id
+            FROM recon_matchmaking_reservations
+            WHERE environment_id=@e AND host_player_id=@h
+              AND status IN ('reserved','creating','uncertain','created')
+            FOR UPDATE
+            """, conn, tx))
+        {
+            read.Parameters.AddWithValue("e", body.environmentId);
+            read.Parameters.AddWithValue("h", body.hostPlayerId);
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                var existingId = reader.GetGuid(0);
+                var existingParty = reader.GetString(1);
+                var existingHash = reader.GetString(2);
+                var existingStatus = reader.GetString(3);
+                var token = reader.IsDBNull(4) ? null : reader.GetString(4);
+                var expires = reader.IsDBNull(5) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(5);
+                var ticket = reader.IsDBNull(6) ? null : reader.GetString(6);
+                await reader.CloseAsync();
+                if (existingParty != body.partySessionId || existingHash != body.rosterHash)
+                    return Results.Conflict(new { error = "This party leader already has an active reservation for a different party or roster." });
+                if (existingStatus == "reserved" && expires <= DateTimeOffset.UtcNow)
+                {
+                    token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                    await using var renew = new NpgsqlCommand("""
+                        UPDATE recon_matchmaking_reservations
+                        SET lease_token=@t, lease_expires_at_utc=now()+interval '30 seconds', updated_at_utc=now()
+                        WHERE reservation_id=@id AND status='reserved'
+                        """, conn, tx);
+                    renew.Parameters.AddWithValue("t", token);
+                    renew.Parameters.AddWithValue("id", existingId);
+                    await renew.ExecuteNonQueryAsync(ct);
+                }
+                await tx.CommitAsync(ct);
+                return Results.Ok(new { reservationId = existingId, status = existingStatus,
+                    reservationToken = existingStatus == "reserved" ? token : null, ticketId = ticket });
+            }
+        }
+
+        await using (var insert = new NpgsqlCommand("""
+            INSERT INTO recon_matchmaking_reservations
+              (environment_id, host_player_id, party_session_id, roster_hash, status,
+               lease_token, lease_expires_at_utc, created_at_utc, updated_at_utc)
+            VALUES (@e,@h,@p,@r,'reserved',@t,now()+interval '30 seconds',now(),now())
+            RETURNING reservation_id
+            """, conn, tx))
+        {
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            insert.Parameters.AddWithValue("e", body.environmentId);
+            insert.Parameters.AddWithValue("h", body.hostPlayerId);
+            insert.Parameters.AddWithValue("p", body.partySessionId);
+            insert.Parameters.AddWithValue("r", body.rosterHash.ToLowerInvariant());
+            insert.Parameters.AddWithValue("t", token);
+            try
+            {
+                var id = (Guid)(await insert.ExecuteScalarAsync(ct) ?? throw new InvalidOperationException("Reservation insert returned no ID."));
+                await tx.CommitAsync(ct);
+                return Results.Ok(new { reservationId = id, status = "reserved", reservationToken = token, ticketId = (string?)null });
+            }
+            catch (PostgresException ex) when (ex.SqlState == "23505")
+            {
+                return Results.Conflict(new { error = "An active party reservation already exists." });
+            }
+        }
+    }
+
+    if (body.reservationId == Guid.Empty || string.IsNullOrWhiteSpace(body.reservationToken))
+        return Results.BadRequest(new { error = "Reservation ID and token are required." });
+
+    string targetStatus = action switch
+    {
+        "begin" => "creating",
+        "complete" => "created",
+        "uncertain" => "uncertain",
+        "reject" => "released",
+        _ => ""
+    };
+    if (targetStatus.Length == 0) return Results.BadRequest(new { error = "Unsupported reservation action." });
+    if (action == "complete" && string.IsNullOrWhiteSpace(body.ticketId))
+        return Results.BadRequest(new { error = "A Matchmaker ticket ID is required." });
+
+    var sql = action switch
+    {
+        "begin" => """
+            UPDATE recon_matchmaking_reservations SET status='creating', updated_at_utc=now()
+            WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+              AND party_session_id=@p AND status='reserved' AND lease_token=@t
+              AND lease_expires_at_utc > now()
+            """,
+        "complete" => """
+            UPDATE recon_matchmaking_reservations SET status='created', ticket_id=@ticket,
+              lease_token=NULL, lease_expires_at_utc=NULL, updated_at_utc=now()
+            WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+              AND party_session_id=@p AND status='creating' AND lease_token=@t
+            """,
+        "uncertain" => """
+            UPDATE recon_matchmaking_reservations SET status='uncertain',
+              lease_token=NULL, lease_expires_at_utc=NULL, updated_at_utc=now()
+            WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+              AND party_session_id=@p AND status='creating' AND lease_token=@t
+            """,
+        _ => """
+            UPDATE recon_matchmaking_reservations SET status='released',
+              lease_token=NULL, lease_expires_at_utc=NULL, updated_at_utc=now()
+            WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+              AND party_session_id=@p AND status IN ('reserved','creating') AND lease_token=@t
+            """
+    };
+    await using var update = new NpgsqlCommand(sql, conn, tx);
+    update.Parameters.AddWithValue("id", body.reservationId);
+    update.Parameters.AddWithValue("e", body.environmentId);
+    update.Parameters.AddWithValue("h", body.hostPlayerId);
+    update.Parameters.AddWithValue("p", body.partySessionId);
+    update.Parameters.AddWithValue("t", body.reservationToken);
+    if (action == "complete") update.Parameters.AddWithValue("ticket", body.ticketId!);
+    if (await update.ExecuteNonQueryAsync(ct) != 1)
+        return Results.Conflict(new { error = "Reservation state or ownership changed; no transition was applied." });
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { reservationId = body.reservationId, status = targetStatus,
+        ticketId = action == "complete" ? body.ticketId : null });
+});
+
 app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
     string matchId, HttpRequest request, NpgsqlDataSource db, EdgegapClient edgegap,
     CoordinatorConfig config, CancellationToken ct) =>
@@ -314,6 +461,17 @@ sealed record MatchRow(string State, int ActiveGeneration, string ActiveInstance
     int? PendingGeneration, string? PendingInstanceId, string? PublicIp, int? ExternalPort,
     DateTimeOffset LastHeartbeatUtc, DateTimeOffset UpdatedAtUtc, double? Latitude, double? Longitude);
 
+sealed class MatchmakingReservationRequest
+{
+    public string environmentId { get; set; } = "";
+    public string hostPlayerId { get; set; } = "";
+    public string partySessionId { get; set; } = "";
+    public string? rosterHash { get; set; }
+    public Guid reservationId { get; set; }
+    public string? reservationToken { get; set; }
+    public string? ticketId { get; set; }
+}
+
 sealed class Heartbeat
 {
     public string matchId { get; set; } = "";
@@ -343,6 +501,7 @@ sealed class CoordinatorConfig
     public string Database { get; } = Required("DATABASE_CONNECTION_STRING");
     public string ServerToken { get; } = Required("RECON_SERVER_API_TOKEN");
     public string LookupToken { get; } = Required("RECON_RECOVERY_LOOKUP_API_TOKEN");
+    public string MatchmakingToken { get; } = Required("RECON_MATCHMAKING_API_TOKEN");
     public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
     public string EdgegapApplication { get; } = Required("EDGEGAP_APPLICATION");
     public string EdgegapVersion { get; } = Required("EDGEGAP_VERSION");
