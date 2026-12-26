@@ -44,7 +44,7 @@ Source only. The module project scaffold, package restore, deployment, Secret Ma
 The same module source also exposes `GetMatchRecoveryAssignment`. It:
 - Derives the player identity from `IExecutionContext.PlayerId`.
 - Fetches the official Matchmaker results and verifies the caller appears exactly once in the requested match and environment.
-- Reads `RECON_CHECKPOINT_API_URL` and `RECON_CHECKPOINT_API_TOKEN` from Cloud Code Secret Manager.
+- Reads `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN` (read-only; do not reuse the dedicated-server token) from Cloud Code Secret Manager.
 - Calls the external recovery API and validates the returned match/environment identity, state, generation and endpoint.
 - Returns only the recovery state and current public endpoint; it never returns the service token.
 
