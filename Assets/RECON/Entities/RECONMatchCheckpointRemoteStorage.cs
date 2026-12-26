@@ -23,6 +23,10 @@ namespace RECON.Entities
         public const string BaseUrlEnvironmentVariable = "RECON_CHECKPOINT_API_URL";
         public const string TokenEnvironmentVariable = "RECON_CHECKPOINT_API_TOKEN";
 
+        public static bool HasAnyConfiguration =>
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BaseUrlEnvironmentVariable)) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TokenEnvironmentVariable));
+
         public static bool IsConfigured =>
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BaseUrlEnvironmentVariable)) &&
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TokenEnvironmentVariable));
