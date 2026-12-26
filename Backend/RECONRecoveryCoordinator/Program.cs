@@ -85,7 +85,7 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
         await using var promote = new NpgsqlCommand("""
             UPDATE recon_matches SET state='active', active_generation=@g, active_instance_id=@i,
               edgegap_request_id=@i, public_ip=@ip, external_port=@p, last_heartbeat_utc=@h,
-              latitude=@lat, longitude=@lon, pending_generation=NULL, pending_instance_id=NULL,
+              latitude=@lat, longitude=@lon, pending_generation=NULL, pending_instance_id=NULL, edgegap_pending_request_id=NULL,
               recovery_started_at_utc=NULL, updated_at_utc=@h
             WHERE match_id=@m AND environment_id=@e AND pending_generation=@g AND pending_instance_id=@i
             """, conn, tx);
@@ -528,7 +528,7 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                     logger.LogError(ex, "Replacement allocation failed for match {MatchId}", item.Match);
                     await using var closeFailedAllocation = new NpgsqlCommand("""
                         UPDATE recon_matches SET state='closed', pending_generation=NULL,
-                          pending_instance_id=NULL, updated_at_utc=now()
+                          pending_instance_id=NULL, edgegap_pending_request_id=NULL, updated_at_utc=now()
                         WHERE match_id=@m AND environment_id=@e AND state='recovering' AND pending_generation=@g
                         """, conn);
                     closeFailedAllocation.Parameters.AddWithValue("m", item.Match);
