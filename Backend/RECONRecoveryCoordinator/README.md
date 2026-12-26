@@ -16,7 +16,8 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 
 - `DATABASE_CONNECTION_STRING`: Npgsql PostgreSQL connection string, for example `Host=db;Database=recon;Username=recon;Password=...;SSL Mode=Require`.
 - `RECON_SERVER_API_TOKEN`: long random bearer token for dedicated servers (heartbeat/checkpoint read-write).
-- `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code.
+- `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
+- `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
 - `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
