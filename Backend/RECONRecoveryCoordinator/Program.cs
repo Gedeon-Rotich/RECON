@@ -508,26 +508,32 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 lockCmd.Parameters.AddWithValue("old", item.Gen);
                 if (await lockCmd.ExecuteScalarAsync(ct) is null) continue;
 
+                string? allocatedRequestId = null;
                 try
                 {
-                    string requestId = await edgegap.DeployReplacementAsync(item.Match, item.Env,
+                    allocatedRequestId = await edgegap.DeployReplacementAsync(item.Match, item.Env,
                         next, item.Lat.Value, item.Lon.Value, ct);
                     await using var save = new NpgsqlCommand("""
                         UPDATE recon_matches SET pending_instance_id=@i, edgegap_pending_request_id=@i,
                           updated_at_utc=now()
                         WHERE match_id=@m AND environment_id=@e AND state='recovering' AND pending_generation=@g
                         """, conn);
-                    save.Parameters.AddWithValue("i", requestId);
+                    save.Parameters.AddWithValue("i", allocatedRequestId);
                     save.Parameters.AddWithValue("m", item.Match);
                     save.Parameters.AddWithValue("e", item.Env);
                     save.Parameters.AddWithValue("g", next);
                     int registered = await save.ExecuteNonQueryAsync(ct);
                     if (registered != 1)
-                        await edgegap.StopDeploymentAsync(requestId, ct);
+                        await edgegap.StopDeploymentAsync(allocatedRequestId, ct);
                 }
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "Replacement allocation failed for match {MatchId}", item.Match);
+                    if (!string.IsNullOrWhiteSpace(allocatedRequestId))
+                    {
+                        try { await edgegap.StopDeploymentAsync(allocatedRequestId, ct); }
+                        catch (Exception stopException) { logger.LogWarning(stopException, "Could not stop unregistered replacement {DeploymentId}", allocatedRequestId); }
+                    }
                     await using var closeFailedAllocation = new NpgsqlCommand("""
                         UPDATE recon_matches SET state='closed', pending_generation=NULL,
                           pending_instance_id=NULL, edgegap_pending_request_id=NULL, updated_at_utc=now()
