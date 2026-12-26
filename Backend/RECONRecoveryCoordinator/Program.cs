@@ -212,7 +212,8 @@ app.MapPut("/v1/matches/{matchId}/checkpoint", async (
 });
 
 app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
-    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config,
+    EdgegapClient edgegap, CancellationToken ct) =>
 {
     if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
     var environmentId = request.Query["environmentId"].ToString();
@@ -221,8 +222,9 @@ app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
     await using var conn = await db.OpenConnectionAsync(ct);
     await using var tx = await conn.BeginTransactionAsync(ct);
     var row = await ReadMatchAsync(conn, tx, matchId, environmentId, ct, true);
-    if (row is null || row.State != "active" || row.ActiveGeneration != generation ||
-        row.ActiveInstanceId != instance) return Results.Conflict();
+    if (row is null || (row.State != "active" && row.State != "recovering") ||
+        row.ActiveGeneration != generation || row.ActiveInstanceId != instance) return Results.Conflict();
+    string? pendingDeployment = row.PendingInstanceId == "allocating" ? null : row.PendingInstanceId;
     await using (var del = new NpgsqlCommand(
         "DELETE FROM recon_checkpoints WHERE match_id=@m AND environment_id=@e", conn, tx))
     {
@@ -231,8 +233,10 @@ app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
         await del.ExecuteNonQueryAsync(ct);
     }
     await using (var close = new NpgsqlCommand("""
-        UPDATE recon_matches SET state='closed', updated_at_utc=now()
+        UPDATE recon_matches SET state='closed', pending_generation=NULL, pending_instance_id=NULL,
+          edgegap_pending_request_id=NULL, updated_at_utc=now()
         WHERE match_id=@m AND environment_id=@e AND active_generation=@g AND active_instance_id=@i
+          AND state IN ('active','recovering')
         """, conn, tx))
     {
         close.Parameters.AddWithValue("m", matchId);
@@ -242,6 +246,11 @@ app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
         await close.ExecuteNonQueryAsync(ct);
     }
     await tx.CommitAsync(ct);
+    if (!string.IsNullOrWhiteSpace(pendingDeployment))
+    {
+        try { await edgegap.StopDeploymentAsync(pendingDeployment, ct); }
+        catch { /* Closed state fences the candidate even if provider cleanup must be retried. */ }
+    }
     return Results.NoContent();
 });
 
