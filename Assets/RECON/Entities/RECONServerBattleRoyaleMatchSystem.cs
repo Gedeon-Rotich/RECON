@@ -26,6 +26,10 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
+            if (SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var checkpointControl) &&
+                checkpointControl.RestoreBarrierActive)
+                return;
+
             var query = SystemAPI.QueryBuilder()
                 .WithAll<RECONPlayerTag, RECONPlayerVitals, RECONMatchRuntime,
                     RECONMatchConfig, GhostOwner>()
