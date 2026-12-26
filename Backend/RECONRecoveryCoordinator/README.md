@@ -6,7 +6,7 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 
 - Validates server heartbeats against Edgegap's deployment status API, including app/version, public IPv4 and mapped UDP port.
 - Stores match generation, active/pending deployment IDs, lease timestamps and the last Edgegap location in PostgreSQL.
-- Exposes fenced checkpoint GET/PUT/DELETE routes. A pending replacement may read the checkpoint, but only the promoted active generation may write or delete it.
+- Exposes fenced checkpoint GET/PUT/DELETE routes. A pending replacement may read the checkpoint, but only the promoted active generation may write or delete it. The service validates the checkpoint HMAC, schema, match/environment identity, sequence and 45-second age before accepting a write.
 - Exposes the read-only recovery assignment route for Cloud Code.
 - Detects a missing 15-second heartbeat and requests one replacement deployment in the same match identity and region.
 - Injects the same Matchmaker match ID, Unity service credentials, HMAC secret and checkpoint API credentials into the replacement.
