@@ -97,3 +97,9 @@ The repository implements the dedicated-server heartbeat, client recovery pollin
 No Edgegap deployment API call, hosting event hook, recovery coordinator database, or live failover test is included here. These require provider account configuration and a deployed backend.
 
 When an old server receives HTTP 409/412 on its heartbeat because a higher generation has been promoted, it marks its admission roster failed and requests disconnect for every connected client. The hosting control plane must still terminate the old deployment; this in-process fence is an additional split-brain safeguard, not a substitute for stopping the old container.
+
+## Edgegap API integration
+
+The coordinator uses Edgegap's documented deployment API: `POST https://api.edgegap.com/v2/deployments` with application, version, a geo-coordinate placement hint, tags and per-deployment environment variables. It verifies candidate readiness with `GET https://api.edgegap.com/v1/status/{request_id}` and requests graceful termination with `DELETE https://api.edgegap.com/v1/stop/{deployment_id}`.
+
+The server reads Edgegap's injected `ARBITRIUM_REQUEST_ID`, `ARBITRIUM_PUBLIC_IP` and `ARBITRIUM_PORT_GAMEPORT_EXTERNAL` when no explicit RECON overrides are set. The configured Edgegap app-version UDP port must be named `gameport` (or the coordinator's `EDGEGAP_PORT_NAME` and server port lookup must be changed together). See the official [Edgegap Dedicated Servers API](https://docs.edgegap.com/docs/api/dedicated-servers) and [deployment injected variables](https://docs.edgegap.com/learn/orchestration/deployments).
