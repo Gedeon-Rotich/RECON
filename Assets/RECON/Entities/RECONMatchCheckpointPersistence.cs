@@ -164,10 +164,35 @@ namespace RECON.Entities
                 .WithAll<RECONPlayerTag, RECONMatchRuntime>()
                 .Build();
             using var players = query.ToEntityArray(Allocator.Temp);
-            if (players.Length == 0) return;
-            foreach (var player in players)
-                state.EntityManager.SetComponentData(player, control.RestoredRuntime);
-            control.RestorePending = false;
+            if (control.RestorePending)
+            {
+                if (players.Length > 0)
+                {
+                    foreach (var player in players)
+                        state.EntityManager.SetComponentData(player, control.RestoredRuntime);
+                    control.RestorePending = false;
+                }
+            }
+
+            if (control.RestoreBarrierActive &&
+                SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var roster))
+            {
+                int expectedLivePlayers = 0;
+                int reconnectedPlayers = 0;
+                for (int i = 0; i < roster.Length; i++)
+                {
+                    var entry = roster[i];
+                    if (!entry.IsAdmitted || !entry.HasRecoverySnapshot || entry.RecoveryWasEliminated)
+                        continue;
+                    expectedLivePlayers++;
+                    if (entry.NetworkId > 0) reconnectedPlayers++;
+                }
+
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (reconnectedPlayers >= expectedLivePlayers ||
+                    now >= control.RestoreBarrierDeadlineUnixSeconds)
+                    control.RestoreBarrierActive = false;
+            }
             SystemAPI.SetSingleton(control);
         }
     }
