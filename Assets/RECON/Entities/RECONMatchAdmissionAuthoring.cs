@@ -29,6 +29,8 @@ namespace RECON.Entities
     public struct RECONMatchCheckpointControl : IComponentData
     {
         public bool RestorePending;
+        public bool RestoreBarrierActive;
+        public long RestoreBarrierDeadlineUnixSeconds;
         public int Sequence;
         public double LastSaveElapsed;
         public RECONMatchRuntime RestoredRuntime;
