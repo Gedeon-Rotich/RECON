@@ -151,10 +151,11 @@ namespace RECONAdmission
             if (secret == null || string.IsNullOrWhiteSpace(secret.Value))
                 throw new Exception("Match recovery service access is not configured.");
 
-            string baseUrl = Environment.GetEnvironmentVariable("RECON_CHECKPOINT_API_URL");
+            var baseUrlSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_URL");
+            string baseUrl = baseUrlSecret == null ? null : baseUrlSecret.Value;
             if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
                 baseUri.Scheme != Uri.UriSchemeHttps)
-                throw new Exception("The match recovery service URL is not configured.");
+                throw new Exception("The match recovery service URL is not configured in Secret Manager.");
 
             string recoveryUrl = baseUri.AbsoluteUri.TrimEnd('/') + "/v1/matches/" +
                 Uri.EscapeDataString(matchId) + "/recovery-assignment?environmentId=" +
