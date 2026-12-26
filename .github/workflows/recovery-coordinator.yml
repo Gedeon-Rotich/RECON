@@ -5,10 +5,12 @@ on:
     branches: [recon-code-completion]
     paths:
       - "Backend/RECONRecoveryCoordinator/**"
+      - "Backend/RECONRecoveryCoordinator.Tests/**"
       - ".github/workflows/recovery-coordinator.yml"
   pull_request:
     paths:
       - "Backend/RECONRecoveryCoordinator/**"
+      - "Backend/RECONRecoveryCoordinator.Tests/**"
       - ".github/workflows/recovery-coordinator.yml"
   workflow_dispatch:
 
@@ -16,16 +18,16 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - name: Restore
-        run: dotnet restore Backend/RECONRecoveryCoordinator/RECON.RecoveryCoordinator.csproj
-      - name: Build
+        run: dotnet restore Backend/RECONRecoveryCoordinator.Tests/RECON.RecoveryCoordinator.Tests.csproj
+      - name: Build coordinator
         run: dotnet build Backend/RECONRecoveryCoordinator/RECON.RecoveryCoordinator.csproj --configuration Release --no-restore
+      - name: Run unit tests
+        run: dotnet test Backend/RECONRecoveryCoordinator.Tests/RECON.RecoveryCoordinator.Tests.csproj --configuration Release --no-restore --logger "console;verbosity=normal"
