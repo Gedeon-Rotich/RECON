@@ -521,7 +521,9 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                     save.Parameters.AddWithValue("m", item.Match);
                     save.Parameters.AddWithValue("e", item.Env);
                     save.Parameters.AddWithValue("g", next);
-                    await save.ExecuteNonQueryAsync(ct);
+                    int registered = await save.ExecuteNonQueryAsync(ct);
+                    if (registered != 1)
+                        await edgegap.StopDeploymentAsync(requestId, ct);
                 }
                 catch (Exception ex)
                 {
