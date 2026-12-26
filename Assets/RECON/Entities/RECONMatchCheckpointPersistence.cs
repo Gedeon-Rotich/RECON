@@ -286,6 +286,7 @@ namespace RECON.Entities
     {
         // ISystem is unmanaged; keep the asynchronous Task outside the system struct.
         public static Task Pending;
+        public static bool PendingIsDelete;
     }
 
     /// <summary>Writes an authenticated server checkpoint every ten seconds during warmup/active play.</summary>
@@ -314,10 +315,18 @@ namespace RECON.Entities
             if (RECONMatchCheckpointRemoteWriteState.Pending != null)
             {
                 if (!RECONMatchCheckpointRemoteWriteState.Pending.IsCompleted) return;
-                if (RECONMatchCheckpointRemoteWriteState.Pending.IsFaulted)
-                    UnityEngine.Debug.LogError("RECON external checkpoint write failed: " +
+                bool remoteSucceeded = !RECONMatchCheckpointRemoteWriteState.Pending.IsFaulted &&
+                    !RECONMatchCheckpointRemoteWriteState.Pending.IsCanceled;
+                if (!remoteSucceeded)
+                    UnityEngine.Debug.LogError("RECON external checkpoint operation failed: " +
                         RECONMatchCheckpointRemoteWriteState.Pending.Exception?.GetBaseException().Message);
+                if (RECONMatchCheckpointRemoteWriteState.PendingIsDelete && remoteSucceeded)
+                {
+                    control.CompletionCheckpointDeleted = true;
+                    SystemAPI.SetSingleton(control);
+                }
                 RECONMatchCheckpointRemoteWriteState.Pending = null;
+                RECONMatchCheckpointRemoteWriteState.PendingIsDelete = false;
             }
             if (now - control.LastSaveElapsed < SaveIntervalSeconds) return;
 
@@ -337,14 +346,21 @@ namespace RECON.Entities
             }
             if (runtime.State == 3)
             {
-                if (!control.CompletionCheckpointDeleted)
+                if (!control.CompletionCheckpointDeleted &&
+                    now - control.LastSaveElapsed >= SaveIntervalSeconds)
                 {
                     string completedMatchId = Environment.GetEnvironmentVariable("MATCH_ID");
                     RECONMatchCheckpointStore.Delete(completedMatchId);
                     if (RECONMatchCheckpointRemoteStorage.IsConfigured)
-                        RECONMatchCheckpointRemoteWriteState.Pending = RECONMatchCheckpointRemoteStorage.DeleteAsync(completedMatchId,
-                            Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID"));
-                    control.CompletionCheckpointDeleted = true;
+                    {
+                        RECONMatchCheckpointRemoteWriteState.PendingIsDelete = true;
+                        RECONMatchCheckpointRemoteWriteState.Pending = RECONMatchCheckpointRemoteStorage.DeleteAsync(
+                            completedMatchId, Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID"));
+                    }
+                    else
+                    {
+                        control.CompletionCheckpointDeleted = true;
+                    }
                     control.LastSaveElapsed = now;
                     SystemAPI.SetSingleton(control);
                 }
