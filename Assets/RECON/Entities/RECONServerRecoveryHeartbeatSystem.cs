@@ -38,7 +38,7 @@ namespace RECON.Entities
         {
             if (!RECONMatchCheckpointRemoteStorage.IsConfigured)
                 throw new InvalidOperationException("External recovery service is not configured.");
-            if (string.IsNullOrWhiteSpace(instanceId) || generation < 1 ||
+            if (!IsSafeInstanceId(instanceId) || generation < 1 ||
                 string.IsNullOrWhiteSpace(publicIp) || externalUdpPort < 1 || externalUdpPort > 65535)
                 throw new InvalidOperationException("Dedicated-server recovery identity or public endpoint is invalid.");
 
