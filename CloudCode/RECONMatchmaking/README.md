@@ -48,7 +48,7 @@ The same module source also exposes `GetMatchRecoveryAssignment`. It:
 - Calls the external recovery API and validates the returned match/environment identity, state, generation and endpoint.
 - Returns only the recovery state and current public endpoint; it never returns the service token.
 
-Configure the additional Secret Manager entries `RECON_CHECKPOINT_API_URL` and `RECON_CHECKPOINT_API_TOKEN`. Restrict the module endpoint to authenticated Unity players. The recovery API contract is documented in [SERVER_REASSIGNMENT_AND_RECOVERY.md](../../Documentation/SERVER_REASSIGNMENT_AND_RECOVERY.md).
+Configure the additional Secret Manager entries `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN`. Do not grant Cloud Code the dedicated server's write-capable `RECON_CHECKPOINT_API_TOKEN`. Restrict the module endpoint to authenticated Unity players. The recovery API contract is documented in [SERVER_REASSIGNMENT_AND_RECOVERY.md](../../Documentation/SERVER_REASSIGNMENT_AND_RECOVERY.md).
 
 The Android matchmaking client polls this endpoint after losing its match connection. It accepts a replacement only when the recovery coordinator reports a higher server generation, then claims a fresh admission credential and reconnects to the same match ID.
 
