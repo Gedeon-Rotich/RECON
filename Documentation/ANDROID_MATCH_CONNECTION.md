@@ -27,3 +27,11 @@ Source integration only. Unity compilation, Ghost baking, abrupt disconnect/reco
 A returning player's last transform is checked against the server's ECS Physics collision world before spawn. The server tries the original point and nearby offsets; if all are blocked or outside the configured broad world bounds, it refuses that reconnect rather than spawning inside a wall. The check uses a conservative standing-body AABB, not a full capsule sweep or ground-navigation solver, and needs Unity validation against the final player collider and level.
 
 Approval is also time-bounded: if the player never reaches the spawn RPC within 15 seconds, the server releases a first-time admission for a fresh credential or charges a reconnect attempt for a returning player. This covers disconnects between connection approval and player Ghost creation.
+
+## Replacement server recovery
+
+After a connected client detects that its Netcode connection disappeared, the matchmaking client polls the authenticated Cloud Code endpoint `GetMatchRecoveryAssignment` every three seconds for up to 60 seconds. Cloud Code verifies the player against the original Matchmaker result before returning the recovery state. The client does not create a new Matchmaker ticket.
+
+When the coordinator reports a higher-generation replacement endpoint as ready, the client claims a fresh one-use admission credential for the same match ID and reconnects. A currently active server can also be retried once at its reported generation. Closed matches are not rejoined.
+
+The client-side flow depends on the external recovery coordinator and Cloud Code module being deployed. See [SERVER_REASSIGNMENT_AND_RECOVERY.md](SERVER_REASSIGNMENT_AND_RECOVERY.md). No live failover or Android reconnect test has been run.
