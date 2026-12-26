@@ -58,15 +58,7 @@ namespace RECON.Entities
             if (Encoding.UTF8.GetByteCount(secret ?? string.Empty) < 32)
                 throw new InvalidOperationException("Checkpoint HMAC secret must contain at least 32 UTF-8 bytes.");
 
-            data.SchemaVersion = CurrentSchemaVersion;
-            data.SavedAtUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            string payload = JsonUtility.ToJson(data);
-            var envelope = new RECONMatchCheckpointEnvelope
-            {
-                Payload = payload,
-                Signature = Sign(payload, secret)
-            };
-            string json = JsonUtility.ToJson(envelope);
+            string json = CreateSignedEnvelopeJson(data, secret);
             string path = GetPath(data.MatchId);
             string directory = Path.GetDirectoryName(path);
             Directory.CreateDirectory(directory);
@@ -93,6 +85,23 @@ namespace RECON.Entities
             {
                 File.Move(temporary, path);
             }
+        }
+
+        public static string CreateSignedEnvelopeJson(RECONMatchCheckpointData data, string secret)
+        {
+            if (data == null || string.IsNullOrWhiteSpace(data.MatchId) ||
+                string.IsNullOrWhiteSpace(data.EnvironmentId))
+                throw new ArgumentException("Checkpoint identity is incomplete.");
+            if (Encoding.UTF8.GetByteCount(secret ?? string.Empty) < 32)
+                throw new InvalidOperationException("Checkpoint HMAC secret must contain at least 32 UTF-8 bytes.");
+            data.SchemaVersion = CurrentSchemaVersion;
+            data.SavedAtUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string payload = JsonUtility.ToJson(data);
+            return JsonUtility.ToJson(new RECONMatchCheckpointEnvelope
+            {
+                Payload = payload,
+                Signature = Sign(payload, secret)
+            });
         }
 
         public static void Delete(string matchId)
