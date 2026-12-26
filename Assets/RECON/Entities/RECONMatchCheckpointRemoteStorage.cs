@@ -104,10 +104,14 @@ namespace RECON.Entities
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            // Fencing prevents an old server process from overwriting or deleting
-            // checkpoints after the recovery coordinator has promoted a replacement.
+            // Edgegap assigns the immutable deployment ID and external endpoint at runtime.
+            // Local/test hosts may explicitly provide the equivalent RECON_* variables.
             string instanceId = Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
+            if (string.IsNullOrWhiteSpace(instanceId))
+                instanceId = Environment.GetEnvironmentVariable("ARBITRIUM_REQUEST_ID");
             string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+            if (string.IsNullOrWhiteSpace(generationText))
+                generationText = "1";
             if (string.IsNullOrWhiteSpace(instanceId) ||
                 !int.TryParse(generationText, out int generation) || generation < 1)
                 throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID and a positive RECON_SERVER_GENERATION are required for remote checkpoint access.");
