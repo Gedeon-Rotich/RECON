@@ -86,9 +86,11 @@ namespace RECON
         [SerializeField, Min(0.5f)] private float retryBackoffSeconds = 2f;
 
         [Header("Crash Recovery")]
+        [SerializeField] private string recoveryModuleName = "RECONAdmissionCredentialModule";
         [SerializeField] private string recoveryEndpointName = "GetMatchRecoveryAssignment";
         [SerializeField, Min(1f)] private float recoveryPollIntervalSeconds = 3f;
-        [SerializeField, Min(30f)] private float recoveryTimeoutSeconds = 180f;
+        [SerializeField, Min(30f)] private float recoveryTimeoutSeconds = 60f;
+        [SerializeField, Min(5f)] private float recoveryConnectTimeoutSeconds = 20f;
 
         private CancellationTokenSource searchCancellation;
         private CancellationTokenSource recoveryCancellation;
@@ -431,9 +433,22 @@ namespace RECON
                     {
                         { "matchId", currentAssignment.MatchId }
                     };
-                    RECONMatchRecoveryAssignmentResponse recovery =
-                        await CloudCodeService.Instance.CallModuleEndpointAsync<RECONMatchRecoveryAssignmentResponse>(
-                            "RECONAdmissionCredentialModule", recoveryEndpointName, args);
+                    RECONMatchRecoveryAssignmentResponse recovery;
+                    try
+                    {
+                        recovery = await CloudCodeService.Instance.CallModuleEndpointAsync<RECONMatchRecoveryAssignmentResponse>(
+                            recoveryModuleName, recoveryEndpointName, args);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception pollException)
+                    {
+                        Debug.LogWarning("[RECON Recovery] Assignment poll failed: " + pollException.Message, this);
+                        await Task.Delay(TimeSpan.FromSeconds(Mathf.Max(1f, recoveryPollIntervalSeconds)), token);
+                        continue;
+                    }
 
                     if (recovery == null ||
                         !string.Equals(recovery.matchId, currentAssignment.MatchId, StringComparison.Ordinal))
@@ -451,7 +466,7 @@ namespace RECON
                         recovery.generation > currentServerGeneration;
                     bool originalServerActive =
                         string.Equals(recovery.status, "active", StringComparison.OrdinalIgnoreCase) &&
-                        recovery.generation == currentServerGeneration &&
+                        (currentServerGeneration == 0 || recovery.generation == currentServerGeneration) &&
                         !attemptedCurrentGeneration;
 
                     if (replacementReady || originalServerActive)
@@ -475,7 +490,7 @@ namespace RECON
                         if (started)
                         {
                             float connectDeadline = Time.realtimeSinceStartup +
-                                Mathf.Max(10f, connectionTimeoutSecondsForRecovery());
+                                Mathf.Max(5f, recoveryConnectTimeoutSeconds);
                             while (!token.IsCancellationRequested &&
                                    Time.realtimeSinceStartup < connectDeadline &&
                                    (connectionManager.State == RECONServerConnectionState.Connecting ||
@@ -516,10 +531,6 @@ namespace RECON
             }
         }
 
-        private float connectionTimeoutSecondsForRecovery()
-        {
-            return connectionManager != null ? 20f : 10f;
-        }
 
         private static bool IsTerminalFailure(string status)
         {
