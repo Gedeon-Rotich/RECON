@@ -33,6 +33,8 @@ namespace RECON.Entities
         public bool CredentialConsumed;
         public byte ReconnectAttempts;
         public long ReconnectExpiresAtUnixSeconds;
+        public long ApprovalStartedAtUnixSeconds;
+        public bool HasEverSpawned;
         public FixedString64Bytes UnityPlayerId;
         public bool HasRecoverySnapshot;
         public bool RecoveryWasEliminated;
