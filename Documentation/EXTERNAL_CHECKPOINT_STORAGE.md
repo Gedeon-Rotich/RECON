@@ -19,7 +19,7 @@ If the remote URL and token are both configured, the server loads from remote st
 
 ## HTTP contract
 
-The adapter uses these endpoints. All dedicated-server requests require HTTPS and an `Authorization: Bearer <server-token>` header plus `X-RECON-Server-Instance` and `X-RECON-Server-Generation` fencing headers. The service must validate these against the currently promoted hosting-provider allocation; it must reject all requests from an older generation.
+The adapter uses these endpoints. All dedicated-server requests require HTTPS and an `Authorization: Bearer <server-token>` header plus `X-RECON-Server-Instance` and `X-RECON-Server-Generation` fencing headers. On Edgegap, the instance ID defaults to `ARBITRIUM_REQUEST_ID` and the initial generation defaults to `1`; replacements receive an explicit higher generation. The service must validate these against the currently promoted hosting-provider allocation; it must reject all requests from an older generation.
 
 ### GET
 
