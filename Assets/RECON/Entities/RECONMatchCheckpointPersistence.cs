@@ -248,6 +248,7 @@ namespace RECON.Entities
     public partial struct RECONServerMatchCheckpointSystem : ISystem
     {
         private const double SaveIntervalSeconds = 10.0;
+        private Task remoteSaveTask;
 
         public void OnCreate(ref SystemState state)
         {
@@ -264,6 +265,14 @@ namespace RECON.Entities
 
             var control = SystemAPI.GetSingleton<RECONMatchCheckpointControl>();
             double now = SystemAPI.Time.ElapsedTime;
+            if (remoteSaveTask != null)
+            {
+                if (!remoteSaveTask.IsCompleted) return;
+                if (remoteSaveTask.IsFaulted)
+                    UnityEngine.Debug.LogError("RECON external checkpoint write failed: " +
+                        remoteSaveTask.Exception?.GetBaseException().Message);
+                remoteSaveTask = null;
+            }
             if (now - control.LastSaveElapsed < SaveIntervalSeconds) return;
 
             var query = SystemAPI.QueryBuilder()
@@ -311,14 +320,21 @@ namespace RECON.Entities
             string environmentId = Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID");
             try
             {
-                RECONMatchCheckpointStore.Save(new RECONMatchCheckpointData
+                var checkpoint = new RECONMatchCheckpointData
                 {
                     MatchId = matchId,
                     EnvironmentId = environmentId,
                     Sequence = ++control.Sequence,
                     Runtime = runtime,
                     Players = savedPlayers
-                }, secret);
+                };
+                RECONMatchCheckpointStore.Save(checkpoint, secret);
+                if (RECONMatchCheckpointRemoteStorage.IsConfigured)
+                {
+                    string envelope = RECONMatchCheckpointStore.CreateSignedEnvelopeJson(checkpoint, secret);
+                    remoteSaveTask = RECONMatchCheckpointRemoteStorage.SaveEnvelopeAsync(
+                        matchId, environmentId, checkpoint.Sequence, envelope);
+                }
                 control.LastSaveElapsed = now;
                 SystemAPI.SetSingleton(control);
             }
