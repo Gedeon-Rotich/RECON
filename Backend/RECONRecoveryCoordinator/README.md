@@ -8,7 +8,7 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - Stores match generation, active/pending deployment IDs, lease timestamps and the last Edgegap location in PostgreSQL.
 - Exposes fenced checkpoint GET/PUT/DELETE routes. A pending replacement may read the checkpoint, but only the promoted active generation may write or delete it. The service validates the checkpoint HMAC, schema, match/environment identity, sequence and 45-second age before accepting a write.
 - Exposes the read-only recovery assignment route for Cloud Code.
-- Detects a missing 15-second heartbeat and requests one replacement deployment in the same match identity and region.
+- Detects a missing 15-second heartbeat and requests a replacement deployment in the same match identity and region, with at most three allocation attempts and a 10-second retry backoff after transient provider failures.
 - Injects the same Matchmaker match ID, Unity service credentials, HMAC secret and checkpoint API credentials into the replacement.
 - Requires the replacement to load a valid checkpoint before its listener starts.
 
@@ -44,13 +44,13 @@ The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placem
 - The service registers a match when its first checkpoint GET or heartbeat arrives. The first generation is 1.
 - This reference service does not yet terminate a fenced old Edgegap deployment; the old process disconnects clients after its next rejected heartbeat. Add provider stop/cleanup and authenticated webhook handling before production.
 - The replacement uses the previous server's last known Edgegap coordinates. Player-IP geo placement and multi-region policy are not included.
-- A failed replacement allocation closes the match rather than retrying indefinitely and increasing hosting cost.
+- Replacement allocation failures are retried up to three times, with a 10-second backoff; the match is closed after the third failed allocation rather than retrying indefinitely and increasing hosting cost.
 - The Edgegap API token is highly privileged; use a dedicated least-privilege OAuth token with `deployments:read` and `deployments:write` scopes if enabled for your account.
 - No build, database integration test, Edgegap deployment, Unity compile or real failover test has been run from this repository.
 
 ## Recovery lifecycle
 
-The worker detects a missing heartbeat after 15 seconds, reserves exactly one higher generation in PostgreSQL, and starts one replacement allocation. The candidate can read the current checkpoint while it is pending, but cannot write it until its first verified heartbeat promotes it. Promotion fences the previous generation and requests that Edgegap stop the old deployment. If the replacement has not promoted within 60 seconds, the match is closed and the pending deployment is stopped. The coordinator does not retry failed allocations indefinitely, which limits surprise hosting spend.
+The worker detects a missing heartbeat after 15 seconds, reserves exactly one higher generation in PostgreSQL, and starts a replacement allocation. If the provider allocation call fails, the reservation is released and the worker retries after a 10-second backoff, up to three total allocation attempts. The generation number remains the same across those attempts because no replacement has been promoted. After the third failed attempt, the match is closed. The candidate can read the current checkpoint while it is pending, but cannot write it until its first verified heartbeat promotes it. Promotion fences the previous generation, resets the attempt counter and requests that Edgegap stop the old deployment. If an allocated replacement has not promoted within 60 seconds, the match is closed and the pending deployment is stopped.
 
 ## API
 
