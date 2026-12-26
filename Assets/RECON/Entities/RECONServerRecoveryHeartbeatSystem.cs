@@ -121,7 +121,7 @@ namespace RECON.Entities
             }
 
             var roster = SystemAPI.GetSingleton<RECONAdmissionRosterStatus>();
-            if (roster.State != 2 || Time.ElapsedTime < nextHeartbeatAt)
+            if (roster.State != 2 || SystemAPI.Time.ElapsedTime < nextHeartbeatAt)
                 return;
 
             try
@@ -140,12 +140,12 @@ namespace RECON.Entities
                     ? control.Sequence : 0;
                 pendingHeartbeat = RECONMatchRecoveryServiceClient.SendHeartbeatAsync(
                     matchId, environmentId, instanceId, generation, publicIp, publicPort, checkpointSequence);
-                nextHeartbeatAt = Time.ElapsedTime + HeartbeatIntervalSeconds;
+                nextHeartbeatAt = SystemAPI.Time.ElapsedTime + HeartbeatIntervalSeconds;
             }
             catch (Exception exception)
             {
                 Debug.LogError("RECON recovery heartbeat could not start: " + exception.Message);
-                nextHeartbeatAt = Time.ElapsedTime + HeartbeatIntervalSeconds;
+                nextHeartbeatAt = SystemAPI.Time.ElapsedTime + HeartbeatIntervalSeconds;
             }
         }
 
