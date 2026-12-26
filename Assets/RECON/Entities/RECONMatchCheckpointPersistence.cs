@@ -332,7 +332,11 @@ namespace RECON.Entities
             }
             if (runtime.State == 3)
             {
-                RECONMatchCheckpointStore.Delete(Environment.GetEnvironmentVariable("MATCH_ID"));
+                string completedMatchId = Environment.GetEnvironmentVariable("MATCH_ID");
+                RECONMatchCheckpointStore.Delete(completedMatchId);
+                if (RECONMatchCheckpointRemoteStorage.IsConfigured)
+                    remoteSaveTask = RECONMatchCheckpointRemoteStorage.DeleteAsync(completedMatchId,
+                        Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID"));
                 control.LastSaveElapsed = now;
                 SystemAPI.SetSingleton(control);
                 return;
