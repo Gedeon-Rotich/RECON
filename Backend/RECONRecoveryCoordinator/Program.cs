@@ -372,7 +372,6 @@ sealed class CoordinatorConfig
     public string CheckpointUrl { get; } = Required("RECON_CHECKPOINT_API_URL");
     public string AdmissionSecret { get; } = Required("RECON_ADMISSION_HMAC_SECRET");
     public string UnityProjectId { get; } = Required("UNITY_PROJECT_ID");
-    public string UnityEnvironmentId { get; } = Required("UNITY_ENVIRONMENT_ID");
     public string UnityServiceKeyId { get; } = Required("UNITY_SERVICE_ACCOUNT_KEY_ID");
     public string UnityServiceSecret { get; } = Required("UNITY_SERVICE_ACCOUNT_SECRET");
     public static string Required(string key)
