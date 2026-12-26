@@ -470,7 +470,14 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
             {
                 if (item.Lat is null || item.Lon is null)
                 {
-                    await CloseAsync(conn, item.Match, item.Env, ct);
+                    await using var closeNoLocation = new NpgsqlCommand("""
+                        UPDATE recon_matches SET state='closed', updated_at_utc=now()
+                        WHERE match_id=@m AND environment_id=@e AND state='active' AND active_generation=@g
+                        """, conn);
+                    closeNoLocation.Parameters.AddWithValue("m", item.Match);
+                    closeNoLocation.Parameters.AddWithValue("e", item.Env);
+                    closeNoLocation.Parameters.AddWithValue("g", item.Gen);
+                    await closeNoLocation.ExecuteNonQueryAsync(ct);
                     continue;
                 }
                 int next = item.Gen + 1;
@@ -505,7 +512,15 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "Replacement allocation failed for match {MatchId}", item.Match);
-                    await CloseAsync(conn, item.Match, item.Env, ct);
+                    await using var closeFailedAllocation = new NpgsqlCommand("""
+                        UPDATE recon_matches SET state='closed', pending_generation=NULL,
+                          pending_instance_id=NULL, updated_at_utc=now()
+                        WHERE match_id=@m AND environment_id=@e AND state='recovering' AND pending_generation=@g
+                        """, conn);
+                    closeFailedAllocation.Parameters.AddWithValue("m", item.Match);
+                    closeFailedAllocation.Parameters.AddWithValue("e", item.Env);
+                    closeFailedAllocation.Parameters.AddWithValue("g", next);
+                    await closeFailedAllocation.ExecuteNonQueryAsync(ct);
                 }
             }
 
@@ -522,8 +537,16 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
 
             foreach (var expiredMatch in expiredIds)
             {
-                await CloseAsync(conn, expiredMatch.Match, expiredMatch.Env, ct);
-                if (!string.IsNullOrWhiteSpace(expiredMatch.Deployment))
+                await using var closeExpired = new NpgsqlCommand("""
+                    UPDATE recon_matches SET state='closed', pending_generation=NULL,
+                      pending_instance_id=NULL, updated_at_utc=now()
+                    WHERE match_id=@m AND environment_id=@e AND state='recovering'
+                      AND recovery_started_at_utc < now() - interval '60 seconds'
+                    """, conn);
+                closeExpired.Parameters.AddWithValue("m", expiredMatch.Match);
+                closeExpired.Parameters.AddWithValue("e", expiredMatch.Env);
+                bool closed = await closeExpired.ExecuteNonQueryAsync(ct) == 1;
+                if (closed && !string.IsNullOrWhiteSpace(expiredMatch.Deployment))
                 {
                     try { await edgegap.StopDeploymentAsync(expiredMatch.Deployment, ct); }
                     catch (Exception ex) { logger.LogWarning(ex, "Could not stop expired replacement deployment {DeploymentId}", expiredMatch.Deployment); }
@@ -532,14 +555,4 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
         }
     }
 
-    private static async Task CloseAsync(NpgsqlConnection conn, string match, string env, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand("""
-            UPDATE recon_matches SET state='closed', pending_generation=NULL, pending_instance_id=NULL,
-              updated_at_utc=now() WHERE match_id=@m AND environment_id=@e
-            """, conn);
-        cmd.Parameters.AddWithValue("m", match);
-        cmd.Parameters.AddWithValue("e", env);
-        await cmd.ExecuteNonQueryAsync(ct);
-    }
 }
