@@ -20,7 +20,7 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
 - `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
-- `UNITY_PROJECT_ID`, `UNITY_ENVIRONMENT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`.
+- `UNITY_PROJECT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`. The exact Unity environment ID is carried per match and injected into each replacement.
 
 The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives only the read-only lookup token.
 
