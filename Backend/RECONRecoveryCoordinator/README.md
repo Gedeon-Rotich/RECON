@@ -57,6 +57,22 @@ The worker detects a missing heartbeat after 15 seconds, reserves exactly one hi
 
 - `POST /v1/matches/{matchId}/server/heartbeat?environmentId=...`
 - `GET /v1/matches/{matchId}/recovery-assignment?environmentId=...`
+
+## Atomic party matchmaking reservations
+
+The coordinator also exposes a private reservation API for the trusted Cloud Code script. It is separate from the server heartbeat and recovery-lookup credentials and requires `RECON_MATCHMAKING_API_TOKEN`.
+
+- `POST /v1/matchmaking/reservations/reserve`: body includes `environmentId`, authenticated `hostPlayerId`, actual MPS `partySessionId`, and a SHA-256 `rosterHash`. The coordinator uses a PostgreSQL advisory transaction lock plus partial unique indexes to ensure one active reservation per host and per party. The first caller receives a short-lived reservation token.
+- `POST /v1/matchmaking/reservations/begin`: atomically consumes the reserved token and moves the record to `creating`. Only one concurrent caller can win this transition.
+- `POST /v1/matchmaking/reservations/complete`: records the Matchmaker ticket ID and permanently associates it with the active reservation.
+- `POST /v1/matchmaking/reservations/uncertain`: fences the reservation if the Matchmaker create outcome is ambiguous.
+- `POST /v1/matchmaking/reservations/reject`: releases a reservation only when Cloud Code has a definitive Matchmaker rejection and can safely establish that no ticket was created.
+
+Every request uses the same JSON body fields: `environmentId`, `hostPlayerId`, `partySessionId`, `rosterHash`, and, for transitions, `reservationId` plus `reservationToken`; `ticketId` is required for `complete`. The API is intended for Cloud Code only. The Cloud Code script must first verify the authenticated caller against the authoritative Lobby host/member roster; never expose this bearer token to a game client.
+
+**Safety rule:** a reservation in `creating` or `uncertain` remains locked. Do not auto-expire or release it: Matchmaker may have created a ticket even if Cloud Code timed out before receiving or recording the response. Reconciliation must find/cancel that ticket or otherwise prove no ticket exists before releasing the lock. A `reserved` record can safely be reclaimed after its 30-second lease because the Matchmaker call has not started yet.
+
+The API implementation is a backend primitive. The existing Cloud Code matchmaking script still needs to be wired to these endpoints and given Secret Manager access before this protection is active in-game.
 - `GET|PUT|DELETE /v1/matches/{matchId}/checkpoint?environmentId=...`
 
 ## Edgegap app-version checklist
