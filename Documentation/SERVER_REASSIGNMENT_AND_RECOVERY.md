@@ -20,13 +20,13 @@ The match ID is preserved. The replacement is not a new matchmaking ticket and c
 
 In addition to the existing Matchmaker and checkpoint variables, the host must inject these protected variables per allocation:
 
-- `RECON_SERVER_INSTANCE_ID`: unique immutable identifier for this hosting-provider deployment.
-- `RECON_SERVER_GENERATION`: positive monotonically increasing integer for this match. Initial allocation is normally 1; each replacement increments it.
-- `RECON_PUBLIC_IP`: externally reachable IPv4 address for the allocated server.
-- `RECON_PUBLIC_UDP_PORT`: externally mapped UDP port clients must use.
+- `RECON_SERVER_INSTANCE_ID`: optional explicit instance override. On Edgegap, the server automatically uses `ARBITRIUM_REQUEST_ID` as its immutable deployment ID.
+- `RECON_SERVER_GENERATION`: positive monotonically increasing integer for this match. The first Edgegap allocation defaults to generation 1; the coordinator injects a higher value into each replacement.
+- `RECON_PUBLIC_IP`: optional override; Edgegap supplies `ARBITRIUM_PUBLIC_IP`.
+- `RECON_PUBLIC_UDP_PORT`: optional override; with the configured `gameport` UDP mapping, Edgegap supplies `ARBITRIUM_PORT_GAMEPORT_EXTERNAL`.
 - `RECON_EXPECT_CHECKPOINT=true`: set only on a replacement allocation. The server then refuses to listen if the durable checkpoint is missing, expired or invalid, rather than accidentally starting a fresh match under the old match ID.
 
-The host must also provide `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN`, `RECON_ADMISSION_HMAC_SECRET`, `MATCH_ID` and `UNITY_ENVIRONMENT_ID`. Secrets are never placed in the client build or Matchmaker custom data.
+The initial Edgegap app version must provide hidden `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN`, `RECON_ADMISSION_HMAC_SECRET`, plus the Unity service-account credentials required by admission bootstrap. `MATCH_ID`, `UNITY_PROJECT_ID` and `UNITY_ENVIRONMENT_ID` are supplied by the Matchmaker/hosting integration. Replacement allocations receive these values directly from the coordinator. Secrets are never placed in the client build or Matchmaker custom data.
 
 ## Recovery API contract
 
