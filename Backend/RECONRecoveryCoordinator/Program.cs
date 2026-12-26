@@ -86,7 +86,7 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
             UPDATE recon_matches SET state='active', active_generation=@g, active_instance_id=@i,
               edgegap_request_id=@i, public_ip=@ip, external_port=@p, last_heartbeat_utc=@h,
               latitude=@lat, longitude=@lon, pending_generation=NULL, pending_instance_id=NULL, edgegap_pending_request_id=NULL,
-              recovery_started_at_utc=NULL, updated_at_utc=@h
+              recovery_started_at_utc=NULL, allocation_attempts=0, updated_at_utc=@h
             WHERE match_id=@m AND environment_id=@e AND pending_generation=@g AND pending_instance_id=@i
             """, conn, tx);
         AddMatchParams(promote, matchId, body.environmentId, body.serverGeneration,
@@ -472,7 +472,9 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 SELECT match_id, environment_id, active_generation, active_instance_id,
                        latitude, longitude, recovery_started_at_utc
                 FROM recon_matches
-                WHERE state='active' AND last_heartbeat_utc < now() - interval '15 seconds'
+                WHERE state='active' AND allocation_attempts < 3
+                  AND last_heartbeat_utc < now() - interval '15 seconds'
+                  AND updated_at_utc < now() - interval '10 seconds'
                 LIMIT 20
                 """, conn);
             var stale = new List<(string Match,string Env,int Gen,string Instance,double? Lat,double? Lon)>();
@@ -499,16 +501,21 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 int next = item.Gen + 1;
                 await using var lockCmd = new NpgsqlCommand("""
                     UPDATE recon_matches SET state='recovering', pending_generation=@g,
-                      pending_instance_id='allocating', recovery_started_at_utc=now(), updated_at_utc=now()
+                      pending_instance_id='allocating', allocation_attempts=allocation_attempts+1,
+                      recovery_started_at_utc=now(), updated_at_utc=now()
                     WHERE match_id=@m AND environment_id=@e AND state='active'
-                      AND active_generation=@old AND last_heartbeat_utc < now() - interval '15 seconds'
-                    RETURNING match_id
+                      AND allocation_attempts < 3 AND active_generation=@old
+                      AND last_heartbeat_utc < now() - interval '15 seconds'
+                      AND updated_at_utc < now() - interval '10 seconds'
+                    RETURNING allocation_attempts
                     """, conn);
                 lockCmd.Parameters.AddWithValue("g", next);
                 lockCmd.Parameters.AddWithValue("m", item.Match);
                 lockCmd.Parameters.AddWithValue("e", item.Env);
                 lockCmd.Parameters.AddWithValue("old", item.Gen);
-                if (await lockCmd.ExecuteScalarAsync(ct) is null) continue;
+                var attemptValue = await lockCmd.ExecuteScalarAsync(ct);
+                if (attemptValue is null) continue;
+                int allocationAttempt = Convert.ToInt32(attemptValue);
 
                 string? allocatedRequestId = null;
                 try
@@ -530,21 +537,27 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Replacement allocation failed for match {MatchId}", item.Match);
+                    logger.LogError(ex, "Replacement allocation attempt {Attempt} failed for match {MatchId}",
+                        allocationAttempt, item.Match);
                     if (!string.IsNullOrWhiteSpace(allocatedRequestId))
                     {
                         try { await edgegap.StopDeploymentAsync(allocatedRequestId, ct); }
                         catch (Exception stopException) { logger.LogWarning(stopException, "Could not stop unregistered replacement {DeploymentId}", allocatedRequestId); }
                     }
-                    await using var closeFailedAllocation = new NpgsqlCommand("""
-                        UPDATE recon_matches SET state='closed', pending_generation=NULL,
-                          pending_instance_id=NULL, edgegap_pending_request_id=NULL, updated_at_utc=now()
-                        WHERE match_id=@m AND environment_id=@e AND state='recovering' AND pending_generation=@g
+                    await using var releaseFailedAllocation = new NpgsqlCommand("""
+                        UPDATE recon_matches SET
+                          state=CASE WHEN allocation_attempts < 3 THEN 'active' ELSE 'closed' END,
+                          pending_generation=NULL, pending_instance_id=NULL,
+                          edgegap_pending_request_id=NULL, recovery_started_at_utc=NULL,
+                          updated_at_utc=now()
+                        WHERE match_id=@m AND environment_id=@e AND state='recovering'
+                          AND pending_generation=@g AND allocation_attempts=@attempt
                         """, conn);
-                    closeFailedAllocation.Parameters.AddWithValue("m", item.Match);
-                    closeFailedAllocation.Parameters.AddWithValue("e", item.Env);
-                    closeFailedAllocation.Parameters.AddWithValue("g", next);
-                    await closeFailedAllocation.ExecuteNonQueryAsync(ct);
+                    releaseFailedAllocation.Parameters.AddWithValue("m", item.Match);
+                    releaseFailedAllocation.Parameters.AddWithValue("e", item.Env);
+                    releaseFailedAllocation.Parameters.AddWithValue("g", next);
+                    releaseFailedAllocation.Parameters.AddWithValue("attempt", allocationAttempt);
+                    await releaseFailedAllocation.ExecuteNonQueryAsync(ct);
                 }
             }
 
