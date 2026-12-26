@@ -129,9 +129,17 @@ namespace RECON.Entities
                 string matchId = Environment.GetEnvironmentVariable("MATCH_ID");
                 string environmentId = Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID");
                 string instanceId = Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
+                if (string.IsNullOrWhiteSpace(instanceId))
+                    instanceId = Environment.GetEnvironmentVariable("ARBITRIUM_REQUEST_ID");
                 string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+                if (string.IsNullOrWhiteSpace(generationText))
+                    generationText = "1";
                 string publicIp = Environment.GetEnvironmentVariable("RECON_PUBLIC_IP");
+                if (string.IsNullOrWhiteSpace(publicIp))
+                    publicIp = Environment.GetEnvironmentVariable("ARBITRIUM_PUBLIC_IP");
                 string portText = Environment.GetEnvironmentVariable("RECON_PUBLIC_UDP_PORT");
+                if (string.IsNullOrWhiteSpace(portText))
+                    portText = Environment.GetEnvironmentVariable("ARBITRIUM_PORT_GAMEPORT_EXTERNAL");
                 if (!int.TryParse(generationText, out int generation) ||
                     !int.TryParse(portText, out int publicPort))
                     throw new InvalidOperationException("RECON_SERVER_GENERATION and RECON_PUBLIC_UDP_PORT must be valid integers.");
