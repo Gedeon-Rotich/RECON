@@ -43,3 +43,9 @@ Storage configuration:
 
 This is a source-level implementation only. Validate JsonUtility round-tripping of Entities/Mathematics structs, file replacement behavior on the target Linux container, volume durability, crash/restart recovery, HMAC secret rotation, Matchmaker reassignment of the new server endpoint, and 100-player load before production.
 Completed matches delete their active checkpoint so a recent pre-completion snapshot cannot be reused to restart a finished match.
+
+## External durable checkpoint service
+
+For container-replacement recovery, configure `RECON_CHECKPOINT_API_URL` and `RECON_CHECKPOINT_API_TOKEN` as protected dedicated-server environment variables. When configured, admission bootstrap retrieves the remote signed checkpoint asynchronously before opening the UDP listener; the checkpoint system writes signed snapshots asynchronously and deletes the remote live checkpoint after match completion. The local file adapter remains available for development and as a local cache, but is not authoritative when remote storage is configured.
+
+The external API must implement the HTTPS GET/PUT/DELETE contract in [EXTERNAL_CHECKPOINT_STORAGE.md](EXTERNAL_CHECKPOINT_STORAGE.md), including atomic per-match monotonic sequence enforcement. The bearer token is server-only and must be scoped to the correct project/environment. No provider or remote endpoint has been deployed/configured yet.
