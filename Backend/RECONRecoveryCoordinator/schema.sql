@@ -35,3 +35,30 @@ CREATE INDEX IF NOT EXISTS ix_recon_matches_heartbeat
 
 -- Idempotent migration for databases created before bounded allocation retries.
 ALTER TABLE recon_matches ADD COLUMN IF NOT EXISTS allocation_attempts integer NOT NULL DEFAULT 0;
+
+
+CREATE TABLE IF NOT EXISTS recon_matchmaking_reservations (
+  reservation_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  environment_id text NOT NULL,
+  host_player_id text NOT NULL,
+  party_session_id text NOT NULL,
+  roster_hash char(64) NOT NULL,
+  status text NOT NULL CHECK (status IN ('reserved','creating','uncertain','created','released')),
+  lease_token text NULL,
+  lease_expires_at_utc timestamptz NULL,
+  ticket_id text NULL,
+  created_at_utc timestamptz NOT NULL,
+  updated_at_utc timestamptz NOT NULL,
+  CHECK ((status = 'created') = (ticket_id IS NOT NULL))
+);
+
+-- A host can have only one live ticket/reservation, and a party can only be
+-- reserved once, even when two Cloud Code invocations race.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_recon_mm_active_host
+  ON recon_matchmaking_reservations(environment_id, host_player_id)
+  WHERE status IN ('reserved','creating','uncertain','created');
+CREATE UNIQUE INDEX IF NOT EXISTS ux_recon_mm_active_party
+  ON recon_matchmaking_reservations(environment_id, party_session_id)
+  WHERE status IN ('reserved','creating','uncertain','created');
+CREATE INDEX IF NOT EXISTS ix_recon_mm_party_status
+  ON recon_matchmaking_reservations(environment_id, party_session_id, status);
