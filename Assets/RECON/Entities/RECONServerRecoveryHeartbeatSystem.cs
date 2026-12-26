@@ -123,6 +123,9 @@ namespace RECON.Entities
             var roster = SystemAPI.GetSingleton<RECONAdmissionRosterStatus>();
             if (roster.State != 2 || SystemAPI.Time.ElapsedTime < nextHeartbeatAt)
                 return;
+            if (SystemAPI.TryGetSingleton<RECONMatchRuntime>(out var matchRuntime) &&
+                matchRuntime.State == 3)
+                return; // Completed matches have already closed their recovery lease.
 
             try
             {
