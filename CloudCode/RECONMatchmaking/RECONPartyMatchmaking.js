@@ -102,7 +102,7 @@ async function callReservationCoordinator(action, identity, extra, secretManager
   const apiToken = await secretManager.getSecret("RECON_MATCHMAKING_API_TOKEN");
   if (typeof baseUrl !== "string" || !/^https:\/\//i.test(baseUrl) || typeof apiToken !== "string" || apiToken.length < 32)
     fail("Matchmaking reservation coordinator configuration is invalid.");
-  const response = await axios.post(baseUrl.replace(/\\/$/, "") + "/v1/matchmaking/reservations/" + action,
+  const response = await axios.post(baseUrl.replace(/\/$/, "") + "/v1/matchmaking/reservations/" + action,
     Object.assign({}, identity, extra || {}), {
       timeout: 8000,
       headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" }
