@@ -1,0 +1,31 @@
+name: RECON Recovery Coordinator CI
+
+on:
+  push:
+    branches: [recon-code-completion]
+    paths:
+      - "Backend/RECONRecoveryCoordinator/**"
+      - ".github/workflows/recovery-coordinator.yml"
+  pull_request:
+    paths:
+      - "Backend/RECONRecoveryCoordinator/**"
+      - ".github/workflows/recovery-coordinator.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore Backend/RECONRecoveryCoordinator/RECON.RecoveryCoordinator.csproj
+      - name: Build
+        run: dotnet build Backend/RECONRecoveryCoordinator/RECON.RecoveryCoordinator.csproj --configuration Release --no-restore
