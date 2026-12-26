@@ -461,15 +461,17 @@ namespace RECON
                         return;
                     }
 
-                    bool replacementReady =
-                        string.Equals(recovery.status, "ready", StringComparison.OrdinalIgnoreCase) &&
-                        recovery.generation > currentServerGeneration;
-                    bool originalServerActive =
-                        string.Equals(recovery.status, "active", StringComparison.OrdinalIgnoreCase) &&
+                    bool endpointAvailable =
+                        string.Equals(recovery.status, "ready", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(recovery.status, "active", StringComparison.OrdinalIgnoreCase);
+                    bool replacementGenerationAvailable =
+                        endpointAvailable && recovery.generation > currentServerGeneration;
+                    bool currentGenerationAvailable =
+                        endpointAvailable &&
                         (currentServerGeneration == 0 || recovery.generation == currentServerGeneration) &&
                         !attemptedCurrentGeneration;
 
-                    if (replacementReady || originalServerActive)
+                    if (replacementGenerationAvailable || currentGenerationAvailable)
                     {
                         if (string.IsNullOrWhiteSpace(recovery.ip) ||
                             recovery.port < 1 || recovery.port > 65535)
@@ -483,7 +485,7 @@ namespace RECON
                             Generation = recovery.generation
                         };
 
-                        if (originalServerActive)
+                        if (currentGenerationAvailable)
                             attemptedCurrentGeneration = true;
 
                         bool started = await connectionManager.ConnectToAssignmentAsync(candidate);
