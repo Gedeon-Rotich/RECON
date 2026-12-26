@@ -497,6 +497,10 @@ namespace RECON
                                     connectionManager.State == RECONServerConnectionState.RequestingCredential))
                                 await Task.Delay(250, token);
 
+                            if (connectionManager.State == RECONServerConnectionState.Connecting ||
+                                connectionManager.State == RECONServerConnectionState.RequestingCredential)
+                                connectionManager.DisconnectFromMatch();
+
                             if (connectionManager.State == RECONServerConnectionState.Connected)
                             {
                                 currentAssignment = candidate;
