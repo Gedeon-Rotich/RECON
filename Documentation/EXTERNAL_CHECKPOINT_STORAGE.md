@@ -13,7 +13,7 @@ Configure these variables in the dedicated-server host's protected environment:
 - `RECON_ADMISSION_HMAC_SECRET`: existing server-only HMAC secret (minimum 32 UTF-8 bytes), used to sign checkpoint envelopes.
 - `MATCH_ID` and `UNITY_ENVIRONMENT_ID`: authoritative allocation identity already required by admission bootstrap.
 
-Never put the API token or HMAC secret in Unity assets, client builds, GitHub, logs, or Matchmaker custom data. Rotate the API token independently from the admission/checkpoint HMAC secret.
+Never put the API token or HMAC secret in Unity assets, client builds, GitHub, logs, or Matchmaker custom data. The dedicated-server token is write/heartbeat-capable and must never be copied into Cloud Code. Configure a separate read-only `RECON_RECOVERY_LOOKUP_API_TOKEN` in Cloud Code Secret Manager. Rotate API tokens independently from the admission/checkpoint HMAC secret.
 
 If the remote URL and token are both configured, the server loads from remote storage before opening its UDP listener and writes each checkpoint remotely. The local persistent-data-path file remains a local fallback/cache; it is not treated as authoritative when remote storage is configured. If neither remote variable is configured, the original local file adapter is used.
 
