@@ -24,6 +24,15 @@ namespace RECON.Entities
         public LocalTransform Transform;
     }
 
+    /// <summary>Server-only control and restored lifecycle state for durable checkpoints.</summary>
+    public struct RECONMatchCheckpointControl : IComponentData
+    {
+        public bool RestorePending;
+        public int Sequence;
+        public double LastSaveElapsed;
+        public RECONMatchRuntime RestoredRuntime;
+    }
+
     [InternalBufferCapacity(0)]
     public struct RECONMatchAdmissionEntry : IBufferElementData
     {
@@ -53,6 +62,7 @@ namespace RECON.Entities
                 AddComponent(entity, new RECONMatchAdmissionConfig { RequireAdmissionRoster = authoring.requireAdmissionRoster });
                 AddBuffer<RECONMatchAdmissionEntry>(entity);
                 AddComponent<RECONAdmissionRosterStatus>(entity);
+                AddComponent<RECONMatchCheckpointControl>(entity);
             }
         }
     }
