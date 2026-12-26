@@ -108,6 +108,10 @@ namespace RECON.Entities
 
                 // A checkpoint is accepted only when its HMAC, age, match/environment IDs,
                 // schema and complete player/squad roster all match this fresh Matchmaker result.
+                if (RECONMatchCheckpointRemoteStorage.HasAnyConfiguration &&
+                    !RECONMatchCheckpointRemoteStorage.IsConfigured)
+                    throw new InvalidOperationException("Both RECON_CHECKPOINT_API_URL and RECON_CHECKPOINT_API_TOKEN must be configured together.");
+
                 string checkpointSecret = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
                 RECONMatchCheckpointData checkpoint = null;
                 string checkpointError = null;
