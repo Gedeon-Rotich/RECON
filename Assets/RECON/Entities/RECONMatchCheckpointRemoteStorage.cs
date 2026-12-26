@@ -22,6 +22,7 @@ namespace RECON.Entities
 
         public const string BaseUrlEnvironmentVariable = "RECON_CHECKPOINT_API_URL";
         public const string TokenEnvironmentVariable = "RECON_CHECKPOINT_API_TOKEN";
+        private const int MaximumEnvelopeBytes = 10 * 1024 * 1024;
 
         public static bool HasAnyConfiguration =>
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BaseUrlEnvironmentVariable)) ||
@@ -42,7 +43,14 @@ namespace RECON.Entities
                 if (!response.IsSuccessStatusCode)
                     throw new InvalidOperationException("External checkpoint read failed (HTTP " +
                         (int)response.StatusCode + ").");
-                return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (response.Content.Headers.ContentLength.HasValue &&
+                    response.Content.Headers.ContentLength.Value > MaximumEnvelopeBytes)
+                    throw new InvalidOperationException("External checkpoint exceeds the configured size limit.");
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(body) ||
+                    Encoding.UTF8.GetByteCount(body) > MaximumEnvelopeBytes)
+                    throw new InvalidOperationException("External checkpoint response is empty or exceeds the configured size limit.");
+                return body;
             }
         }
 
@@ -52,6 +60,8 @@ namespace RECON.Entities
             if (sequence <= 0) throw new ArgumentOutOfRangeException(nameof(sequence));
             if (string.IsNullOrWhiteSpace(signedEnvelopeJson))
                 throw new ArgumentException("Signed checkpoint envelope is empty.", nameof(signedEnvelopeJson));
+            if (Encoding.UTF8.GetByteCount(signedEnvelopeJson) > MaximumEnvelopeBytes)
+                throw new InvalidOperationException("Signed checkpoint exceeds the configured size limit.");
 
             var endpoint = BuildEndpoint(matchId, environmentId);
             using (var request = CreateRequest(HttpMethod.Put, endpoint))
