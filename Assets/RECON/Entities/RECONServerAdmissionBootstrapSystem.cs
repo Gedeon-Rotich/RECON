@@ -115,6 +115,8 @@ namespace RECON.Entities
                         throw new InvalidOperationException("Stored match checkpoint cannot be safely restored: " + restoreError);
                     var checkpointControl = EntityManager.GetComponentData<RECONMatchCheckpointControl>(admissionEntity);
                     checkpointControl.RestorePending = true;
+                    checkpointControl.RestoreBarrierActive = true;
+                    checkpointControl.RestoreBarrierDeadlineUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + RECONServerReconnectLeaseSystem.ReconnectGraceSeconds;
                     checkpointControl.Sequence = checkpoint.Sequence;
                     checkpointControl.RestoredRuntime = checkpoint.Runtime;
                     EntityManager.SetComponentData(admissionEntity, checkpointControl);
@@ -194,7 +196,7 @@ namespace RECON.Entities
                 entry.HasEverSpawned = true;
                 entry.CredentialConsumed = false;
                 entry.ApprovalStartedAtUnixSeconds = 0;
-                entry.ReconnectAttempts = 0;
+                entry.ReconnectAttempts = saved.WasAdmitted ? (byte)1 : (byte)0;
                 entry.ReconnectExpiresAtUnixSeconds = saved.WasAdmitted
                     ? now + RECONServerReconnectLeaseSystem.ReconnectGraceSeconds : 0;
                 entry.RecoverySnapshot = saved.Snapshot;
