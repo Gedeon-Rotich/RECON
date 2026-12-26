@@ -63,7 +63,7 @@ Delete the checkpoint after the match completes. Return 200 or 204; 404 is treat
 - The server loads remote state before listening. Invalid HMAC, stale timestamp, unsupported schema, mismatched match/environment, or roster mismatch causes fail-closed startup.
 - Remote deletion must be durable. Retain backups only under a separate retention policy that cannot be selected by the live-match restore endpoint.
 - The current checkpoint age limit is 45 seconds and the write interval is 10 seconds. A crash can therefore roll a match back by up to roughly one checkpoint interval plus network/storage delay.
-- The external service must support the expected checkpoint body size and must not impose a 1 MiB Cloud Code request-body limit. The adapter talks directly to the persistence API from the dedicated server.
+- The external service must support the expected checkpoint body size and must not impose a 1 MiB Cloud Code request-body limit. The adapter talks directly to the persistence API from the dedicated server. The current client adapter enforces a 10 MiB maximum signed-envelope size on both upload and download.
 
 ## Suggested backend implementation
 
