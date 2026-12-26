@@ -7,6 +7,8 @@
 const { LobbyApi } = require("@unity-services/lobby-1.2");
 const { TicketsApi } = require("@unity-services/matchmaker-2.0");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
+const axios = require("axios-0.21");
+const crypto = require("crypto");
 
 const QUEUE_NAME = "recon-br-100";
 const ACTIVE_TICKET_KEY = "activePartyTicket";
@@ -85,161 +87,200 @@ async function deleteActiveTicket(dataApi, projectId, partySessionId) {
   await dataApi.deletePrivateCustomItem(ACTIVE_TICKET_KEY, projectId, partySessionId);
 }
 
-async function startPartySearch({ params, context, logger }) {
+function buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode) {
+  const roster = lobby.players.map((player) => ({
+    id: player.id,
+    operatorId: String(propertyValue(player.data, "recon_operator") || "default")
+  })).sort((a, b) => a.id.localeCompare(b.id));
+  const canonical = JSON.stringify({ partySessionId, gameMode, squadSize, queueName: QUEUE_NAME, roster });
+  return crypto.createHash("sha256").update(canonical, "utf8").digest("hex");
+}
+
+async function callReservationCoordinator(action, identity, extra, secretManager) {
+  if (!secretManager || typeof secretManager.getSecret !== "function") fail("Matchmaking reservation secrets are not configured in Cloud Code.");
+  const baseUrl = await secretManager.getSecret("RECON_MATCHMAKING_API_URL");
+  const apiToken = await secretManager.getSecret("RECON_MATCHMAKING_API_TOKEN");
+  if (typeof baseUrl !== "string" || !/^https:\/\//i.test(baseUrl) || typeof apiToken !== "string" || apiToken.length < 32)
+    fail("Matchmaking reservation coordinator configuration is invalid.");
+  const response = await axios.post(baseUrl.replace(/\\/$/, "") + "/v1/matchmaking/reservations/" + action,
+    Object.assign({}, identity, extra || {}), {
+      timeout: 8000,
+      headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" }
+    });
+  return response && response.data;
+}
+
+function isDefinitiveTicketRejection(error) {
+  const status = error && error.response && error.response.status;
+  return [400, 401, 403, 404, 422].includes(status);
+}
+
+async function startPartySearch({ params, context, logger, secretManager }) {
   const callerId = context.playerId;
   if (!callerId) fail("An authenticated Unity player is required.");
-
   const lobbyApi = new LobbyApi(context);
   const ticketsApi = new TicketsApi(context);
   const dataApi = new DataApi(context);
   const partySessionId = params.partySessionId;
   const lobby = await getParty(lobbyApi, partySessionId);
-
   if (lobby.hostId !== callerId) fail("Only the current party leader can start matchmaking.");
   if (!lobby.players.some((player) => player.id === callerId)) fail("Caller is not a member of this party.");
-
   const playerIds = lobby.players.map((player) => player.id);
   if (!lobby.players.every(isReady)) fail("Every party member must be ready before searching.");
-
   const gameMode = parseInteger(propertyValue(lobby.data, "recon_game_mode"), -1);
   const squadSize = parseInteger(propertyValue(lobby.data, "recon_squad_size"), -1);
   if (gameMode !== 0) fail("This queue currently supports Battle Royale only.");
   if (![1, 2, 4].includes(squadSize)) fail("Party session has an invalid squad-size setting.");
   if (playerIds.length > squadSize) fail("The party is larger than the selected squad size.");
 
-  const existing = await readActiveTicket(dataApi, context.projectId, callerId);
-  if (existing && existing.ticketId) {
-    if (existing.partySessionId !== partySessionId) {
-      fail("You already have an active matchmaking ticket for another party.");
-    }
-    return {
-      accepted: true,
-      alreadySearching: true,
-      ticketId: existing.ticketId,
-      queueName: existing.queueName || QUEUE_NAME
-    };
-  }
+  const identity = {
+    environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
+    rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
+  };
+  if (!identity.environmentId) fail("Unity environment identity is missing from Cloud Code context.");
+  const reservation = await callReservationCoordinator("reserve", identity, null, secretManager);
+  if (reservation.status === "created" && reservation.ticketId)
+    return { accepted: true, alreadySearching: true, ticketId: reservation.ticketId, queueName: QUEUE_NAME };
+  if (reservation.status === "creating" || reservation.status === "uncertain")
+    fail("A matchmaking ticket creation is being reconciled. Do not start another search yet.");
+  if (reservation.status !== "reserved" || !reservation.reservationId || !reservation.reservationToken)
+    fail("The matchmaking reservation could not be safely acquired.");
+
+  await callReservationCoordinator("begin", identity, {
+    reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
+  }, secretManager);
 
   const players = lobby.players.map((player, index) => ({
     id: player.id,
     customData: {
-      partySessionId: partySessionId,
-      partySlot: index,
-      squadSize: squadSize,
+      partySessionId, partySlot: index, squadSize,
       operatorId: String(propertyValue(player.data, "recon_operator") || "default")
     }
   }));
-
-  // Service-account authorization is used by Cloud Code; impersonatedUserId attributes
-  // ticket ownership to the authenticated party leader. All party members are in one ticket.
-  const created = await ticketsApi.createTicket(callerId, {
-    queueName: QUEUE_NAME,
-    attributes: {
-      gameMode: "battle-royale",
-      platform: "android",
-      partySize: playerIds.length,
-      squadSize: squadSize
-    },
-    players: players
-  });
+  let created;
+  try {
+    created = await ticketsApi.createTicket(callerId, {
+      queueName: QUEUE_NAME,
+      attributes: { gameMode: "battle-royale", platform: "android", partySize: playerIds.length, squadSize },
+      players
+    });
+  } catch (createError) {
+    try {
+      await callReservationCoordinator(isDefinitiveTicketRejection(createError) ? "reject" : "uncertain",
+        identity, { reservationId: reservation.reservationId, reservationToken: reservation.reservationToken }, secretManager);
+    } catch (reservationError) {
+      logger.error("Could not update reservation after Matchmaker create failure.", { error: reservationError.message });
+    }
+    throw createError;
+  }
 
   const ticketId = created && created.data && created.data.id;
-  if (!ticketId) fail("Matchmaker did not return a ticket ID.");
+  if (!ticketId) {
+    try {
+      await callReservationCoordinator("uncertain", identity, {
+        reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
+      }, secretManager);
+    } catch (reservationError) {
+      logger.error("Could not fence reservation after an unidentifiable Matchmaker response.", { error: reservationError.message });
+    }
+    fail("Matchmaker response did not contain a ticket ID; the reservation is locked for reconciliation.");
+  }
+
+  let completed = false;
+  for (let attempt = 0; attempt < 2 && !completed; attempt++) {
+    try {
+      await callReservationCoordinator("complete", identity, {
+        reservationId: reservation.reservationId, reservationToken: reservation.reservationToken, ticketId
+      }, secretManager);
+      completed = true;
+    } catch (_) { /* retry, then inspect durable state */ }
+  }
+  if (!completed) {
+    try {
+      const check = await callReservationCoordinator("reserve", identity, null, secretManager);
+      completed = check.status === "created" && check.ticketId === ticketId;
+    } catch (_) { /* coordinator may be unavailable */ }
+  }
+  if (!completed) {
+    try {
+      await callReservationCoordinator("uncertain", identity, {
+        reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
+      }, secretManager);
+    } catch (reservationError) {
+      logger.error("Could not confirm matchmaking reservation after ticket creation.", { error: reservationError.message });
+    }
+    fail("A Matchmaker ticket may exist, but its reservation could not be confirmed. Search is locked for reconciliation.");
+  }
 
   const record = {
-    ticketId: ticketId,
-    ownerPlayerId: callerId,
-    hostPlayerId: callerId,
-    partySessionId: partySessionId,
-    playerIds: playerIds,
-    queueName: QUEUE_NAME,
-    createdAtUtc: new Date().toISOString()
+    ticketId, ownerPlayerId: callerId, hostPlayerId: callerId, partySessionId,
+    playerIds, queueName: QUEUE_NAME, createdAtUtc: new Date().toISOString()
   };
-
   try {
     await writeActiveTicket(dataApi, context.projectId, callerId, record);
   } catch (storageError) {
-    // Avoid leaving a live, untracked ticket if persistence fails.
-    try {
-      await ticketsApi.deleteTicket(ticketId, callerId);
-    } catch (rollbackError) {
-      logger.error("Failed to roll back an untracked Matchmaker ticket.", {
-        ticketId: ticketId,
-        error: rollbackError.message
-      });
-    }
-    throw storageError;
+    logger.error("Active ticket is recorded by the coordinator; optional Cloud Save mirror failed.", { error: storageError.message });
   }
-
-  logger.info("RECON party matchmaking ticket created.", {
-    partySize: playerIds.length,
-    queueName: QUEUE_NAME
-  });
-
-  return {
-    accepted: true,
-    alreadySearching: false,
-    ticketId: ticketId,
-    queueName: QUEUE_NAME,
-    partySize: playerIds.length
-  };
+  logger.info("RECON party matchmaking ticket created.", { partySize: playerIds.length, queueName: QUEUE_NAME });
+  return { accepted: true, alreadySearching: false, ticketId, queueName: QUEUE_NAME, partySize: playerIds.length };
 }
 
-async function cancelPartySearch({ params, context, logger }) {
+async function cancelPartySearch({ params, context, logger, secretManager }) {
   const callerId = context.playerId;
   if (!callerId) fail("An authenticated Unity player is required.");
-
   const lobbyApi = new LobbyApi(context);
   const ticketsApi = new TicketsApi(context);
-  const dataApi = new DataApi(context);
   const partySessionId = params.partySessionId;
   const lobby = await getParty(lobbyApi, partySessionId);
-
   if (lobby.hostId !== callerId) fail("Only the current party leader can cancel matchmaking.");
-
-  const record = await readActiveTicket(dataApi, context.projectId, callerId);
-  if (!record || !record.ticketId) {
+  const playerIds = lobby.players.map((player) => player.id);
+  const squadSize = parseInteger(propertyValue(lobby.data, "recon_squad_size"), -1);
+  const gameMode = parseInteger(propertyValue(lobby.data, "recon_game_mode"), -1);
+  const identity = {
+    environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
+    rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
+  };
+  const reservation = await callReservationCoordinator("reserve", identity, null, secretManager);
+  if (reservation.status === "reserved" && reservation.reservationId && reservation.reservationToken) {
+    await callReservationCoordinator("reject", identity, {
+      reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
+    }, secretManager);
+    return { cancelled: true, ticketDeleted: false, reason: "reservation-released-before-ticket-creation" };
+  }
+  if (reservation.status === "creating" || reservation.status === "uncertain")
+    fail("Ticket creation has an uncertain outcome; reconciliation is required before cancellation.");
+  if (reservation.status !== "created" || !reservation.ticketId)
     return { cancelled: false, reason: "no-active-ticket" };
-  }
-  if (record.partySessionId !== partySessionId) {
-    fail("The active ticket belongs to a different party session.");
-  }
-
-  if (record.hostPlayerId !== callerId) {
-    fail("The active ticket was created by a different party leader. Resolve host migration before cancelling.");
-  }
-
-  await ticketsApi.deleteTicket(record.ticketId, callerId);
-  await deleteActiveTicket(dataApi, context.projectId, callerId);
-
-  logger.info("RECON party matchmaking ticket cancelled.", {
-    partySize: Array.isArray(record.playerIds) ? record.playerIds.length : 0
-  });
+  await ticketsApi.deleteTicket(reservation.ticketId, callerId);
+  await callReservationCoordinator("release", identity, {
+    reservationId: reservation.reservationId, ticketId: reservation.ticketId
+  }, secretManager);
+  logger.info("RECON party matchmaking ticket cancelled.", { partySize: playerIds.length });
   return { cancelled: true };
 }
 
-async function getPartySearchStatus({ params, context }) {
+async function getPartySearchStatus({ params, context, secretManager }) {
   const callerId = context.playerId;
   if (!callerId) fail("An authenticated Unity player is required.");
-
   const lobbyApi = new LobbyApi(context);
   const ticketsApi = new TicketsApi(context);
-  const dataApi = new DataApi(context);
   const partySessionId = params.partySessionId;
   const lobby = await getParty(lobbyApi, partySessionId);
-
   if (lobby.hostId !== callerId) fail("Only the current party leader can read matchmaking status.");
-
-  const record = await readActiveTicket(dataApi, context.projectId, callerId);
-  if (record && record.partySessionId !== partySessionId) fail("The active ticket belongs to a different party session.");
-  if (!record || !record.ticketId) return { searching: false };
-
-  const status = await ticketsApi.getTicketStatus(record.ticketId, record.hostPlayerId);
-  return {
-    searching: true,
-    ticketId: record.ticketId,
-    ticketStatus: status.data
+  const playerIds = lobby.players.map((player) => player.id);
+  const squadSize = parseInteger(propertyValue(lobby.data, "recon_squad_size"), -1);
+  const gameMode = parseInteger(propertyValue(lobby.data, "recon_game_mode"), -1);
+  const identity = {
+    environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
+    rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
   };
+  const reservation = await callReservationCoordinator("reserve", identity, null, secretManager);
+  if (reservation.status === "creating" || reservation.status === "uncertain")
+    return { searching: true, ticketCreationState: reservation.status, reconciliationRequired: true };
+  if (reservation.status !== "created" || !reservation.ticketId)
+    return { searching: false, reservationState: reservation.status || "none" };
+  const status = await ticketsApi.getTicketStatus(reservation.ticketId, callerId);
+  return { searching: true, ticketId: reservation.ticketId, ticketStatus: status.data };
 }
 
 module.exports = async (event) => {
