@@ -24,6 +24,7 @@ In addition to the existing Matchmaker and checkpoint variables, the host must i
 - `RECON_SERVER_GENERATION`: positive monotonically increasing integer for this match. Initial allocation is normally 1; each replacement increments it.
 - `RECON_PUBLIC_IP`: externally reachable IPv4 address for the allocated server.
 - `RECON_PUBLIC_UDP_PORT`: externally mapped UDP port clients must use.
+- `RECON_EXPECT_CHECKPOINT=true`: set only on a replacement allocation. The server then refuses to listen if the durable checkpoint is missing, expired or invalid, rather than accidentally starting a fresh match under the old match ID.
 
 The host must also provide `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN`, `RECON_ADMISSION_HMAC_SECRET`, `MATCH_ID` and `UNITY_ENVIRONMENT_ID`. Secrets are never placed in the client build or Matchmaker custom data.
 
@@ -88,7 +89,7 @@ The repository implements the dedicated-server heartbeat, client recovery pollin
 - Monitor 5-second heartbeats and expire the lease after 15 seconds.
 - Use the Edgegap control plane (or another selected provider) to allocate a replacement for the same match ID.
 - Register the replacement's provider-issued instance ID and higher generation before it starts checkpoint retrieval.
-- Pass the original match ID, environment, secret references and public endpoint into the replacement's protected environment.
+- Pass the original match ID, environment, secret references and public endpoint into the replacement's protected environment, and set `RECON_EXPECT_CHECKPOINT=true`.
 - Mark the new endpoint ready only after checkpoint validation and a healthy server heartbeat.
 - Fence the previous generation immediately when promoting the replacement.
 - Enforce a 45-second maximum checkpoint age and a 60-second reconnect grace period; if the replacement cannot restore within those bounds, close the match instead of silently starting a fresh one.
