@@ -29,6 +29,37 @@ app.MapPost("/v1/matchmaking/reservations/{action}", async (
 
     await using var conn = await db.OpenConnectionAsync(ct);
     await using var tx = await conn.BeginTransactionAsync(ct);
+    if (action == "status")
+    {
+        await using var statusRead = new NpgsqlCommand("""
+            SELECT reservation_id, party_session_id, roster_hash, status, lease_token, ticket_id
+            FROM recon_matchmaking_reservations
+            WHERE environment_id=@e AND host_player_id=@h
+              AND status IN ('reserved','creating','uncertain','created')
+            FOR UPDATE
+            """, conn, tx);
+        statusRead.Parameters.AddWithValue("e", body.environmentId);
+        statusRead.Parameters.AddWithValue("h", body.hostPlayerId);
+        await using var statusReader = await statusRead.ExecuteReaderAsync(ct);
+        if (!await statusReader.ReadAsync(ct))
+        {
+            await statusReader.CloseAsync();
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { status = "none", reservationId = (Guid?)null, reservationToken = (string?)null, ticketId = (string?)null });
+        }
+        var statusParty = statusReader.GetString(1);
+        var statusHash = statusReader.GetString(2);
+        var statusState = statusReader.GetString(3);
+        var statusId = statusReader.GetGuid(0);
+        var statusToken = statusReader.IsDBNull(4) ? null : statusReader.GetString(4);
+        var statusTicket = statusReader.IsDBNull(5) ? null : statusReader.GetString(5);
+        await statusReader.CloseAsync();
+        if (statusParty != body.partySessionId)
+            return Results.Conflict(new { error = "The active reservation belongs to a different party session." });
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { reservationId = statusId, status = statusState,
+            reservationToken = statusState == "reserved" ? statusToken : null, ticketId = statusTicket });
+    }
     if (action == "reserve")
     {
         // Serialize reservations for this authenticated host. The Cloud Code service token
