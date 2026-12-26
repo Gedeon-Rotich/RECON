@@ -14,6 +14,7 @@ namespace RECON.Entities
     }
 
     /// <summary>Server-only last-known gameplay state; never populated from client data.</summary>
+    [System.Serializable]
     public struct RECONPlayerRecoverySnapshot
     {
         public RECONPlayerVitals Vitals;
