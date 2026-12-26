@@ -42,3 +42,4 @@ Storage configuration:
 - The checkpoint sequence is recorded for observability; anti-rollback across separate storage replicas still requires a monotonic sequence/lease enforced by the external persistence service.
 
 This is a source-level implementation only. Validate JsonUtility round-tripping of Entities/Mathematics structs, file replacement behavior on the target Linux container, volume durability, crash/restart recovery, HMAC secret rotation, Matchmaker reassignment of the new server endpoint, and 100-player load before production.
+Completed matches delete their active checkpoint so a recent pre-completion snapshot cannot be reused to restart a finished match.
