@@ -1,0 +1,45 @@
+# RECON Dedicated Server Build and Recovery
+
+The Linux Dedicated Server uses Netcode for Entities and a trusted Matchmaker roster. It validates the roster before opening its UDP listener. Secrets are injected through the hosting environment and never included in client builds or repository source.
+
+## Player recovery snapshot
+RECONServerPlayerRecoverySnapshotSystem runs after predicted gameplay simulation and continuously stores authoritative player state in the server-only RECONMatchAdmissionEntry roster. The snapshot is restored only after a fresh, match-bound HMAC credential passes server approval and the roster entry has an active reconnect lease.
+
+Saved state includes vitals, consumable/keycard inventory, all three weapon slots and attachments, combat statistics, transform and movement state. Healing/flash/reload/aim/recoil state is cleared. Eliminated players are denied reconnect to prevent resurrection.
+
+Recovery limits:
+- 60-second reconnect lease, maximum two attempts.
+- State is memory-resident only; server crash, process replacement and migration lose it.
+- Position restoration currently trusts the last server-authored transform; add safe-location validation before production.
+- If no complete snapshot exists, reconnect is denied.
+- Unity compilation, Ghost serialization/baking, Linux build and real disconnect/reconnect tests are still required.
+
+## Dedicated-server validation checklist
+- [ ] Roster is validated before UDP listen.
+- [ ] Connection approval rejects unknown identities, invalid credentials, replay, expired leases and eliminated snapshots.
+- [ ] Live snapshots update after gameplay simulation.
+- [ ] Reconnect restores vitals, inventory, attachments, statistics and transform exactly once.
+- [ ] Transient actions are reset and replayed credentials cannot duplicate inventory.
+- [ ] Test abrupt disconnects, packet loss, reconnect expiry and the two-attempt limit.
+
+## Safe recovery placement and approval timeout
+
+Before restoring a returning player, the server validates the saved transform for finite coordinates and broad world bounds, then checks a standing-body AABB against the current Unity Physics collision world. If blocked, it tries twelve deterministic nearby offsets. If no candidate is clear, the server disconnects that attempt instead of placing the player inside geometry. Recovery waits until PhysicsWorldSingleton is available; it does not bypass collision checks when physics has not initialized. The AABB check is conservative and may reject a position near an obstacle, so it requires in-editor testing with the actual baked character capsule and level collision.
+
+An approval that never reaches player spawn has a 15-second server deadline. A first-time admission releases its consumed credential for a fresh claim without counting a reconnect. A previously spawned player's failed reconnect consumes another bounded attempt and receives a fresh 60-second lease if attempts remain.
+
+## Authenticated match checkpoints
+
+`RECONServerMatchCheckpointSystem` writes a versioned server checkpoint every 10 seconds during warmup or active play. The payload contains the canonical match lifecycle snapshot (including safe-zone phase, radius, centre and timers) plus each Matchmaker player's squad, admission eligibility, elimination state and last server-authored recovery snapshot. Player snapshots include vitals/consumables/keycards, weapon slots and attachments, combat totals, movement and last safe-checked transform.
+
+The checkpoint is wrapped in an HMAC-SHA256 envelope using the server-only `RECON_ADMISSION_HMAC_SECRET`. Startup reads it only after fetching and validating a fresh Matchmaker roster. Restore is rejected unless signature, schema version, match ID, environment ID, age (maximum 45 seconds), roster size, every player identity and every squad assignment match. A revoked or eliminated player is not re-admitted. Restored players receive fresh one-use admission credentials and a bounded 60-second reconnect window; the restored match lifecycle is copied onto newly spawned Ghosts before normal match simulation proceeds.
+
+Storage configuration:
+- Set `RECON_CHECKPOINT_DIRECTORY` to a durable mounted directory on the dedicated server. If unset, the adapter uses `Application.persistentDataPath/RECON/Checkpoints` for local development.
+- The default file adapter writes a temporary JSON file and replaces the previous checkpoint. It is intended as a first durable-volume adapter, not as proof that a hosting provider's container disk survives replacement.
+- A production deployment must attach persistent storage that survives process/container replacement, or replace `RECONMatchCheckpointStore` with an authenticated external database/object-store adapter. The server must never accept checkpoint payloads from clients.
+- Checkpoints older than 45 seconds are rejected. If a checkpoint file exists but is invalid, the server fails closed rather than silently starting a fresh match with the same allocation identity.
+- The checkpoint sequence is recorded for observability; anti-rollback across separate storage replicas still requires a monotonic sequence/lease enforced by the external persistence service.
+
+This is a source-level implementation only. Validate JsonUtility round-tripping of Entities/Mathematics structs, file replacement behavior on the target Linux container, volume durability, crash/restart recovery, HMAC secret rotation, Matchmaker reassignment of the new server endpoint, and 100-player load before production.
+During recovery, the match lifecycle and safe-zone simulation pause while the server waits for the previously admitted, non-eliminated players to reconnect. The barrier opens when all such players have spawned or the 60-second reconnect window expires. Admission eligibility is preserved from the checkpoint; players whose reconnect lease had already been revoked are not silently re-admitted. The checkpoint signer derives a separate checkpoint-specific HMAC key from the server secret.
