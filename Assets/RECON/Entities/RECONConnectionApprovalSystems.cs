@@ -130,7 +130,9 @@ namespace RECON.Entities
                             UnityPlayerId = entry.UnityPlayerId, SquadId = entry.SquadId,
                             RestoreRecovery = reconnect, RecoverySnapshot = entry.RecoverySnapshot
                         };
-                        entry.CredentialConsumed = true; roster[i] = entry; approved = true; break;
+                        entry.CredentialConsumed = true;
+                        entry.ApprovalStartedAtUnixSeconds = now;
+                        roster[i] = entry; approved = true; break;
                     }
                 }
                 if (approved)
