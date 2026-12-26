@@ -33,6 +33,7 @@ namespace RECON.Entities
     {
         public string UnityPlayerId;
         public int SquadId;
+        public bool WasAdmitted;
         public bool HasEverSpawned;
         public bool HasRecoverySnapshot;
         public bool WasEliminated;
@@ -222,6 +223,7 @@ namespace RECON.Entities
                 {
                     UnityPlayerId = entry.UnityPlayerId.ToString(),
                     SquadId = entry.SquadId,
+                    WasAdmitted = entry.IsAdmitted,
                     HasEverSpawned = entry.HasEverSpawned,
                     HasRecoverySnapshot = entry.HasRecoverySnapshot,
                     WasEliminated = entry.RecoveryWasEliminated,
