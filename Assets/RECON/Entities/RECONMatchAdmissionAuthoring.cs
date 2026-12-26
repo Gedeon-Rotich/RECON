@@ -30,6 +30,7 @@ namespace RECON.Entities
     {
         public bool RestorePending;
         public bool RestoreBarrierActive;
+        public bool CompletionCheckpointDeleted;
         public long RestoreBarrierDeadlineUnixSeconds;
         public int Sequence;
         public double LastSaveElapsed;
