@@ -76,6 +76,15 @@ namespace RECON.Entities
             File.Move(temporary, path);
         }
 
+        public static void Delete(string matchId)
+        {
+            if (string.IsNullOrWhiteSpace(matchId)) return;
+            string path = GetPath(matchId);
+            if (File.Exists(path)) File.Delete(path);
+            string temporary = path + ".tmp";
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+
         public static bool TryLoad(string matchId, string environmentId, string secret,
             out RECONMatchCheckpointData data, out string error)
         {
@@ -242,6 +251,13 @@ namespace RECON.Entities
                 if (candidate.MatchSequence > runtime.MatchSequence ||
                     (candidate.MatchSequence == runtime.MatchSequence && candidate.State > runtime.State))
                     runtime = candidate;
+            }
+            if (runtime.State == 3)
+            {
+                RECONMatchCheckpointStore.Delete(Environment.GetEnvironmentVariable("MATCH_ID"));
+                control.LastSaveElapsed = now;
+                SystemAPI.SetSingleton(control);
+                return;
             }
             if (runtime.State != 1 && runtime.State != 2) return;
 
