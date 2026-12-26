@@ -53,6 +53,12 @@ namespace RECON.Entities
                     environmentId = RequiredEnvironment("UNITY_ENVIRONMENT_ID");
                     string keyId = RequiredEnvironment("UNITY_SERVICE_ACCOUNT_KEY_ID");
                     string keySecret = RequiredEnvironment("UNITY_SERVICE_ACCOUNT_SECRET");
+                    bool requireRecoveryCheckpoint = string.Equals(
+                        Environment.GetEnvironmentVariable("RECON_EXPECT_CHECKPOINT"), "true",
+                        StringComparison.OrdinalIgnoreCase);
+                    if (requireRecoveryCheckpoint && !RECONMatchCheckpointRemoteStorage.IsConfigured)
+                        throw new InvalidOperationException("Replacement server requires external checkpoint storage.");
+
                     string hmacSecret = RequiredEnvironment(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
                     if (Encoding.UTF8.GetByteCount(hmacSecret) < 32)
                         throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
@@ -165,6 +171,12 @@ namespace RECON.Entities
                     hasCheckpoint = RECONMatchCheckpointStore.TryLoad(matchId, environmentId,
                         checkpointSecret, out checkpoint, out checkpointError);
                 }
+
+                bool recoveryCheckpointRequired = string.Equals(
+                    Environment.GetEnvironmentVariable("RECON_EXPECT_CHECKPOINT"), "true",
+                    StringComparison.OrdinalIgnoreCase);
+                if (recoveryCheckpointRequired && !hasCheckpoint && string.IsNullOrEmpty(checkpointError))
+                    throw new InvalidOperationException("Replacement server expected a durable checkpoint, but none exists. Refusing to start a fresh match with the old match ID.");
 
                 if (hasCheckpoint)
                 {
