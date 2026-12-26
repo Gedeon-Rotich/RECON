@@ -49,3 +49,15 @@ Completed matches delete their active checkpoint so a recent pre-completion snap
 For container-replacement recovery, configure `RECON_CHECKPOINT_API_URL` and `RECON_CHECKPOINT_API_TOKEN` as protected dedicated-server environment variables. When configured, admission bootstrap retrieves the remote signed checkpoint asynchronously before opening the UDP listener; the checkpoint system writes signed snapshots asynchronously and deletes the remote live checkpoint after match completion. The local file adapter remains available for development and as a local cache, but is not authoritative when remote storage is configured.
 
 The external API must implement the HTTPS GET/PUT/DELETE contract in [EXTERNAL_CHECKPOINT_STORAGE.md](EXTERNAL_CHECKPOINT_STORAGE.md), including atomic per-match monotonic sequence enforcement. The bearer token is server-only and must be scoped to the correct project/environment. No provider or remote endpoint has been deployed/configured yet.
+
+## Server reassignment heartbeat
+
+When external checkpoint storage is enabled, the server also requires these protected per-allocation values:
+- `RECON_SERVER_INSTANCE_ID`
+- `RECON_SERVER_GENERATION` (positive integer)
+- `RECON_PUBLIC_IP`
+- `RECON_PUBLIC_UDP_PORT`
+
+Admission bootstrap validates these values before opening the listener. After the trusted roster is loaded and the listener is active, `RECONServerRecoveryHeartbeatSystem` sends an authenticated heartbeat every five seconds. The external coordinator must verify the instance/generation against the hosting provider's allocation record; it must never trust a generation selected by the process itself.
+
+The checkpoint API applies the same generation fence to GET/PUT/DELETE. This prevents an old process from continuing to write after the coordinator promotes a replacement. See [SERVER_REASSIGNMENT_AND_RECOVERY.md](SERVER_REASSIGNMENT_AND_RECOVERY.md) for the full provider and API contract.
