@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: recon
+      POSTGRES_USER: recon
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - recon-postgres:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recon -d recon"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  coordinator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      DATABASE_CONNECTION_STRING: Host=db;Database=recon;Username=recon;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+      RECON_CHECKPOINT_API_URL: ${RECON_CHECKPOINT_API_URL:?Set public HTTPS URL}
+      RECON_SERVER_API_TOKEN: ${RECON_SERVER_API_TOKEN:?Set server token}
+      RECON_RECOVERY_LOOKUP_API_TOKEN: ${RECON_RECOVERY_LOOKUP_API_TOKEN:?Set distinct lookup token}
+      RECON_ADMISSION_HMAC_SECRET: ${RECON_ADMISSION_HMAC_SECRET:?Set 32+ byte HMAC secret}
+      EDGEGAP_API_TOKEN: ${EDGEGAP_API_TOKEN:?Set Edgegap API token}
+      EDGEGAP_APPLICATION: ${EDGEGAP_APPLICATION:?Set Edgegap application}
+      EDGEGAP_VERSION: ${EDGEGAP_VERSION:?Set Edgegap version}
+      EDGEGAP_PORT_NAME: ${EDGEGAP_PORT_NAME:-gameport}
+      UNITY_PROJECT_ID: ${UNITY_PROJECT_ID:?Set Unity project ID}
+      UNITY_SERVICE_ACCOUNT_KEY_ID: ${UNITY_SERVICE_ACCOUNT_KEY_ID:?Set Unity service key ID}
+      UNITY_SERVICE_ACCOUNT_SECRET: ${UNITY_SERVICE_ACCOUNT_SECRET:?Set Unity service secret}
+    expose:
+      - "8080"
+volumes:
+  recon-postgres:
