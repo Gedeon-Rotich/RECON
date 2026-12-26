@@ -72,8 +72,27 @@ namespace RECON.Entities
             Directory.CreateDirectory(directory);
             string temporary = path + ".tmp";
             File.WriteAllText(temporary, json, new UTF8Encoding(false));
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(temporary, path);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    File.Replace(temporary, path, null);
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    File.Delete(path);
+                    File.Move(temporary, path);
+                }
+                catch (NotSupportedException)
+                {
+                    File.Delete(path);
+                    File.Move(temporary, path);
+                }
+            }
+            else
+            {
+                File.Move(temporary, path);
+            }
         }
 
         public static void Delete(string matchId)
