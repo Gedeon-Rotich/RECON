@@ -206,9 +206,8 @@ namespace RECON.Entities
 
     /// <summary>Writes an authenticated server checkpoint every ten seconds during warmup/active play.</summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
-    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderLast = true)]
     [UpdateAfter(typeof(RECONServerPlayerRecoverySnapshotSystem))]
-    [UpdateAfter(typeof(RECONServerSafeZoneSystem))]
     public partial struct RECONServerMatchCheckpointSystem : ISystem
     {
         private const double SaveIntervalSeconds = 10.0;
