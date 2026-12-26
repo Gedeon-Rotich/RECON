@@ -17,6 +17,7 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - `DATABASE_CONNECTION_STRING`: Npgsql PostgreSQL connection string, for example `Host=db;Database=recon;Username=recon;Password=...;SSL Mode=Require`.
 - `RECON_SERVER_API_TOKEN`: long random bearer token for dedicated servers (heartbeat/checkpoint read-write).
 - `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
+- `RECON_MATCHMAKING_API_URL`: public HTTPS base URL of this coordinator, stored in Unity Secret Manager for Cloud Code.
 - `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
@@ -67,12 +68,13 @@ The coordinator also exposes a private reservation API for the trusted Cloud Cod
 - `POST /v1/matchmaking/reservations/complete`: records the Matchmaker ticket ID and permanently associates it with the active reservation.
 - `POST /v1/matchmaking/reservations/uncertain`: fences the reservation if the Matchmaker create outcome is ambiguous.
 - `POST /v1/matchmaking/reservations/reject`: releases a reservation only when Cloud Code has a definitive Matchmaker rejection and can safely establish that no ticket was created.
+- `POST /v1/matchmaking/reservations/release`: releases a `created` reservation only when Cloud Code supplies the exact ticket ID it has just successfully deleted from Matchmaker.
 
 Every request uses the same JSON body fields: `environmentId`, `hostPlayerId`, `partySessionId`, `rosterHash`, and, for transitions, `reservationId` plus `reservationToken`; `ticketId` is required for `complete`. The API is intended for Cloud Code only. The Cloud Code script must first verify the authenticated caller against the authoritative Lobby host/member roster; never expose this bearer token to a game client.
 
 **Safety rule:** a reservation in `creating` or `uncertain` remains locked. Do not auto-expire or release it: Matchmaker may have created a ticket even if Cloud Code timed out before receiving or recording the response. Reconciliation must find/cancel that ticket or otherwise prove no ticket exists before releasing the lock. A `reserved` record can safely be reclaimed after its 30-second lease because the Matchmaker call has not started yet.
 
-The API implementation is a backend primitive. The existing Cloud Code matchmaking script still needs to be wired to these endpoints and given Secret Manager access before this protection is active in-game.
+The Cloud Code script now reserves before calling Matchmaker, records the returned ticket ID, and uses the coordinator as the source of truth for status and cancellation. Configure both `RECON_MATCHMAKING_API_URL` and `RECON_MATCHMAKING_API_TOKEN` in Cloud Code Secret Manager and grant the script access. A `creating` or `uncertain` reservation is deliberately not auto-released; it needs operational reconciliation.
 - `GET|PUT|DELETE /v1/matches/{matchId}/checkpoint?environmentId=...`
 
 ## Edgegap app-version checklist
