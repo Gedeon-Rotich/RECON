@@ -38,6 +38,18 @@ namespace RECON
         public string matchId;
     }
 
+    [Serializable]
+    public sealed class RECONMatchRecoveryAssignmentResponse
+    {
+        public string matchId;
+        public string environmentId;
+        public string status;
+        public int generation;
+        public string ip;
+        public int port;
+        public long updatedAtUnixSeconds;
+    }
+
     public enum RECONMatchmakingClientState
     {
         Idle,
@@ -73,11 +85,20 @@ namespace RECON
         [SerializeField, Min(0)] private int connectionRetries = 2;
         [SerializeField, Min(0.5f)] private float retryBackoffSeconds = 2f;
 
+        [Header("Crash Recovery")]
+        [SerializeField] private string recoveryEndpointName = "GetMatchRecoveryAssignment";
+        [SerializeField, Min(1f)] private float recoveryPollIntervalSeconds = 3f;
+        [SerializeField, Min(30f)] private float recoveryTimeoutSeconds = 180f;
+
         private CancellationTokenSource searchCancellation;
+        private CancellationTokenSource recoveryCancellation;
         private bool isStartingOrPolling;
         private string activeTicketId = string.Empty;
         private string handledAssignmentKey = string.Empty;
         private bool assignmentConnectionInProgress;
+        private bool recoveryInProgress;
+        private RECONMatchServerAssignment currentAssignment;
+        private int currentServerGeneration;
 
         public RECONMatchmakingClientState State { get; private set; } = RECONMatchmakingClientState.Idle;
         public string StatusMessage { get; private set; } = string.Empty;
@@ -121,6 +142,9 @@ namespace RECON
             searchCancellation?.Cancel();
             searchCancellation?.Dispose();
             searchCancellation = null;
+            recoveryCancellation?.Cancel();
+            recoveryCancellation?.Dispose();
+            recoveryCancellation = null;
         }
 
         /// <summary>Called by the lobby Find Match button. Only the party host may start.</summary>
@@ -315,6 +339,13 @@ namespace RECON
                 return;
 
             handledAssignmentKey = assignmentKey;
+            currentAssignment = new RECONMatchServerAssignment
+            {
+                MatchId = assignment.MatchId,
+                ServerIp = assignment.ServerIp,
+                ExternalUdpPort = assignment.ExternalUdpPort
+            };
+            currentServerGeneration = Math.Max(0, currentAssignment.Generation);
             assignmentConnectionInProgress = true;
             if (lobbyManager != null)
             {
@@ -352,6 +383,10 @@ namespace RECON
             finally
             {
                 assignmentConnectionInProgress = false;
+                if (connectionManager != null &&
+                    connectionManager.State == RECONServerConnectionState.Failed &&
+                    currentAssignment != null)
+                    _ = RecoverMatchServerAsync();
             }
         }
 
@@ -364,7 +399,126 @@ namespace RECON
                     lobbyManager.SetLoadingMatch();
             }
             else if (state == RECONServerConnectionState.Failed)
+            {
                 SetState(RECONMatchmakingClientState.Failed, message);
+                if (!assignmentConnectionInProgress && currentAssignment != null)
+                    _ = RecoverMatchServerAsync();
+            }
+        }
+
+        private async Task RecoverMatchServerAsync()
+        {
+            if (recoveryInProgress || currentAssignment == null || connectionManager == null)
+                return;
+
+            recoveryInProgress = true;
+            recoveryCancellation?.Cancel();
+            recoveryCancellation?.Dispose();
+            recoveryCancellation = new CancellationTokenSource();
+            CancellationToken token = recoveryCancellation.Token;
+            float deadline = Time.realtimeSinceStartup + Mathf.Max(30f, recoveryTimeoutSeconds);
+            bool attemptedCurrentGeneration = false;
+
+            try
+            {
+                await EnsureServicesReadyAsync();
+                SetState(RECONMatchmakingClientState.Connecting,
+                    "Match server connection lost. Looking for the recovered match server...");
+
+                while (!token.IsCancellationRequested && Time.realtimeSinceStartup < deadline)
+                {
+                    var args = new Dictionary<string, object>
+                    {
+                        { "matchId", currentAssignment.MatchId }
+                    };
+                    RECONMatchRecoveryAssignmentResponse recovery =
+                        await CloudCodeService.Instance.CallModuleEndpointAsync<RECONMatchRecoveryAssignmentResponse>(
+                            "RECONAdmissionCredentialModule", recoveryEndpointName, args);
+
+                    if (recovery == null ||
+                        !string.Equals(recovery.matchId, currentAssignment.MatchId, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Recovery service returned a different match identity.");
+
+                    if (string.Equals(recovery.status, "closed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SetState(RECONMatchmakingClientState.Failed,
+                            "This match has ended and can no longer be recovered.");
+                        return;
+                    }
+
+                    bool replacementReady =
+                        string.Equals(recovery.status, "ready", StringComparison.OrdinalIgnoreCase) &&
+                        recovery.generation > currentServerGeneration;
+                    bool originalServerActive =
+                        string.Equals(recovery.status, "active", StringComparison.OrdinalIgnoreCase) &&
+                        recovery.generation == currentServerGeneration &&
+                        !attemptedCurrentGeneration;
+
+                    if (replacementReady || originalServerActive)
+                    {
+                        if (string.IsNullOrWhiteSpace(recovery.ip) ||
+                            recovery.port < 1 || recovery.port > 65535)
+                            throw new InvalidOperationException("Recovery service returned an invalid server endpoint.");
+
+                        var candidate = new RECONMatchServerAssignment
+                        {
+                            MatchId = recovery.matchId,
+                            ServerIp = recovery.ip,
+                            ExternalUdpPort = recovery.port,
+                            Generation = recovery.generation
+                        };
+
+                        if (originalServerActive)
+                            attemptedCurrentGeneration = true;
+
+                        bool started = await connectionManager.ConnectToAssignmentAsync(candidate);
+                        if (started)
+                        {
+                            float connectDeadline = Time.realtimeSinceStartup +
+                                Mathf.Max(10f, connectionTimeoutSecondsForRecovery());
+                            while (!token.IsCancellationRequested &&
+                                   Time.realtimeSinceStartup < connectDeadline &&
+                                   (connectionManager.State == RECONServerConnectionState.Connecting ||
+                                    connectionManager.State == RECONServerConnectionState.RequestingCredential))
+                                await Task.Delay(250, token);
+
+                            if (connectionManager.State == RECONServerConnectionState.Connected)
+                            {
+                                currentAssignment = candidate;
+                                currentServerGeneration = candidate.Generation;
+                                SetState(RECONMatchmakingClientState.Connected,
+                                    "Reconnected to the recovered RECON match.");
+                                return;
+                            }
+                        }
+                    }
+
+                    await Task.Delay(TimeSpan.FromSeconds(Mathf.Max(1f, recoveryPollIntervalSeconds)), token);
+                }
+
+                if (!token.IsCancellationRequested)
+                    SetState(RECONMatchmakingClientState.Failed,
+                        "The match server could not be recovered before the recovery window expired.");
+            }
+            catch (OperationCanceledException)
+            {
+                // Recovery was cancelled because the client left the match or component was disabled.
+            }
+            catch (Exception exception)
+            {
+                SetState(RECONMatchmakingClientState.Failed,
+                    "Match recovery could not continue: " + exception.Message);
+                Debug.LogWarning("[RECON Recovery] " + exception.Message, this);
+            }
+            finally
+            {
+                recoveryInProgress = false;
+            }
+        }
+
+        private float connectionTimeoutSecondsForRecovery()
+        {
+            return connectionManager != null ? 20f : 10f;
         }
 
         private static bool IsTerminalFailure(string status)
