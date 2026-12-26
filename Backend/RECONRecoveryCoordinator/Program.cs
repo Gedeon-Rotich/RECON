@@ -4,12 +4,16 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Npgsql;
+using NpgsqlTypes;
+using System.Net.Http.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<CoordinatorConfig>();
+builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(sp.GetRequiredService<CoordinatorConfig>().Database));
 builder.Services.AddHttpClient<EdgegapClient>();
 builder.Services.AddHostedService<RecoveryWorker>();
 var app = builder.Build();
+var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
@@ -18,7 +22,7 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
     CoordinatorConfig config, CancellationToken ct) =>
 {
     if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
-    var body = await JsonSerializer.DeserializeAsync<Heartbeat>(request.Body, JsonOptions, ct);
+    var body = await JsonSerializer.DeserializeAsync<Heartbeat>(request.Body, jsonOptions, ct);
     if (body is null || !SafeId(matchId) || body.matchId != matchId ||
         string.IsNullOrWhiteSpace(body.environmentId) ||
         !string.Equals(request.Query["environmentId"], body.environmentId, StringComparison.Ordinal) ||
@@ -235,8 +239,6 @@ app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
 
 await app.RunAsync();
 
-static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
 static bool Auth(HttpRequest request, string expected)
 {
     var value = request.Headers.Authorization.ToString();
@@ -266,8 +268,8 @@ static void AddMatchParams(NpgsqlCommand cmd, string match, string env, int gen,
     cmd.Parameters.AddWithValue("ip", ip);
     cmd.Parameters.AddWithValue("p", port);
     cmd.Parameters.AddWithValue("h", now);
-    cmd.Parameters.AddWithValue("lat", (object?)lat ?? DBNull.Value);
-    cmd.Parameters.AddWithValue("lon", (object?)lon ?? DBNull.Value);
+    cmd.Parameters.Add(new NpgsqlParameter("lat", NpgsqlDbType.Double) { Value = (object?)lat ?? DBNull.Value });
+    cmd.Parameters.Add(new NpgsqlParameter("lon", NpgsqlDbType.Double) { Value = (object?)lon ?? DBNull.Value });
 }
 
 static async Task<MatchRow?> ReadMatchAsync(NpgsqlConnection conn, NpgsqlTransaction? tx,
@@ -309,7 +311,7 @@ sealed class Heartbeat
 
 sealed class CoordinatorConfig
 {
-    public string Database { get; } = Required("DATABASE_URL");
+    public string Database { get; } = Required("DATABASE_CONNECTION_STRING");
     public string ServerToken { get; } = Required("RECON_SERVER_API_TOKEN");
     public string LookupToken { get; } = Required("RECON_RECOVERY_LOOKUP_API_TOKEN");
     public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
@@ -323,7 +325,7 @@ sealed class CoordinatorConfig
     public string UnityServiceKeyId { get; } = Required("UNITY_SERVICE_ACCOUNT_KEY_ID");
     public string UnityServiceSecret { get; } = Required("UNITY_SERVICE_ACCOUNT_SECRET");
     public string Environment => UnityEnvironmentId;
-    public static string Required(string key) => Environment.GetEnvironmentVariable(key) ??
+    public static string Required(string key) => System.Environment.GetEnvironmentVariable(key) ??
         throw new InvalidOperationException("Missing environment variable " + key);
 }
 
@@ -419,9 +421,8 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
     {
         using var scope = scopes.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<CoordinatorConfig>();
-        var db = NpgsqlDataSource.Create(config.Database);
+        var db = scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>();
         var edgegap = scope.ServiceProvider.GetRequiredService<EdgegapClient>();
-        await using (db)
         await using (var conn = await db.OpenConnectionAsync(ct))
         {
             await using var cmd = new NpgsqlCommand("""
