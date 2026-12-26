@@ -69,20 +69,29 @@ namespace RECON.Entities
 
                     if (RECONMatchCheckpointRemoteStorage.IsConfigured)
                     {
-                        string instanceId = RequiredEnvironment("RECON_SERVER_INSTANCE_ID");
+                        string instanceId = Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
+                        if (string.IsNullOrWhiteSpace(instanceId))
+                            instanceId = RequiredEnvironment("ARBITRIUM_REQUEST_ID");
                         if (instanceId.Length > 128)
                             throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID is too long.");
                         foreach (char c in instanceId)
                             if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.'))
                                 throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID contains unsupported characters.");
-                        if (!int.TryParse(RequiredEnvironment("RECON_SERVER_GENERATION"), out int generation) ||
-                            generation < 1)
+                        string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+                        if (string.IsNullOrWhiteSpace(generationText))
+                            generationText = "1";
+                        if (!int.TryParse(generationText, out int generation) || generation < 1)
                             throw new InvalidOperationException("RECON_SERVER_GENERATION must be a positive integer.");
-                        string publicIp = RequiredEnvironment("RECON_PUBLIC_IP");
+                        string publicIp = Environment.GetEnvironmentVariable("RECON_PUBLIC_IP");
+                        if (string.IsNullOrWhiteSpace(publicIp))
+                            publicIp = RequiredEnvironment("ARBITRIUM_PUBLIC_IP");
                         if (!IPAddress.TryParse(publicIp, out var parsedPublicIp) ||
                             parsedPublicIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
                             throw new InvalidOperationException("RECON_PUBLIC_IP must be a valid public IPv4 address.");
-                        if (!int.TryParse(RequiredEnvironment("RECON_PUBLIC_UDP_PORT"), out int externalPort) ||
+                        string externalPortText = Environment.GetEnvironmentVariable("RECON_PUBLIC_UDP_PORT");
+                        if (string.IsNullOrWhiteSpace(externalPortText))
+                            externalPortText = RequiredEnvironment("ARBITRIUM_PORT_GAMEPORT_EXTERNAL");
+                        if (!int.TryParse(externalPortText, out int externalPort) ||
                             externalPort < 1 || externalPort > 65535)
                             throw new InvalidOperationException("RECON_PUBLIC_UDP_PORT must be between 1 and 65535.");
                     }
