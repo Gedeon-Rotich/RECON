@@ -108,8 +108,30 @@ app.MapPost("/v1/matchmaking/reservations/{action}", async (
         }
     }
 
-    if (body.reservationId == Guid.Empty || string.IsNullOrWhiteSpace(body.reservationToken))
-        return Results.BadRequest(new { error = "Reservation ID and token are required." });
+    if (body.reservationId == Guid.Empty)
+        return Results.BadRequest(new { error = "Reservation ID is required." });
+    if (action == "release")
+    {
+        if (string.IsNullOrWhiteSpace(body.ticketId))
+            return Results.BadRequest(new { error = "The exact deleted Matchmaker ticket ID is required." });
+        await using var releaseCreated = new NpgsqlCommand("""
+            UPDATE recon_matchmaking_reservations SET status='released',
+              updated_at_utc=now()
+            WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+              AND party_session_id=@p AND status='created' AND ticket_id=@ticket
+            """, conn, tx);
+        releaseCreated.Parameters.AddWithValue("id", body.reservationId);
+        releaseCreated.Parameters.AddWithValue("e", body.environmentId);
+        releaseCreated.Parameters.AddWithValue("h", body.hostPlayerId);
+        releaseCreated.Parameters.AddWithValue("p", body.partySessionId);
+        releaseCreated.Parameters.AddWithValue("ticket", body.ticketId);
+        if (await releaseCreated.ExecuteNonQueryAsync(ct) != 1)
+            return Results.Conflict(new { error = "Created reservation did not match the confirmed deleted ticket." });
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { reservationId = body.reservationId, status = "released" });
+    }
+    if (string.IsNullOrWhiteSpace(body.reservationToken))
+        return Results.BadRequest(new { error = "Reservation token is required." });
 
     string targetStatus = action switch
     {
