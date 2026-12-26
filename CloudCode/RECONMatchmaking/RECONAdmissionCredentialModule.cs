@@ -147,9 +147,9 @@ namespace RECONAdmission
                 }
             }
 
-            var secret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_TOKEN");
+            var secret = await gameApiClient.SecretManager.GetSecret(context, "RECON_RECOVERY_LOOKUP_API_TOKEN");
             if (secret == null || string.IsNullOrWhiteSpace(secret.Value))
-                throw new Exception("Match recovery service access is not configured.");
+                throw new Exception("Read-only match recovery lookup access is not configured.");
 
             var baseUrlSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_URL");
             string baseUrl = baseUrlSecret == null ? null : baseUrlSecret.Value;
