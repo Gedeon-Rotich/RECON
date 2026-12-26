@@ -38,19 +38,30 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
         headerGeneration != body.serverGeneration)
         return Results.Unauthorized();
 
-    ProviderDeployment? deployment;
-    try { deployment = await edgegap.GetDeploymentAsync(body.serverInstanceId, ct); }
-    catch { return Results.StatusCode(503); }
-    if (deployment is null || deployment.App != config.EdgegapApplication ||
-        deployment.Version != config.EdgegapVersion ||
-        deployment.PublicIp != body.publicIp || deployment.ExternalPort != body.externalUdpPort ||
-        !deployment.Ready)
-        return Results.Conflict(new { error = "Heartbeat endpoint does not match a ready Edgegap deployment." });
+    if (body.sentAtUnixSeconds < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 30 ||
+        body.sentAtUnixSeconds > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30)
+        return Results.BadRequest(new { error = "Heartbeat timestamp is outside the accepted clock-skew window." });
 
     await using var conn = await db.OpenConnectionAsync(ct);
     await using var tx = await conn.BeginTransactionAsync(ct);
     var row = await ReadMatchAsync(conn, tx, matchId, body.environmentId, ct);
     var now = DateTimeOffset.UtcNow;
+    ProviderDeployment? deployment = null;
+    string? oldInstanceToStop = null;
+
+    bool isFirstGeneration = row is null;
+    bool isPendingReplacement = row is not null &&
+        row.PendingGeneration == body.serverGeneration && row.PendingInstanceId == body.serverInstanceId;
+    if (isFirstGeneration || isPendingReplacement)
+    {
+        try { deployment = await edgegap.GetDeploymentAsync(body.serverInstanceId, ct); }
+        catch { return Results.StatusCode(503); }
+        if (deployment is null || deployment.App != config.EdgegapApplication ||
+            deployment.Version != config.EdgegapVersion ||
+            deployment.PublicIp != body.publicIp || deployment.ExternalPort != body.externalUdpPort ||
+            !deployment.Ready)
+            return Results.Conflict(new { error = "Heartbeat endpoint does not match a ready Edgegap deployment." });
+    }
 
     if (row is null)
     {
@@ -68,9 +79,9 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
     }
     else if (row.State == "closed")
         return Results.Conflict(new { error = "Match is closed." });
-    else if (row.PendingGeneration == body.serverGeneration &&
-             row.PendingInstanceId == body.serverInstanceId)
+    else if (isPendingReplacement)
     {
+        oldInstanceToStop = row.ActiveInstanceId;
         await using var promote = new NpgsqlCommand("""
             UPDATE recon_matches SET state='active', active_generation=@g, active_instance_id=@i,
               edgegap_request_id=@i, public_ip=@ip, external_port=@p, last_heartbeat_utc=@h,
@@ -84,7 +95,8 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
             return Results.Conflict(new { error = "Replacement generation was not promoted." });
     }
     else if (row.ActiveGeneration == body.serverGeneration &&
-             row.ActiveInstanceId == body.serverInstanceId)
+             row.ActiveInstanceId == body.serverInstanceId &&
+             row.PublicIp == body.publicIp && row.ExternalPort == body.externalUdpPort)
     {
         await using var update = new NpgsqlCommand("""
             UPDATE recon_matches SET last_heartbeat_utc=@h, public_ip=@ip, external_port=@p,
@@ -92,13 +104,18 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
             WHERE match_id=@m AND environment_id=@e AND active_generation=@g AND active_instance_id=@i AND state='active'
             """, conn, tx);
         AddMatchParams(update, matchId, body.environmentId, body.serverGeneration,
-            body.serverInstanceId, body.publicIp, body.externalUdpPort, now, deployment.Latitude, deployment.Longitude);
+            body.serverInstanceId, body.publicIp, body.externalUdpPort, now, row.Latitude, row.Longitude);
         await update.ExecuteNonQueryAsync(ct);
     }
     else
         return Results.Conflict(new { error = "This server generation has been fenced." });
 
     await tx.CommitAsync(ct);
+    if (!string.IsNullOrWhiteSpace(oldInstanceToStop))
+    {
+        try { await edgegap.StopDeploymentAsync(oldInstanceToStop, ct); }
+        catch { /* The generation fence remains authoritative; provider cleanup can be retried operationally. */ }
+    }
     return Results.Ok(new { accepted = true, serverGeneration = body.serverGeneration });
 });
 
@@ -317,14 +334,13 @@ sealed class CoordinatorConfig
     public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
     public string EdgegapApplication { get; } = Required("EDGEGAP_APPLICATION");
     public string EdgegapVersion { get; } = Required("EDGEGAP_VERSION");
-    public string EdgegapPortName { get; } = Environment.GetEnvironmentVariable("EDGEGAP_PORT_NAME") ?? "gameport";
+    public string EdgegapPortName { get; } = System.Environment.GetEnvironmentVariable("EDGEGAP_PORT_NAME") ?? "gameport";
     public string CheckpointUrl { get; } = Required("RECON_CHECKPOINT_API_URL");
     public string AdmissionSecret { get; } = Required("RECON_ADMISSION_HMAC_SECRET");
     public string UnityProjectId { get; } = Required("UNITY_PROJECT_ID");
     public string UnityEnvironmentId { get; } = Required("UNITY_ENVIRONMENT_ID");
     public string UnityServiceKeyId { get; } = Required("UNITY_SERVICE_ACCOUNT_KEY_ID");
     public string UnityServiceSecret { get; } = Required("UNITY_SERVICE_ACCOUNT_SECRET");
-    public string Environment => UnityEnvironmentId;
     public static string Required(string key) => System.Environment.GetEnvironmentVariable(key) ??
         throw new InvalidOperationException("Missing environment variable " + key);
 }
@@ -366,6 +382,17 @@ sealed class EdgegapClient(HttpClient http, CoordinatorConfig config)
         }
         return new ProviderDeployment { App = app, Version = version, PublicIp = ip, ExternalPort = port,
             Ready = string.Equals(state, "Ready", StringComparison.OrdinalIgnoreCase), Latitude = lat, Longitude = lon };
+    }
+
+    public async Task StopDeploymentAsync(string id, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete,
+            "https://api.edgegap.com/v1/stop/" + Uri.EscapeDataString(id));
+        req.Headers.Authorization = new AuthenticationHeaderValue("token", config.EdgegapToken);
+        using var res = await http.SendAsync(req, ct);
+        if (res.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone) return;
+        if (!res.IsSuccessStatusCode && res.StatusCode != HttpStatusCode.Accepted)
+            throw new InvalidOperationException("Edgegap deployment stop failed (HTTP " + (int)res.StatusCode + ").");
     }
 
     public async Task<string> DeployReplacementAsync(string matchId, string environmentId, int generation,
