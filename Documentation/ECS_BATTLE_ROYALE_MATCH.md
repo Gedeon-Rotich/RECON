@@ -82,3 +82,13 @@ Validation still required: test all party sizes, a member who never connects, a 
 ## Reconnect recovery
 
 A bounded reconnect lease is backed by a server-only recovery snapshot. RECONServerPlayerRecoverySnapshotSystem continuously stores vitals, all weapon slots and attachments, combat totals, consumable/keycard inventory, transform and movement state in the trusted admission roster. A reconnect receives that snapshot only after a fresh match-bound credential passes approval. Eliminated players cannot rejoin as living players. Recovery is memory-only, and last-position safety validation plus Unity/runtime tests remain outstanding.
+
+## Crash recovery checkpoints
+
+The dedicated server now writes an authenticated, versioned checkpoint every 10 seconds while the match is in warmup or active play. It stores the authoritative match runtime (including safe-zone schedule/progress) and the full server-side player recovery snapshots, tied to the verified Matchmaker player IDs and squad assignments.
+
+On restart, the admission bootstrap first validates the live Matchmaker roster, then checks the checkpoint's HMAC, schema, match/environment identity, age and exact player/squad roster. Only previously admitted, non-eliminated players with complete snapshots can return. Restored runtime state is applied to the first newly spawned player Ghosts before match simulation advances.
+
+The file adapter uses `RECON_CHECKPOINT_DIRECTORY` when set, otherwise Unity's persistent data path. A durable mounted volume is required for container replacement recovery; ephemeral container storage is not sufficient. The 45-second maximum checkpoint age intentionally limits rollback after a crash. External-store anti-rollback, endpoint reassignment to reconnecting clients, and actual hosting-provider volume configuration remain deployment tasks.
+
+No Unity compile, JsonUtility round-trip, Linux container, crash/restart, or live multiplayer test has been run.
