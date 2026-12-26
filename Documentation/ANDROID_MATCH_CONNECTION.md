@@ -21,3 +21,9 @@ The snapshot is memory-resident on the dedicated server; server process failure 
 
 ## Validation status
 Source integration only. Unity compilation, Ghost baking, abrupt disconnect/reconnect race tests, safe-position validation, dedicated-server builds and Android multiplayer tests remain outstanding.
+
+## Recovery placement and pre-spawn disconnects
+
+A returning player's last transform is checked against the server's ECS Physics collision world before spawn. The server tries the original point and nearby offsets; if all are blocked or outside the configured broad world bounds, it refuses that reconnect rather than spawning inside a wall. The check uses a conservative standing-body AABB, not a full capsule sweep or ground-navigation solver, and needs Unity validation against the final player collider and level.
+
+Approval is also time-bounded: if the player never reaches the spawn RPC within 15 seconds, the server releases a first-time admission for a fresh credential or charges a reconnect attempt for a returning player. This covers disconnects between connection approval and player Ghost creation.
