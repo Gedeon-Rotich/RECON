@@ -158,14 +158,15 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            if (!SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var control) ||
-                !control.RestorePending) return;
-            var query = SystemAPI.QueryBuilder()
-                .WithAll<RECONPlayerTag, RECONMatchRuntime>()
-                .Build();
-            using var players = query.ToEntityArray(Allocator.Temp);
+            if (!SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var control))
+                return;
+
             if (control.RestorePending)
             {
+                var query = SystemAPI.QueryBuilder()
+                    .WithAll<RECONPlayerTag, RECONMatchRuntime>()
+                    .Build();
+                using var players = query.ToEntityArray(Allocator.Temp);
                 if (players.Length > 0)
                 {
                     foreach (var player in players)
