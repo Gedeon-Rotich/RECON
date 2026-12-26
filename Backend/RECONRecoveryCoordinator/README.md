@@ -14,7 +14,7 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 
 ## Required environment variables
 
-- `DATABASE_URL`: PostgreSQL connection string.
+- `DATABASE_CONNECTION_STRING`: Npgsql PostgreSQL connection string, for example `Host=db;Database=recon;Username=recon;Password=...;SSL Mode=Require`.
 - `RECON_SERVER_API_TOKEN`: long random bearer token for dedicated servers (heartbeat/checkpoint read-write).
 - `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
@@ -34,9 +34,9 @@ The Edgegap API token and Unity service account secret stay only in the coordina
 
 ## Edgegap assumptions
 
-The app version must expose a UDP port named by `EDGEGAP_PORT_NAME` (default `gameport`). Edgegap injects `ARBITRIUM_REQUEST_ID`, `ARBITRIUM_PUBLIC_IP`, and `ARBITRIUM_PORT_GAMEPORT_EXTERNAL`; the RECON server code reads these values if explicit `RECON_*` overrides are absent.
+The app version must expose a UDP port named by `EDGEGAP_PORT_NAME` (default `gameport`). Edgegap injects `ARBITRIUM_REQUEST_ID`, `ARBITRIUM_PUBLIC_IP`, and `ARBITRIUM_PORT_GAMEPORT_EXTERNAL`; the RECON server code reads these values if explicit `RECON_*` overrides are absent. See the [Edgegap deployment variables reference](https://docs.edgegap.com/learn/orchestration/deployments) for the provider-defined names.
 
-The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placement hint and hidden deployment environment variables. It reads deployment status from `GET /v1/status/{request_id}`. A candidate is promoted only after it has loaded its checkpoint, opened its UDP listener, and sends a heartbeat whose endpoint matches Edgegap's Ready deployment status.
+The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placement hint and hidden deployment environment variables. It reads deployment status from `GET /v1/status/{request_id}` and stops the old deployment through `DELETE /v1/stop/{deployment_id}` after promotion. Provider status is checked only when a generation first registers/promotes, not on every 5-second heartbeat. A candidate is promoted only after it has loaded its checkpoint, opened its UDP listener, and sends a heartbeat whose endpoint matches Edgegap's Ready deployment status.
 
 ## Important limitations
 
@@ -47,6 +47,10 @@ The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placem
 - A failed replacement allocation closes the match rather than retrying indefinitely and increasing hosting cost.
 - The Edgegap API token is highly privileged; use a dedicated least-privilege OAuth token with `deployments:read` and `deployments:write` scopes if enabled for your account.
 - No build, database integration test, Edgegap deployment, Unity compile or real failover test has been run from this repository.
+
+## Recovery lifecycle
+
+The worker detects a missing heartbeat after 15 seconds, reserves exactly one higher generation in PostgreSQL, and starts one replacement allocation. The candidate can read the current checkpoint while it is pending, but cannot write it until its first verified heartbeat promotes it. Promotion fences the previous generation and requests that Edgegap stop the old deployment. If the replacement has not promoted within 60 seconds, the match is closed and the pending deployment is stopped. The coordinator does not retry failed allocations indefinitely, which limits surprise hosting spend.
 
 ## API
 
