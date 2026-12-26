@@ -68,3 +68,10 @@ Before enabling recovery, the Edgegap app version must:
 - Keep the Edgegap management API token only in the coordinator service; never inject it into the game server.
 
 The Edgegap API token uses the provider's `Authorization: token <token>` scheme. The coordinator's server API uses its own `Authorization: Bearer <token>` scheme. These are separate credentials with separate privileges.
+
+
+## Container deployment preparation
+
+Starter files are included in `compose.yaml` and `.env.example`. Copy the example to an untracked `.env`, replace every placeholder with fresh secrets, then run `docker compose up --build -d`. Inspect logs with `docker compose logs -f coordinator`.
+
+This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations.
