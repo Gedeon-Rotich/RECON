@@ -57,3 +57,14 @@ The worker detects a missing heartbeat after 15 seconds, reserves exactly one hi
 - `POST /v1/matches/{matchId}/server/heartbeat?environmentId=...`
 - `GET /v1/matches/{matchId}/recovery-assignment?environmentId=...`
 - `GET|PUT|DELETE /v1/matches/{matchId}/checkpoint?environmentId=...`
+
+## Edgegap app-version checklist
+
+Before enabling recovery, the Edgegap app version must:
+- Expose the RECON Netcode listener as UDP port mapping `gameport` (or set `EDGEGAP_PORT_NAME` to the exact mapping name).
+- Have a maximum deployment duration long enough for the full match plus the 60-second recovery window and post-match results.
+- Include hidden initial-allocation variables for `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN` and `RECON_ADMISSION_HMAC_SECRET`.
+- Include the Unity service-account key ID/secret and project/environment/match identity required by the existing admission bootstrap/UGS allocator.
+- Keep the Edgegap management API token only in the coordinator service; never inject it into the game server.
+
+The Edgegap API token uses the provider's `Authorization: token <token>` scheme. The coordinator's server API uses its own `Authorization: Bearer <token>` scheme. These are separate credentials with separate privileges.
