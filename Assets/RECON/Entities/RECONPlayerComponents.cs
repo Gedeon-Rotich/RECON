@@ -23,6 +23,7 @@ namespace RECON.Entities
     /// <summary>
     /// Replicated vitals. Only server gameplay systems should modify these values.
     /// </summary>
+    [System.Serializable]
     public struct RECONPlayerVitals : IComponentData
     {
         [GhostField] public int Health;
@@ -107,6 +108,7 @@ namespace RECON.Entities
     }
 
     /// <summary>Three replicated weapon slots. Weapon types: 0 empty, 1 rifle, 2 SMG, 3 shotgun, 4 sniper, 5 pistol.</summary>
+    [System.Serializable]
     public struct RECONWeaponInventory : IComponentData
     {
         [GhostField] public int SelectedSlot;
@@ -126,6 +128,7 @@ namespace RECON.Entities
     }
 
     /// <summary>Replicated match lifecycle snapshot, copied to each player Ghost by the server.</summary>
+    [System.Serializable]
     public struct RECONMatchRuntime : IComponentData
     {
         [GhostField] public int State; // 0 Waiting, 1 Warmup, 2 InProgress, 3 Completed
@@ -159,6 +162,7 @@ namespace RECON.Entities
     }
 
     /// <summary>Replicated combat totals maintained only by the server.</summary>
+    [System.Serializable]
     public struct RECONCombatStats : IComponentData
     {
         [GhostField] public int Kills;
@@ -171,6 +175,7 @@ namespace RECON.Entities
     }
 
     /// <summary>Ammo and reload state replicated from the authoritative server.</summary>
+    [System.Serializable]
     public struct RECONWeaponState : IComponentData
     {
         [GhostField] public int MagazineAmmo;
@@ -194,6 +199,7 @@ namespace RECON.Entities
     /// <summary>
     /// Replicated movement state. Transform position/rotation are synchronized by Ghost authoring.
     /// </summary>
+    [System.Serializable]
     public struct RECONPlayerMovementState : IComponentData
     {
         [GhostField] public float VerticalVelocity;
