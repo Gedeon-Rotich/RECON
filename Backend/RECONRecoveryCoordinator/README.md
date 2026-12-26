@@ -64,6 +64,7 @@ The worker detects a missing heartbeat after 15 seconds, reserves exactly one hi
 The coordinator also exposes a private reservation API for the trusted Cloud Code script. It is separate from the server heartbeat and recovery-lookup credentials and requires `RECON_MATCHMAKING_API_TOKEN`.
 
 - `POST /v1/matchmaking/reservations/reserve`: body includes `environmentId`, authenticated `hostPlayerId`, actual MPS `partySessionId`, and a SHA-256 `rosterHash`. The coordinator uses a PostgreSQL advisory transaction lock plus partial unique indexes to ensure one active reservation per host and per party. The first caller receives a short-lived reservation token.
+- `POST /v1/matchmaking/reservations/status`: read-only lookup by environment, authenticated host and party session. It never creates or renews a reservation, so polling status cannot accidentally lock a party.
 - `POST /v1/matchmaking/reservations/begin`: atomically consumes the reserved token and moves the record to `creating`. Only one concurrent caller can win this transition.
 - `POST /v1/matchmaking/reservations/complete`: records the Matchmaker ticket ID and permanently associates it with the active reservation.
 - `POST /v1/matchmaking/reservations/uncertain`: fences the reservation if the Matchmaker create outcome is ambiguous.
