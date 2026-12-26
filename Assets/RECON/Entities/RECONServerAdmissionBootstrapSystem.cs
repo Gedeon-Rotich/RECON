@@ -66,6 +66,9 @@ namespace RECON.Entities
                         string instanceId = RequiredEnvironment("RECON_SERVER_INSTANCE_ID");
                         if (instanceId.Length > 128)
                             throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID is too long.");
+                        foreach (char c in instanceId)
+                            if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.'))
+                                throw new InvalidOperationException("RECON_SERVER_INSTANCE_ID contains unsupported characters.");
                         if (!int.TryParse(RequiredEnvironment("RECON_SERVER_GENERATION"), out int generation) ||
                             generation < 1)
                             throw new InvalidOperationException("RECON_SERVER_GENERATION must be a positive integer.");
