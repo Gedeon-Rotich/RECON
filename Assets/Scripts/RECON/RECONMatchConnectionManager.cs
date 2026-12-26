@@ -22,6 +22,7 @@ namespace RECON
         public string MatchId;
         public string ServerIp;
         public int ExternalUdpPort;
+        public int Generation;
     }
 
     [Serializable]
