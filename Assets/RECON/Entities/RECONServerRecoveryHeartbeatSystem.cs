@@ -5,6 +5,8 @@ using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
 using Unity.Entities;
+using Unity.Collections;
+using Unity.NetCode;
 
 namespace RECON.Entities
 {
@@ -19,6 +21,11 @@ namespace RECON.Entities
         public int externalUdpPort;
         public int checkpointSequence;
         public long sentAtUnixSeconds;
+    }
+
+    public sealed class RECONServerFencedException : Exception
+    {
+        public RECONServerFencedException(string message) : base(message) { }
     }
 
     /// <summary>
@@ -67,6 +74,9 @@ namespace RECON.Entities
                 request.Content = new StringContent(JsonUtility.ToJson(payload), Encoding.UTF8, "application/json");
                 using (var response = await Http.SendAsync(request).ConfigureAwait(false))
                 {
+                    if (response.StatusCode == System.Net.HttpStatusCode.Conflict ||
+                        response.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+                        throw new RECONServerFencedException("The recovery coordinator promoted a newer server generation.");
                     if (!response.IsSuccessStatusCode)
                         throw new InvalidOperationException("Recovery heartbeat rejected (HTTP " +
                             (int)response.StatusCode + ").");
@@ -83,6 +93,7 @@ namespace RECON.Entities
         private const double HeartbeatIntervalSeconds = 5.0;
         private double nextHeartbeatAt;
         private Task pendingHeartbeat;
+        private bool fenced;
 
         protected override void OnCreate()
         {
@@ -91,14 +102,21 @@ namespace RECON.Entities
 
         protected override void OnUpdate()
         {
-            if (!RECONMatchCheckpointRemoteStorage.IsConfigured)
+            if (fenced || !RECONMatchCheckpointRemoteStorage.IsConfigured)
                 return;
             if (pendingHeartbeat != null)
             {
                 if (!pendingHeartbeat.IsCompleted) return;
                 if (pendingHeartbeat.IsFaulted)
-                    Debug.LogError("RECON recovery heartbeat failed: " +
-                        pendingHeartbeat.Exception?.GetBaseException().Message);
+                {
+                    Exception failure = pendingHeartbeat.Exception?.GetBaseException();
+                    if (failure is RECONServerFencedException)
+                    {
+                        FenceThisServer(failure.Message);
+                        return;
+                    }
+                    Debug.LogError("RECON recovery heartbeat failed: " + failure?.Message);
+                }
                 pendingHeartbeat = null;
             }
 
@@ -129,6 +147,33 @@ namespace RECON.Entities
                 Debug.LogError("RECON recovery heartbeat could not start: " + exception.Message);
                 nextHeartbeatAt = Time.ElapsedTime + HeartbeatIntervalSeconds;
             }
+        }
+
+        private void FenceThisServer(string reason)
+        {
+            if (fenced) return;
+            fenced = true;
+
+            if (SystemAPI.TryGetSingleton<RECONAdmissionRosterStatus>(out var status))
+            {
+                status.State = 3;
+                status.PlayerCount = 0;
+                SystemAPI.SetSingleton(status);
+            }
+
+            var query = GetEntityQuery(ComponentType.ReadWrite<NetworkStreamConnection>());
+            using (var connections = query.ToEntityArray(Allocator.Temp))
+            {
+                foreach (var connection in connections)
+                {
+                    if (!EntityManager.Exists(connection) ||
+                        EntityManager.HasComponent<NetworkStreamRequestDisconnect>(connection))
+                        continue;
+                    EntityManager.AddComponent<NetworkStreamRequestDisconnect>(connection);
+                }
+            }
+
+            Debug.LogError("RECON server fenced and all clients disconnected: " + reason);
         }
 
         protected override void OnDestroy()
