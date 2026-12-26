@@ -1,0 +1,55 @@
+# RECON Recovery Coordinator
+
+A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity dedicated server and Cloud Code recovery lookup.
+
+## What it does
+
+- Validates server heartbeats against Edgegap's deployment status API, including app/version, public IPv4 and mapped UDP port.
+- Stores match generation, active/pending deployment IDs, lease timestamps and the last Edgegap location in PostgreSQL.
+- Exposes fenced checkpoint GET/PUT/DELETE routes. A pending replacement may read the checkpoint, but only the promoted active generation may write or delete it.
+- Exposes the read-only recovery assignment route for Cloud Code.
+- Detects a missing 15-second heartbeat and requests one replacement deployment in the same match identity and region.
+- Injects the same Matchmaker match ID, Unity service credentials, HMAC secret and checkpoint API credentials into the replacement.
+- Requires the replacement to load a valid checkpoint before its listener starts.
+
+## Required environment variables
+
+- `DATABASE_URL`: PostgreSQL connection string.
+- `RECON_SERVER_API_TOKEN`: long random bearer token for dedicated servers (heartbeat/checkpoint read-write).
+- `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code.
+- `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
+- `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
+- `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
+- `UNITY_PROJECT_ID`, `UNITY_ENVIRONMENT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`.
+
+The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives only the read-only lookup token.
+
+## Run locally
+
+1. Create a PostgreSQL database and apply `schema.sql`.
+2. Set the environment variables above.
+3. Run `dotnet restore`, `dotnet publish -c Release -o publish`, then build the Docker image.
+4. Expose the service over HTTPS. Do not expose the container's plain HTTP port directly to the internet.
+5. Set `RECON_CHECKPOINT_API_URL` to the public HTTPS URL. Configure Cloud Code secrets `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN`.
+
+## Edgegap assumptions
+
+The app version must expose a UDP port named by `EDGEGAP_PORT_NAME` (default `gameport`). Edgegap injects `ARBITRIUM_REQUEST_ID`, `ARBITRIUM_PUBLIC_IP`, and `ARBITRIUM_PORT_GAMEPORT_EXTERNAL`; the RECON server code reads these values if explicit `RECON_*` overrides are absent.
+
+The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placement hint and hidden deployment environment variables. It reads deployment status from `GET /v1/status/{request_id}`. A candidate is promoted only after it has loaded its checkpoint, opened its UDP listener, and sends a heartbeat whose endpoint matches Edgegap's Ready deployment status.
+
+## Important limitations
+
+- Initial allocations must include `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN`, `RECON_ADMISSION_HMAC_SECRET`, `MATCH_ID`, `UNITY_PROJECT_ID`, `UNITY_ENVIRONMENT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, and `UNITY_SERVICE_ACCOUNT_SECRET`. Configure these as hidden Edgegap app-version variables or through the official UGS Edgegap allocator's deployment environment-variable support. Without them, the first server cannot participate in recovery.
+- The service registers a match when its first checkpoint GET or heartbeat arrives. The first generation is 1.
+- This reference service does not yet terminate a fenced old Edgegap deployment; the old process disconnects clients after its next rejected heartbeat. Add provider stop/cleanup and authenticated webhook handling before production.
+- The replacement uses the previous server's last known Edgegap coordinates. Player-IP geo placement and multi-region policy are not included.
+- A failed replacement allocation closes the match rather than retrying indefinitely and increasing hosting cost.
+- The Edgegap API token is highly privileged; use a dedicated least-privilege OAuth token with `deployments:read` and `deployments:write` scopes if enabled for your account.
+- No build, database integration test, Edgegap deployment, Unity compile or real failover test has been run from this repository.
+
+## API
+
+- `POST /v1/matches/{matchId}/server/heartbeat?environmentId=...`
+- `GET /v1/matches/{matchId}/recovery-assignment?environmentId=...`
+- `GET|PUT|DELETE /v1/matches/{matchId}/checkpoint?environmentId=...`
