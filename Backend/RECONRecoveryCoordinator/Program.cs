@@ -48,7 +48,6 @@ app.MapPost("/v1/matchmaking/reservations/{action}", async (
             return Results.Ok(new { status = "none", reservationId = (Guid?)null, reservationToken = (string?)null, ticketId = (string?)null });
         }
         var statusParty = statusReader.GetString(1);
-        var statusHash = statusReader.GetString(2);
         var statusState = statusReader.GetString(3);
         var statusId = statusReader.GetGuid(0);
         var statusToken = statusReader.IsDBNull(4) ? null : statusReader.GetString(4);
