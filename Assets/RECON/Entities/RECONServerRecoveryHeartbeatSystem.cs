@@ -76,6 +76,7 @@ namespace RECON.Entities
 
     [WorldSystemFilter(Unity.Entities.WorldSystemFilterFlags.ServerSimulation)]
     [Unity.Entities.UpdateInGroup(typeof(Unity.Entities.InitializationSystemGroup))]
+    [Unity.Entities.UpdateAfter(typeof(RECONServerAdmissionBootstrapSystem))]
     public partial class RECONServerRecoveryHeartbeatSystem : Unity.Entities.SystemBase
     {
         private const double HeartbeatIntervalSeconds = 5.0;
