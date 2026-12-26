@@ -93,4 +93,4 @@ The live restore endpoint must refuse closed/completed matches even if an old ba
 - [ ] 100-player checkpoint size and upload latency are measured under load.
 - [ ] Token rotation and service outage behavior are tested.
 
-The repository contains the client adapter and API contract, not a deployed persistence service. No remote database, endpoint, credentials, or hosting volume have been configured in this commit.
+The repository now includes a reference .NET 8 + PostgreSQL implementation at `Backend/RECONRecoveryCoordinator/` that serves this checkpoint API and the recovery coordinator routes. It has not been built, deployed, connected to a database, or configured with credentials. No live endpoint or durable database is active yet.
