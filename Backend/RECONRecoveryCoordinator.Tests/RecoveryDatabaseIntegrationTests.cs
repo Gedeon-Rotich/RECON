@@ -97,7 +97,7 @@ public sealed class RecoveryDatabaseIntegrationTests
                 TryReserveRecovery(dataSource, concurrentMatchId, environmentId, 7));
             Assert.Equal(1, reservations.Count(reserved => reserved));
             await using (var verifyReservation = new NpgsqlCommand("""
-                SELECT state, pending_generation, pending_instance_id
+                SELECT state, pending_generation, pending_instance_id, allocation_attempts
                 FROM recon_matches WHERE match_id=@m AND environment_id=@e
                 """, connection))
             {
@@ -108,6 +108,35 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.Equal("recovering", reader.GetString(0));
                 Assert.Equal(8, reader.GetInt32(1));
                 Assert.Equal("allocating", reader.GetString(2));
+                Assert.Equal(1, reader.GetInt32(3));
+            }
+
+            // A transient provider failure releases the reservation for a bounded retry.
+            await using (var release = new NpgsqlCommand("""
+                UPDATE recon_matches SET state='active', pending_generation=NULL,
+                  pending_instance_id=NULL, recovery_started_at_utc=NULL, updated_at_utc=now()
+                WHERE match_id=@m AND environment_id=@e AND state='recovering'
+                  AND allocation_attempts=1
+                """, connection))
+            {
+                release.Parameters.AddWithValue("m", concurrentMatchId);
+                release.Parameters.AddWithValue("e", environmentId);
+                Assert.Equal(1, await release.ExecuteNonQueryAsync());
+            }
+            var retry = await TryReserveRecovery(dataSource, concurrentMatchId, environmentId, 7);
+            Assert.True(retry);
+            await using (var verifyRetry = new NpgsqlCommand("""
+                SELECT state, allocation_attempts, pending_generation
+                FROM recon_matches WHERE match_id=@m AND environment_id=@e
+                """, connection))
+            {
+                verifyRetry.Parameters.AddWithValue("m", concurrentMatchId);
+                verifyRetry.Parameters.AddWithValue("e", environmentId);
+                await using var reader = await verifyRetry.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("recovering", reader.GetString(0));
+                Assert.Equal(2, reader.GetInt32(1));
+                Assert.Equal(8, reader.GetInt32(2));
             }
         }
         finally
@@ -131,9 +160,10 @@ public sealed class RecoveryDatabaseIntegrationTests
         await using var connection = await dataSource.OpenConnectionAsync();
         await using var command = new NpgsqlCommand("""
             UPDATE recon_matches SET state='recovering', pending_generation=@next,
-              pending_instance_id='allocating', recovery_started_at_utc=now(), updated_at_utc=now()
+              pending_instance_id='allocating', allocation_attempts=allocation_attempts+1,
+              recovery_started_at_utc=now(), updated_at_utc=now()
             WHERE match_id=@m AND environment_id=@e AND state='active'
-              AND active_generation=@current
+              AND allocation_attempts < 3 AND active_generation=@current
               AND last_heartbeat_utc < now() - interval '15 seconds'
             RETURNING match_id
             """, connection);
