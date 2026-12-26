@@ -19,6 +19,7 @@ public sealed class RecoveryDatabaseIntegrationTests
             await schema.ExecuteNonQueryAsync();
 
         var matchId = "test_match_" + Guid.NewGuid().ToString("N");
+        var concurrentMatchId = "test_recovery_race_" + Guid.NewGuid().ToString("N");
         const string environmentId = "test";
         try
         {
@@ -75,6 +76,39 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.Equal(2, reader.GetInt32(1));
                 Assert.Equal("server-new", reader.GetString(2));
             }
+
+            // Two recovery workers may observe the same stale match. The conditional
+            // UPDATE must reserve exactly one next generation.
+            await using (var insertRace = new NpgsqlCommand("""
+                INSERT INTO recon_matches
+                (match_id, environment_id, state, active_generation, active_instance_id,
+                 public_ip, external_port, last_heartbeat_utc, updated_at_utc)
+                VALUES (@m,@e,'active',7,'server-race-old','127.0.0.1',7979,
+                        now() - interval '1 minute',now())
+                """, connection))
+            {
+                insertRace.Parameters.AddWithValue("m", concurrentMatchId);
+                insertRace.Parameters.AddWithValue("e", environmentId);
+                Assert.Equal(1, await insertRace.ExecuteNonQueryAsync());
+            }
+
+            var reservations = await Task.WhenAll(
+                TryReserveRecovery(dataSource, concurrentMatchId, environmentId, 7),
+                TryReserveRecovery(dataSource, concurrentMatchId, environmentId, 7));
+            Assert.Equal(1, reservations.Count(reserved => reserved));
+            await using (var verifyReservation = new NpgsqlCommand("""
+                SELECT state, pending_generation, pending_instance_id
+                FROM recon_matches WHERE match_id=@m AND environment_id=@e
+                """, connection))
+            {
+                verifyReservation.Parameters.AddWithValue("m", concurrentMatchId);
+                verifyReservation.Parameters.AddWithValue("e", environmentId);
+                await using var reader = await verifyReservation.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("recovering", reader.GetString(0));
+                Assert.Equal(8, reader.GetInt32(1));
+                Assert.Equal("allocating", reader.GetString(2));
+            }
         }
         finally
         {
@@ -83,7 +117,31 @@ public sealed class RecoveryDatabaseIntegrationTests
             cleanup.Parameters.AddWithValue("m", matchId);
             cleanup.Parameters.AddWithValue("e", environmentId);
             await cleanup.ExecuteNonQueryAsync();
+            await using var raceCleanup = new NpgsqlCommand(
+                "DELETE FROM recon_matches WHERE match_id=@m AND environment_id=@e", connection);
+            raceCleanup.Parameters.AddWithValue("m", concurrentMatchId);
+            raceCleanup.Parameters.AddWithValue("e", environmentId);
+            await raceCleanup.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task<bool> TryReserveRecovery(
+        NpgsqlDataSource dataSource, string matchId, string environmentId, int activeGeneration)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync();
+        await using var command = new NpgsqlCommand("""
+            UPDATE recon_matches SET state='recovering', pending_generation=@next,
+              pending_instance_id='allocating', recovery_started_at_utc=now(), updated_at_utc=now()
+            WHERE match_id=@m AND environment_id=@e AND state='active'
+              AND active_generation=@current
+              AND last_heartbeat_utc < now() - interval '15 seconds'
+            RETURNING match_id
+            """, connection);
+        command.Parameters.AddWithValue("next", activeGeneration + 1);
+        command.Parameters.AddWithValue("m", matchId);
+        command.Parameters.AddWithValue("e", environmentId);
+        command.Parameters.AddWithValue("current", activeGeneration);
+        return await command.ExecuteScalarAsync() is not null;
     }
 
     private static async Task<int> WriteCheckpoint(
