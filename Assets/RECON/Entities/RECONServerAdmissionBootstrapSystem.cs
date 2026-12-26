@@ -19,6 +19,7 @@ namespace RECON.Entities
     public partial class RECONServerAdmissionBootstrapSystem : SystemBase
     {
         private Task<string> loadTask;
+        private Task<string> remoteCheckpointLoadTask;
         private string matchId;
         private string environmentId;
         private bool finished;
@@ -108,8 +109,35 @@ namespace RECON.Entities
                 // A checkpoint is accepted only when its HMAC, age, match/environment IDs,
                 // schema and complete player/squad roster all match this fresh Matchmaker result.
                 string checkpointSecret = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
-                if (RECONMatchCheckpointStore.TryLoad(matchId, environmentId, checkpointSecret,
-                        out var checkpoint, out var checkpointError))
+                RECONMatchCheckpointData checkpoint = null;
+                string checkpointError = null;
+                bool hasCheckpoint = false;
+                if (RECONMatchCheckpointRemoteStorage.IsConfigured)
+                {
+                    if (remoteCheckpointLoadTask == null)
+                    {
+                        remoteCheckpointLoadTask = RECONMatchCheckpointRemoteStorage.LoadEnvelopeAsync(matchId, environmentId);
+                        return;
+                    }
+                    if (!remoteCheckpointLoadTask.IsCompleted) return;
+                    if (remoteCheckpointLoadTask.IsFaulted || remoteCheckpointLoadTask.IsCanceled)
+                        throw new InvalidOperationException("External checkpoint retrieval failed: " +
+                            (remoteCheckpointLoadTask.Exception?.GetBaseException().Message ?? "request cancelled"));
+                    string remoteEnvelope = remoteCheckpointLoadTask.Result;
+                    remoteCheckpointLoadTask = Task.FromResult(remoteEnvelope);
+                    if (!string.IsNullOrWhiteSpace(remoteEnvelope))
+                    {
+                        hasCheckpoint = RECONMatchCheckpointStore.TryLoadEnvelopeJson(remoteEnvelope,
+                            matchId, environmentId, checkpointSecret, out checkpoint, out checkpointError);
+                    }
+                }
+                else
+                {
+                    hasCheckpoint = RECONMatchCheckpointStore.TryLoad(matchId, environmentId,
+                        checkpointSecret, out checkpoint, out checkpointError);
+                }
+
+                if (hasCheckpoint)
                 {
                     if (!TryApplyCheckpoint(checkpoint, entries, out var restoreError))
                         throw new InvalidOperationException("Stored match checkpoint cannot be safely restored: " + restoreError);
