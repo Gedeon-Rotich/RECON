@@ -158,6 +158,46 @@ namespace RECON.Entities
             }
         }
 
+        public static bool TryLoadEnvelopeJson(string envelopeJson, string matchId,
+            string environmentId, string secret, out RECONMatchCheckpointData data, out string error)
+        {
+            data = null;
+            error = null;
+            try
+            {
+                if (Encoding.UTF8.GetByteCount(secret ?? string.Empty) < 32)
+                    throw new InvalidOperationException("Checkpoint HMAC secret is missing or too short.");
+                var envelope = JsonUtility.FromJson<RECONMatchCheckpointEnvelope>(envelopeJson);
+                if (envelope == null || string.IsNullOrEmpty(envelope.Payload) ||
+                    string.IsNullOrEmpty(envelope.Signature))
+                    throw new InvalidDataException("Checkpoint envelope is incomplete.");
+                string expected = Sign(envelope.Payload, secret);
+                if (!FixedTimeEquals(expected, envelope.Signature))
+                    throw new InvalidDataException("Checkpoint signature validation failed.");
+
+                var parsed = JsonUtility.FromJson<RECONMatchCheckpointData>(envelope.Payload);
+                if (parsed == null || parsed.SchemaVersion != CurrentSchemaVersion)
+                    throw new InvalidDataException("Checkpoint schema version is unsupported.");
+                if (!string.Equals(parsed.MatchId, matchId, StringComparison.Ordinal) ||
+                    !string.Equals(parsed.EnvironmentId, environmentId, StringComparison.Ordinal))
+                    throw new InvalidDataException("Checkpoint match or environment identity does not match this allocation.");
+                long age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - parsed.SavedAtUnixSeconds;
+                if (age < 0 || age > MaximumCheckpointAgeSeconds)
+                    throw new InvalidDataException("Checkpoint is outside the permitted recovery age.");
+                if (parsed.Runtime.State != 1 && parsed.Runtime.State != 2)
+                    throw new InvalidDataException("Only warmup or active matches can be recovered.");
+                if (parsed.Players == null || parsed.Players.Length == 0 || parsed.Players.Length > 100)
+                    throw new InvalidDataException("Checkpoint player roster is invalid.");
+                data = parsed;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                return false;
+            }
+        }
+
         private static string GetPath(string matchId)
         {
             string root = Environment.GetEnvironmentVariable("RECON_CHECKPOINT_DIRECTORY");
