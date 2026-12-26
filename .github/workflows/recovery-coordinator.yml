@@ -20,6 +20,22 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: recon_test
+          POSTGRES_USER: recon
+          POSTGRES_PASSWORD: recon_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recon -d recon_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      RECON_TEST_DATABASE: Host=localhost;Port=5432;Database=recon_test;Username=recon;Password=recon_test_password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -29,5 +45,5 @@ jobs:
         run: dotnet restore Backend/RECONRecoveryCoordinator.Tests/RECON.RecoveryCoordinator.Tests.csproj
       - name: Build coordinator
         run: dotnet build Backend/RECONRecoveryCoordinator/RECON.RecoveryCoordinator.csproj --configuration Release --no-restore
-      - name: Run unit tests
+      - name: Run unit and PostgreSQL integration tests
         run: dotnet test Backend/RECONRecoveryCoordinator.Tests/RECON.RecoveryCoordinator.Tests.csproj --configuration Release --no-restore --logger "console;verbosity=normal"
