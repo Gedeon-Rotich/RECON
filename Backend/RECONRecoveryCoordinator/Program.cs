@@ -360,6 +360,9 @@ sealed class CoordinatorConfig
             throw new InvalidOperationException("Server and read-only lookup tokens must be distinct random values of at least 32 characters.");
         if (Encoding.UTF8.GetByteCount(AdmissionSecret) < 32)
             throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
+        if (!Uri.TryCreate(CheckpointUrl, UriKind.Absolute, out var checkpointUri) ||
+            checkpointUri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("RECON_CHECKPOINT_API_URL must be an absolute HTTPS URL.");
     }
 
     public string Database { get; } = Required("DATABASE_CONNECTION_STRING");
