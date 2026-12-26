@@ -38,3 +38,20 @@ The client must pass `playerId`, `credential`, and `expiresAtUnixSeconds` to `RE
 ## Deployment status
 
 Source only. The module project scaffold, package restore, deployment, Secret Manager access grant, endpoint access policy, and live Matchmaker tests have not yet been performed.
+
+## Match server recovery endpoint
+
+The same module source also exposes `GetMatchRecoveryAssignment`. It:
+- Derives the player identity from `IExecutionContext.PlayerId`.
+- Fetches the official Matchmaker results and verifies the caller appears exactly once in the requested match and environment.
+- Reads `RECON_CHECKPOINT_API_URL` and `RECON_CHECKPOINT_API_TOKEN` from Cloud Code Secret Manager.
+- Calls the external recovery API and validates the returned match/environment identity, state, generation and endpoint.
+- Returns only the recovery state and current public endpoint; it never returns the service token.
+
+Configure the additional Secret Manager entries `RECON_CHECKPOINT_API_URL` and `RECON_CHECKPOINT_API_TOKEN`. Restrict the module endpoint to authenticated Unity players. The recovery API contract is documented in [SERVER_REASSIGNMENT_AND_RECOVERY.md](../../Documentation/SERVER_REASSIGNMENT_AND_RECOVERY.md).
+
+The Android matchmaking client polls this endpoint after losing its match connection. It accepts a replacement only when the recovery coordinator reports a higher server generation, then claims a fresh admission credential and reconnects to the same match ID.
+
+## Deployment status
+
+The heartbeat system, Cloud Code lookup and client reconnect flow are source integrations. The external recovery coordinator, hosting-provider failover adapter, Cloud Code deployment, secrets, Edgegap allocation flow and live failover tests are not configured or deployed.
