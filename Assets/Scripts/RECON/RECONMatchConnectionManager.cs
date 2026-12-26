@@ -209,7 +209,7 @@ namespace RECON
                     operationInProgress = false;
                     SetState(RECONServerConnectionState.Connected, "Connected to the RECON match server.");
                     OnConnected?.Invoke();
-                    monitorRoutine = null;
+                    monitorRoutine = StartCoroutine(MonitorActiveConnection());
                     yield break;
                 }
 
@@ -218,6 +218,29 @@ namespace RECON
 
             DisconnectPendingConnection();
             FailConnection("Connection timed out. The server may be full, unavailable, or still starting.");
+        }
+
+        private IEnumerator MonitorActiveConnection()
+        {
+            var wait = new WaitForSecondsRealtime(0.5f);
+            while (true)
+            {
+                if (clientWorld == null || !clientWorld.IsCreated ||
+                    connectionEntity == Entity.Null ||
+                    !clientWorld.EntityManager.Exists(connectionEntity))
+                {
+                    FailConnection("The match server connection was lost.");
+                    yield break;
+                }
+
+                if (clientWorld.EntityManager.HasComponent<NetworkStreamRequestDisconnect>(connectionEntity))
+                {
+                    FailConnection("The match server connection was closed.");
+                    yield break;
+                }
+
+                yield return wait;
+            }
         }
 
         /// <summary>
