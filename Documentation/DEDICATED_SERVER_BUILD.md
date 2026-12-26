@@ -53,10 +53,10 @@ The external API must implement the HTTPS GET/PUT/DELETE contract in [EXTERNAL_C
 ## Server reassignment heartbeat
 
 When external checkpoint storage is enabled, the server also requires these protected per-allocation values:
-- `RECON_SERVER_INSTANCE_ID`
-- `RECON_SERVER_GENERATION` (positive integer)
-- `RECON_PUBLIC_IP`
-- `RECON_PUBLIC_UDP_PORT`
+- `RECON_SERVER_INSTANCE_ID` (optional on Edgegap; defaults to `ARBITRIUM_REQUEST_ID`)
+- `RECON_SERVER_GENERATION` (positive integer; defaults to `1` for the first allocation)
+- `RECON_PUBLIC_IP` (optional on Edgegap; defaults to `ARBITRIUM_PUBLIC_IP`)
+- `RECON_PUBLIC_UDP_PORT` (optional on Edgegap; defaults to `ARBITRIUM_PORT_GAMEPORT_EXTERNAL`)
 
 Admission bootstrap validates these values before opening the listener. After the trusted roster is loaded and the listener is active, `RECONServerRecoveryHeartbeatSystem` sends an authenticated heartbeat every five seconds. The external coordinator must verify the instance/generation against the hosting provider's allocation record; it must never trust a generation selected by the process itself.
 
