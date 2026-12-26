@@ -18,6 +18,8 @@ namespace RECON.Entities
         private const int Warmup = 1;
         private const int InProgress = 2;
         private const int Completed = 3;
+        private const float RosterConnectTimeout = 90f;
+        private float rosterWaitElapsed;
 
         public void OnCreate(ref SystemState state)
         {
@@ -79,6 +81,17 @@ namespace RECON.Entities
                     lastAliveNetworkId = ownerLookup[player].NetworkId;
                 }
             }
+
+            int expectedPlayers = registered;
+            if (SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var admissionRoster))
+            {
+                expectedPlayers = 0;
+                for (int i = 0; i < admissionRoster.Length; i++)
+                    if (admissionRoster[i].IsAdmitted) expectedPlayers++;
+            }
+            runtime.ConnectedPlayers = registered;
+            runtime.ExpectedPlayers = expectedPlayers;
+            runtime.RosterReady = expectedPlayers > 0 && registered == expectedPlayers;
 
             float deltaTime = SystemAPI.Time.DeltaTime;
             runtime.AlivePlayers = alive;
