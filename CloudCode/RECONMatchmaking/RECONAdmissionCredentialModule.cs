@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -99,6 +100,92 @@ namespace RECONAdmission
             };
         }
 
+        [CloudCodeFunction("GetMatchRecoveryAssignment")]
+        public async Task<RECONMatchRecoveryAssignmentResponse> GetMatchRecoveryAssignment(
+            IExecutionContext context, IGameApiClient gameApiClient, string matchId)
+        {
+            if (string.IsNullOrWhiteSpace(context.PlayerId) ||
+                string.IsNullOrWhiteSpace(context.ProjectId) ||
+                string.IsNullOrWhiteSpace(context.EnvironmentId) ||
+                string.IsNullOrWhiteSpace(context.ServiceToken))
+                throw new Exception("An authenticated Unity player and service context are required.");
+            if (!IsSafeMatchId(matchId))
+                throw new Exception("A valid match ID is required.");
+
+            // Verify the caller belongs to this exact Matchmaker match before exposing
+            // any replacement endpoint. The caller cannot provide a player ID.
+            string resultsUrl = MatchmakerResultsBaseUrl + Uri.EscapeDataString(context.ProjectId) +
+                "/matches/" + Uri.EscapeDataString(matchId) + "/matchmaking-results";
+            using (var request = new HttpRequestMessage(HttpMethod.Get, resultsUrl))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", context.ServiceToken);
+                using (var response = await Http.SendAsync(request))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new Exception("The Matchmaker roster could not be verified for recovery.");
+                    string json = await response.Content.ReadAsStringAsync();
+                    using (var document = JsonDocument.Parse(json))
+                    {
+                        var root = document.RootElement;
+                        if (!root.TryGetProperty("matchId", out var returnedMatchId) ||
+                            !string.Equals(returnedMatchId.GetString(), matchId, StringComparison.Ordinal) ||
+                            !root.TryGetProperty("environmentId", out var returnedEnvironmentId) ||
+                            !string.Equals(returnedEnvironmentId.GetString(), context.EnvironmentId, StringComparison.Ordinal) ||
+                            !root.TryGetProperty("matchProperties", out var properties) ||
+                            !properties.TryGetProperty("players", out var players) ||
+                            players.ValueKind != JsonValueKind.Array)
+                            throw new Exception("Matchmaker returned an invalid recovery roster.");
+
+                        int callerMatches = 0;
+                        foreach (var player in players.EnumerateArray())
+                            if (player.TryGetProperty("id", out var id) &&
+                                string.Equals(id.GetString(), context.PlayerId, StringComparison.Ordinal))
+                                callerMatches++;
+                        if (callerMatches != 1)
+                            throw new Exception("The authenticated player is not uniquely assigned to this match.");
+                    }
+                }
+            }
+
+            var secret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_TOKEN");
+            if (secret == null || string.IsNullOrWhiteSpace(secret.Value))
+                throw new Exception("Match recovery service access is not configured.");
+
+            string baseUrl = Environment.GetEnvironmentVariable("RECON_CHECKPOINT_API_URL");
+            if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
+                baseUri.Scheme != Uri.UriSchemeHttps)
+                throw new Exception("The match recovery service URL is not configured.");
+
+            string recoveryUrl = baseUri.AbsoluteUri.TrimEnd('/') + "/v1/matches/" +
+                Uri.EscapeDataString(matchId) + "/recovery-assignment?environmentId=" +
+                Uri.EscapeDataString(context.EnvironmentId);
+            using (var request = new HttpRequestMessage(HttpMethod.Get, recoveryUrl))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret.Value);
+                using (var response = await Http.SendAsync(request))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new Exception("The match recovery service is temporarily unavailable.");
+                    string json = await response.Content.ReadAsStringAsync();
+                    var assignment = JsonSerializer.Deserialize<RECONMatchRecoveryAssignmentResponse>(json,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (assignment == null ||
+                        !string.Equals(assignment.matchId, matchId, StringComparison.Ordinal) ||
+                        !string.Equals(assignment.environmentId, context.EnvironmentId, StringComparison.Ordinal))
+                        throw new Exception("The recovery service returned an assignment for another match.");
+                    if (assignment.status != "recovering" && assignment.status != "ready" &&
+                        assignment.status != "active" && assignment.status != "closed")
+                        throw new Exception("The recovery service returned an unknown match state.");
+                    if ((assignment.status == "ready" || assignment.status == "active") &&
+                        (assignment.generation < 1 || assignment.port < 1 || assignment.port > 65535 ||
+                         !IPAddress.TryParse(assignment.ip, out var ip) ||
+                         ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
+                        throw new Exception("The recovery service returned an invalid replacement endpoint.");
+                    return assignment;
+                }
+            }
+        }
+
         private static bool IsSafeMatchId(string value)
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length > 50) return false;
@@ -106,6 +193,17 @@ namespace RECONAdmission
                 if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_')) return false;
             return true;
         }
+    }
+
+    public sealed class RECONMatchRecoveryAssignmentResponse
+    {
+        public string matchId { get; set; }
+        public string environmentId { get; set; }
+        public string status { get; set; }
+        public int generation { get; set; }
+        public string ip { get; set; }
+        public int port { get; set; }
+        public long updatedAtUnixSeconds { get; set; }
     }
 
     public sealed class RECONAdmissionCredentialResponse
