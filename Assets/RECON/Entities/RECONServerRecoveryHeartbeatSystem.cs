@@ -123,9 +123,9 @@ namespace RECON.Entities
             var roster = SystemAPI.GetSingleton<RECONAdmissionRosterStatus>();
             if (roster.State != 2 || SystemAPI.Time.ElapsedTime < nextHeartbeatAt)
                 return;
-            foreach (var matchRuntime in SystemAPI.Query<RefRO<RECONMatchRuntime>>())
-                if (matchRuntime.ValueRO.State == 3)
-                    return; // Completed matches have already closed their recovery lease.
+            if (SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var checkpointControl) &&
+                checkpointControl.CompletionCheckpointDeleted)
+                return; // Keep the lease alive until durable completion/deletion is confirmed.
 
             try
             {
