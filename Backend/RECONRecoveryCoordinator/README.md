@@ -19,12 +19,13 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
 - `RECON_MATCHMAKING_API_URL`: public HTTPS base URL of this coordinator, stored in Unity Secret Manager for Cloud Code.
 - `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
+- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
 - `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
 - `UNITY_PROJECT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`. The exact Unity environment ID is carried per match and injected into each replacement.
 
-The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token plus the separate matchmaking reservation token; neither is exposed to clients.
+The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token plus the separate matchmaking reservation token; neither is exposed to clients. The reconciliation token is reserved for trusted operators and must not be shared with Cloud Code.
 
 ## Run locally
 
@@ -72,6 +73,37 @@ The coordinator also exposes a private reservation API for the trusted Cloud Cod
 - `POST /v1/matchmaking/reservations/release`: releases a `created` reservation only when Cloud Code supplies the exact ticket ID it has just successfully deleted from Matchmaker.
 
 Every request uses the same JSON body fields: `environmentId`, `hostPlayerId`, `partySessionId`, `rosterHash`, and, for transitions, `reservationId` plus `reservationToken`; `ticketId` is required for `complete`. The API is intended for Cloud Code only. The Cloud Code script must first verify the authenticated caller against the authoritative Lobby host/member roster; never expose this bearer token to a game client.
+
+### Operator reconciliation workflow
+
+The coordinator exposes two operator-only endpoints protected by the separate `RECON_MATCHMAKING_RECONCILIATION_TOKEN`:
+
+- `GET /v1/matchmaking/reservations/reconciliation/pending`: returns up to 100 oldest `creating` or `uncertain` reservations, without lease tokens or secrets.
+- `POST /v1/matchmaking/reservations/reconciliation/resolve`: requires `environmentId`, `hostPlayerId`, `partySessionId`, `reservationId`, `operatorId`, `evidenceReference`, and one resolution:
+  - `ticket-found` with the exact Matchmaker `ticketId`: records the ticket and changes the reservation to `created`. If the ticket should not remain active, delete it through the authenticated Matchmaker API, confirm deletion, then use the normal `release` action with that exact ticket ID.
+  - `no-ticket-confirmed` with no `ticketId`: changes the reservation to `released`, but only after the operator has checked the authoritative Matchmaker system and confirmed no ticket exists for the party/request. The evidence reference should identify the incident, support case or audit record used for that determination.
+
+Each successful resolution and its operator/evidence metadata are written to the append-only `recon_matchmaking_reconciliation_audit` table in the same database transaction as the state change. Reconciliation is deliberately manual: the coordinator does not infer that a missing ticket ID means ticket creation failed, and it never automatically releases an ambiguous reservation.
+
+Example inspection (run only from a trusted operator environment):
+
+```sh
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer $RECON_MATCHMAKING_RECONCILIATION_TOKEN" \
+  "$RECON_MATCHMAKING_API_URL/v1/matchmaking/reservations/reconciliation/pending"
+```
+
+Example resolution after authoritative verification (replace every placeholder; do not copy a sample ticket ID):
+
+```sh
+curl --fail --silent --show-error -X POST \
+  -H "Authorization: Bearer $RECON_MATCHMAKING_RECONCILIATION_TOKEN" \
+  -H "Content-Type: application/json" \
+  "$RECON_MATCHMAKING_API_URL/v1/matchmaking/reservations/reconciliation/resolve" \
+  -d '{"environmentId":"ENVIRONMENT_ID","hostPlayerId":"HOST_PLAYER_ID","partySessionId":"PARTY_SESSION_ID","reservationId":"RESERVATION_UUID","operatorId":"OPERATOR_ID","resolution":"no-ticket-confirmed","evidenceReference":"INCIDENT_OR_AUDIT_REFERENCE"}'
+```
+
+The example uses `no-ticket-confirmed`; use `ticket-found` only when you have the exact ticket ID. Protect shell history and process logs; prefer a secret manager or an approved API client for production operations.
 
 **Safety rule:** a reservation in `creating` or `uncertain` remains locked. Do not auto-expire or release it: Matchmaker may have created a ticket even if Cloud Code timed out before receiving or recording the response. Reconciliation must find/cancel that ticket or otherwise prove no ticket exists before releasing the lock. A `reserved` record can safely be reclaimed after its 30-second lease because the Matchmaker call has not started yet.
 
