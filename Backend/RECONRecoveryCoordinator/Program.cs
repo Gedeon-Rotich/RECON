@@ -218,6 +218,91 @@ app.MapPost("/v1/matchmaking/reservations/{action}", async (
         ticketId = action == "complete" ? body.ticketId : null });
 });
 
+app.MapGet("/v1/matchmaking/reservations/reconciliation/pending", async (
+    HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.MatchmakingReconciliationToken)) return Results.Unauthorized();
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var cmd = new NpgsqlCommand("""
+        SELECT reservation_id, environment_id, host_player_id, party_session_id,
+               status, created_at_utc, updated_at_utc
+        FROM recon_matchmaking_reservations
+        WHERE status IN ('creating','uncertain')
+        ORDER BY created_at_utc
+        LIMIT 100
+        """, conn);
+    var items = new List<object>();
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct))
+        items.Add(new {
+            reservationId = reader.GetGuid(0),
+            environmentId = reader.GetString(1),
+            hostPlayerId = reader.GetString(2),
+            partySessionId = reader.GetString(3),
+            status = reader.GetString(4),
+            createdAtUtc = reader.GetFieldValue<DateTimeOffset>(5),
+            updatedAtUtc = reader.GetFieldValue<DateTimeOffset>(6)
+        });
+    return Results.Ok(new { items, limit = 100 });
+});
+
+app.MapPost("/v1/matchmaking/reservations/reconciliation/resolve", async (
+    HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.MatchmakingReconciliationToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<MatchmakingReconciliationRequest>(request.Body, jsonOptions, ct);
+    if (body is null || !SafeId(body.environmentId) || !SafeId(body.hostPlayerId) ||
+        !SafeId(body.partySessionId) || body.reservationId == Guid.Empty ||
+        !SafeId(body.operatorId) || string.IsNullOrWhiteSpace(body.evidenceReference) ||
+        body.evidenceReference.Length > 512 ||
+        (body.resolution != "ticket-found" && body.resolution != "no-ticket-confirmed") ||
+        (body.resolution == "ticket-found" && string.IsNullOrWhiteSpace(body.ticketId)) ||
+        (body.resolution == "no-ticket-confirmed" && !string.IsNullOrWhiteSpace(body.ticketId)))
+        return Results.BadRequest(new { error = "Invalid reconciliation request. Supply an operator ID, evidence reference and a valid resolution." });
+
+    var targetStatus = body.resolution == "ticket-found" ? "created" : "released";
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    await using (var update = new NpgsqlCommand("""
+        UPDATE recon_matchmaking_reservations
+        SET status=@target, ticket_id=@ticket, lease_token=NULL,
+            lease_expires_at_utc=NULL, updated_at_utc=now()
+        WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+          AND party_session_id=@p AND status IN ('creating','uncertain')
+        """, conn, tx))
+    {
+        update.Parameters.AddWithValue("target", targetStatus);
+        update.Parameters.AddWithValue("ticket", (object?)body.ticketId ?? DBNull.Value);
+        update.Parameters.AddWithValue("id", body.reservationId);
+        update.Parameters.AddWithValue("e", body.environmentId);
+        update.Parameters.AddWithValue("h", body.hostPlayerId);
+        update.Parameters.AddWithValue("p", body.partySessionId);
+        if (await update.ExecuteNonQueryAsync(ct) != 1)
+            return Results.Conflict(new { error = "Reservation not found, ownership mismatch, or it is no longer awaiting reconciliation." });
+    }
+
+    await using (var audit = new NpgsqlCommand("""
+        INSERT INTO recon_matchmaking_reconciliation_audit
+          (reservation_id, environment_id, host_player_id, party_session_id,
+           operator_id, resolution, ticket_id, evidence_reference, created_at_utc)
+        VALUES (@id,@e,@h,@p,@operator,@resolution,@ticket,@evidence,now())
+        """, conn, tx))
+    {
+        audit.Parameters.AddWithValue("id", body.reservationId);
+        audit.Parameters.AddWithValue("e", body.environmentId);
+        audit.Parameters.AddWithValue("h", body.hostPlayerId);
+        audit.Parameters.AddWithValue("p", body.partySessionId);
+        audit.Parameters.AddWithValue("operator", body.operatorId);
+        audit.Parameters.AddWithValue("resolution", body.resolution);
+        audit.Parameters.AddWithValue("ticket", (object?)body.ticketId ?? DBNull.Value);
+        audit.Parameters.AddWithValue("evidence", body.evidenceReference);
+        await audit.ExecuteNonQueryAsync(ct);
+    }
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { reservationId = body.reservationId, status = targetStatus,
+        ticketId = body.ticketId, audited = true });
+});
+
 app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
     string matchId, HttpRequest request, NpgsqlDataSource db, EdgegapClient edgegap,
     CoordinatorConfig config, CancellationToken ct) =>
@@ -527,6 +612,18 @@ sealed class MatchmakingReservationRequest
     public string? ticketId { get; set; }
 }
 
+sealed class MatchmakingReconciliationRequest
+{
+    public string environmentId { get; set; } = "";
+    public string hostPlayerId { get; set; } = "";
+    public string partySessionId { get; set; } = "";
+    public Guid reservationId { get; set; }
+    public string operatorId { get; set; } = "";
+    public string resolution { get; set; } = "";
+    public string? ticketId { get; set; }
+    public string evidenceReference { get; set; } = "";
+}
+
 sealed class Heartbeat
 {
     public string matchId { get; set; } = "";
@@ -557,6 +654,7 @@ sealed class CoordinatorConfig
     public string ServerToken { get; } = Required("RECON_SERVER_API_TOKEN");
     public string LookupToken { get; } = Required("RECON_RECOVERY_LOOKUP_API_TOKEN");
     public string MatchmakingToken { get; } = Required("RECON_MATCHMAKING_API_TOKEN");
+    public string MatchmakingReconciliationToken { get; } = Required("RECON_MATCHMAKING_RECONCILIATION_TOKEN");
     public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
     public string EdgegapApplication { get; } = Required("EDGEGAP_APPLICATION");
     public string EdgegapVersion { get; } = Required("EDGEGAP_VERSION");
