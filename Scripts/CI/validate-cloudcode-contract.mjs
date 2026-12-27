@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const cloudCodePath = "CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js";
+const clientPath = "Assets/Scripts/RECON/RECONMatchmakingClient.cs";
+const manifestPath = "Packages/manifest.json";
+
+const cloudCode = readFileSync(cloudCodePath, "utf8");
+const client = readFileSync(clientPath, "utf8");
+const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+
+assert.equal(typeof manifest.dependencies, "object", "Unity manifest must contain dependencies");
+for (const packageName of [
+  "com.unity.netcode",
+  "com.unity.ugui",
+  "com.unity.services.multiplayer",
+  "com.unity.services.cloudcode"
+]) {
+  assert.equal(typeof manifest.dependencies[packageName], "string",
+    `Unity package dependency missing or unpinned: ${packageName}`);
+}
+
+assert.match(cloudCode, /module\.exports\.params\s*=\s*\{/,
+  "Cloud Code script must export its parameter schema");
+assert.match(cloudCode, /action:\s*\{\s*type:\s*"String",\s*required:\s*true\s*\}/,
+  "Cloud Code action must be a required String");
+assert.match(cloudCode, /partySessionId:\s*\{\s*type:\s*"String",\s*required:\s*true\s*\}/,
+  "Cloud Code partySessionId must be a required String");
+
+for (const action of ["start", "status", "cancel"]) {
+  assert.match(cloudCode, new RegExp(`case "\${action}":`),
+    `Cloud Code dispatcher is missing action: ${action}`);
+  assert.match(client, new RegExp(`\\{ \\\"action\\\", \\\"${action}\\\" \\\}`),
+    `Unity client is missing request action: ${action}`);
+}
+
+assert.match(client, /cloudCodeScriptName\s*=\s*"RECONPartyMatchmaking"/,
+  "Unity client script name must match the deployed Cloud Code script");
+assert.match(cloudCode, /return \{ accepted: true, alreadySearching: false, ticketId, queueName: QUEUE_NAME, partySize:/,
+  "Cloud Code start response no longer matches the Unity start response contract");
+assert.match(cloudCode, /return \{ searching: true, ticketId: reservation\.ticketId, ticketStatus: status\.data \}/,
+  "Cloud Code status response no longer matches the Unity status response contract");
+
+for (const action of ["reserve", "begin", "complete", "reject", "uncertain", "status", "release"]) {
+  assert.match(cloudCode, new RegExp(`callReservationCoordinator\\("\${action}"`),
+    `Cloud Code reservation flow is missing coordinator action: ${action}`);
+}
+
+assert.match(cloudCode, /RECON_MATCHMAKING_API_URL/);
+assert.match(cloudCode, /RECON_MATCHMAKING_API_TOKEN/);
+
+console.log("RECON Cloud Code syntax/contract checks passed.");
