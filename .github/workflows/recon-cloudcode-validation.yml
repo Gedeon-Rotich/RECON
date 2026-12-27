@@ -1,4 +1,5 @@
 name: RECON Cloud Code Validation
+# Syntax and static contract checks; Unity Editor/runtime tests remain separate.
 
 on:
   push:
