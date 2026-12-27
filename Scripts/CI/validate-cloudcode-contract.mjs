@@ -28,9 +28,9 @@ assert.match(cloudCode, /partySessionId:\s*\{\s*type:\s*"String",\s*required:\s*
   "Cloud Code partySessionId must be a required String");
 
 for (const action of ["start", "status", "cancel"]) {
-  assert.match(cloudCode, new RegExp(`case "\${action}":`),
+  assert.ok(cloudCode.includes(`case "${action}":`),
     `Cloud Code dispatcher is missing action: ${action}`);
-  assert.match(client, new RegExp(`\\{ \\\"action\\\", \\\"${action}\\\" \\\}`),
+  assert.ok(client.includes(`{ "action", "${action}" }`),
     `Unity client is missing request action: ${action}`);
 }
 
@@ -42,11 +42,11 @@ assert.match(cloudCode, /return \{ searching: true, ticketId: reservation\.ticke
   "Cloud Code status response no longer matches the Unity status response contract");
 
 for (const action of ["reserve", "begin", "complete", "reject", "uncertain", "status", "release"]) {
-  assert.match(cloudCode, new RegExp(`callReservationCoordinator\\("\${action}"`),
+  assert.ok(cloudCode.includes(`callReservationCoordinator("${action}"`),
     `Cloud Code reservation flow is missing coordinator action: ${action}`);
 }
 
-assert.match(cloudCode, /RECON_MATCHMAKING_API_URL/);
-assert.match(cloudCode, /RECON_MATCHMAKING_API_TOKEN/);
+assert.ok(cloudCode.includes("RECON_MATCHMAKING_API_URL"));
+assert.ok(cloudCode.includes("RECON_MATCHMAKING_API_TOKEN"));
 
 console.log("RECON Cloud Code syntax/contract checks passed.");
