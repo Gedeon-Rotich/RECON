@@ -92,7 +92,7 @@ Example inspection (run only from a trusted operator environment):
 ```sh
 curl --fail --silent --show-error \
   -H "Authorization: Bearer $RECON_MATCHMAKING_RECONCILIATION_TOKEN" \
-  "$RECON_MATCHMAKING_API_URL/v1/matchmaking/reservations/reconciliation/pending"
+  "$COORDINATOR_BASE_URL/v1/matchmaking/reservations/reconciliation/pending"
 ```
 
 Example resolution after authoritative verification (replace every placeholder; do not copy a sample ticket ID):
@@ -101,7 +101,7 @@ Example resolution after authoritative verification (replace every placeholder; 
 curl --fail --silent --show-error -X POST \
   -H "Authorization: Bearer $RECON_MATCHMAKING_RECONCILIATION_TOKEN" \
   -H "Content-Type: application/json" \
-  "$RECON_MATCHMAKING_API_URL/v1/matchmaking/reservations/reconciliation/resolve" \
+  "$COORDINATOR_BASE_URL/v1/matchmaking/reservations/reconciliation/resolve" \
   -d '{"environmentId":"ENVIRONMENT_ID","hostPlayerId":"HOST_PLAYER_ID","partySessionId":"PARTY_SESSION_ID","reservationId":"RESERVATION_UUID","operatorId":"OPERATOR_ID","resolution":"no-ticket-confirmed","evidenceReference":"INCIDENT_OR_AUDIT_REFERENCE"}'
 ```
 
