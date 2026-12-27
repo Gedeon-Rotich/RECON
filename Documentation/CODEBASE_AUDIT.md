@@ -58,13 +58,14 @@ Deployment requirements still outstanding:
 
 - The .NET coordinator has a GitHub Actions workflow that restores, builds and runs unit/PostgreSQL integration tests.
 - A separate Node.js 22 workflow runs `node --check` on the Cloud Code script and validates its exported parameters, start/status/cancel actions, reservation coordinator actions, Unity client action payloads and required package-manifest entries.
+- The first Cloud Code CI run passed JavaScript syntax validation but failed on an incorrectly escaped assertion in the new validator. That assertion was corrected and committed; GitHub has not yet returned a follow-up run for the corrected revision, so the contract job is not yet marked passed.
 - The latest coordinator workflow (run 36, commit `9e1caa9`) completed successfully: restore, .NET build and unit/PostgreSQL integration tests all passed.
 - The .NET workflow does not compile Unity C# assemblies or run Unity Editor tests. The Cloud Code workflow is a syntax/static-contract check only; it does not execute Unity Cloud Code service SDKs or deploy the script.
 - No live Edgegap allocation, real Matchmaker ticket, Cloud Code deployment, Unity compile, Entities baking, Android build or device test has been performed.
 
 ## Next verification steps
 
-1. Finish and inspect the current backend CI run.
+1. Keep the latest .NET coordinator CI result (run 36) as the current backend verification baseline.
 2. Cloud Code syntax and client-contract CI is now added in `.github/workflows/recon-cloudcode-validation.yml`; keep the Cloud Code request schema synchronized with the client.
 3. Open the project in the pinned Unity Editor, restore packages, compile, bake the ECS SubScene and resolve all compiler/baking errors.
 4. Run dedicated-server/client tests for admission, movement, weapons, damage, loot, safe zone, reconnect and 100-player load.
