@@ -46,19 +46,23 @@ Unity project baseline:
 - Ambiguous Matchmaker outcomes remain `uncertain` and fenced; they are not automatically expired.
 - Status reads are read-only.
 - Cancellation deletes the exact Matchmaker ticket before releasing a `created` reservation.
+- A separate operator-only bearer token protects pending-reservation inspection and manual reconciliation; the Cloud Code token cannot call these routes.
+- Reconciliation requires authoritative Matchmaker verification, an operator identity and evidence reference. It never guesses that a missing ticket ID means no ticket was created.
+- Ticket-found resolves to `created` with the exact ticket ID; after verified deletion, the ordinary release route can safely release it. No-ticket-confirmed resolves to `released` only after an operator has verified absence.
+- Each resolution is recorded in `recon_matchmaking_reconciliation_audit` in the same transaction as the state change.
 - Cloud Save is only a compatibility mirror, not the authoritative reservation store.
 
 Deployment requirements still outstanding:
 - Configure `RECON_MATCHMAKING_API_URL` and `RECON_MATCHMAKING_API_TOKEN` in Unity Secret Manager and grant the Cloud Code script access.
 - Deploy the Cloud Code JavaScript script and verify its runtime dependencies and service integrations.
 - Configure the Matchmaker queue and Edgegap allocator/hosting deployment.
-- Add operational reconciliation for `creating`/`uncertain` reservations.
+- Operator-only reconciliation routes now list pending `creating`/`uncertain` reservations and resolve them only with an explicit ticket-found or no-ticket-confirmed decision. Each resolution is transactionally written to an audit table with operator ID and evidence reference.
 
 ## CI and verification status
 
 - The .NET coordinator has a GitHub Actions workflow that restores, builds and runs unit/PostgreSQL integration tests.
 - A separate Node.js 22 workflow runs `node --check` on the Cloud Code script and validates its exported parameters, start/status/cancel actions, reservation coordinator actions, Unity client action payloads and required package-manifest entries.
-- The first Cloud Code CI run passed JavaScript syntax validation but failed on an incorrectly escaped assertion in the new validator. That assertion was corrected and committed; GitHub has not yet returned a follow-up run for the corrected revision, so the contract job is not yet marked passed.
+- The first Cloud Code CI run passed JavaScript syntax validation but failed on an incorrectly escaped assertion in the new validator. That assertion was corrected and committed; the follow-up contract workflow status still needs confirmation.
 - The latest coordinator workflow (run 36, commit `9e1caa9`) completed successfully: restore, .NET build and unit/PostgreSQL integration tests all passed.
 - The .NET workflow does not compile Unity C# assemblies or run Unity Editor tests. The Cloud Code workflow is a syntax/static-contract check only; it does not execute Unity Cloud Code service SDKs or deploy the script.
 - No live Edgegap allocation, real Matchmaker ticket, Cloud Code deployment, Unity compile, Entities baking, Android build or device test has been performed.
@@ -66,10 +70,11 @@ Deployment requirements still outstanding:
 ## Next verification steps
 
 1. Keep the latest .NET coordinator CI result (run 36) as the current backend verification baseline.
-2. Cloud Code syntax and client-contract CI is now added in `.github/workflows/recon-cloudcode-validation.yml`; keep the Cloud Code request schema synchronized with the client.
-3. Open the project in the pinned Unity Editor, restore packages, compile, bake the ECS SubScene and resolve all compiler/baking errors.
-4. Run dedicated-server/client tests for admission, movement, weapons, damage, loot, safe zone, reconnect and 100-player load.
-5. Run Android build and device tests, then deploy/test Cloud Code, Matchmaker and Edgegap in a non-production environment.
+2. Confirm the corrected Cloud Code syntax/client-contract CI run and keep the request schema synchronized with the Unity client.
+3. Deploy the reconciliation schema migration to existing coordinator databases, provision a separate operator-only `RECON_MATCHMAKING_RECONCILIATION_TOKEN`, and verify the pending-list/resolve endpoints in a staging environment.
+4. Open the project in the pinned Unity Editor, restore packages, compile, bake the ECS SubScene and resolve all compiler/baking errors.
+5. Run dedicated-server/client tests for admission, movement, weapons, damage, loot, safe zone, reconnect and 100-player load.
+6. Run Android build and device tests, then deploy/test Cloud Code, Matchmaker and Edgegap in a non-production environment.
 
 ## Preservation policy
 
