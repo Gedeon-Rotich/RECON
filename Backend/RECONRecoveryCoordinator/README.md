@@ -19,7 +19,7 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
 - `RECON_MATCHMAKING_API_URL`: public HTTPS base URL of this coordinator, stored in Unity Secret Manager for Cloud Code.
 - `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
-- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server.
+- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server. All four coordinator API tokens must be distinct and at least 32 UTF-8 bytes.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
 - `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
@@ -85,7 +85,7 @@ The coordinator exposes two operator-only endpoints protected by the separate `R
   - `ticket-found` with the exact Matchmaker `ticketId`: records the ticket and changes the reservation to `created`. If the ticket should not remain active, delete it through the authenticated Matchmaker API, confirm deletion, then use the normal `release` action with that exact ticket ID.
   - `no-ticket-confirmed` with no `ticketId`: changes the reservation to `released`, but only after the operator has checked the authoritative Matchmaker system and confirmed no ticket exists for the party/request. The evidence reference should identify the incident, support case or audit record used for that determination.
 
-Each successful resolution and its operator/evidence metadata are written to the append-only `recon_matchmaking_reconciliation_audit` table in the same database transaction as the state change. Reconciliation is deliberately manual: the coordinator does not infer that a missing ticket ID means ticket creation failed, and it never automatically releases an ambiguous reservation.
+Each successful resolution and its operator/evidence metadata are written to the append-only `recon_matchmaking_reconciliation_audit` table in the same database transaction as the state change. A PostgreSQL trigger rejects ordinary UPDATE and DELETE attempts against audit rows, and a unique index prevents one Matchmaker ticket ID from being assigned to multiple reservations. Reconciliation is deliberately manual: the coordinator does not infer that a missing ticket ID means ticket creation failed, and it never automatically releases an ambiguous reservation.
 
 Example inspection (run only from a trusted operator environment):
 
