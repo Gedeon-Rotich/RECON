@@ -57,7 +57,7 @@ Deployment requirements still outstanding:
 ## CI and verification status
 
 - The .NET coordinator has a GitHub Actions workflow that restores, builds and runs unit/PostgreSQL integration tests.
-- The latest workflow triggered by the coordinator change was still running at the time of this audit; do not treat it as passed until GitHub reports success.
+- The latest coordinator workflow (run 36, commit `9e1caa9`) completed successfully: restore, .NET build and unit/PostgreSQL integration tests all passed.
 - The workflow does not compile Unity C# assemblies or run Unity Editor tests.
 - No live Edgegap allocation, real Matchmaker ticket, Cloud Code deployment, Unity compile, Entities baking, Android build or device test has been performed.
 
