@@ -23,9 +23,11 @@ app.MapPost("/v1/matchmaking/reservations/{action}", async (
     if (!Auth(request, config.MatchmakingToken)) return Results.Unauthorized();
     var body = await JsonSerializer.DeserializeAsync<MatchmakingReservationRequest>(request.Body, jsonOptions, ct);
     if (body is null || !SafeId(body.environmentId) || !SafeId(body.hostPlayerId) ||
-        !SafeId(body.partySessionId) || body.rosterHash is null ||
-        body.rosterHash.Length != 64 || !body.rosterHash.All(Uri.IsHexDigit))
-        return Results.BadRequest(new { error = "Invalid reservation identity or roster hash." });
+        !SafeId(body.partySessionId) || string.IsNullOrWhiteSpace(body.rosterCanonical) ||
+        body.rosterCanonical.Length > 16384)
+        return Results.BadRequest(new { error = "Invalid reservation identity or canonical roster." });
+    body.rosterHash = Convert.ToHexString(
+        SHA256.HashData(Encoding.UTF8.GetBytes(body.rosterCanonical))).ToLowerInvariant();
 
     await using var conn = await db.OpenConnectionAsync(ct);
     await using var tx = await conn.BeginTransactionAsync(ct);
@@ -519,6 +521,7 @@ sealed class MatchmakingReservationRequest
     public string hostPlayerId { get; set; } = "";
     public string partySessionId { get; set; } = "";
     public string? rosterHash { get; set; }
+    public string? rosterCanonical { get; set; }
     public Guid reservationId { get; set; }
     public string? reservationToken { get; set; }
     public string? ticketId { get; set; }
