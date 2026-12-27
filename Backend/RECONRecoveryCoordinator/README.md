@@ -1,0 +1,97 @@
+# RECON Recovery Coordinator
+
+A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity dedicated server and Cloud Code recovery lookup.
+
+## What it does
+
+- Validates server heartbeats against Edgegap's deployment status API, including app/version, public IPv4 and mapped UDP port.
+- Stores match generation, active/pending deployment IDs, lease timestamps and the last Edgegap location in PostgreSQL.
+- Exposes fenced checkpoint GET/PUT/DELETE routes. A pending replacement may read the checkpoint, but only the promoted active generation may write or delete it. The service validates the checkpoint HMAC, schema, match/environment identity, sequence and 45-second age before accepting a write.
+- Exposes the read-only recovery assignment route for Cloud Code.
+- Detects a missing 15-second heartbeat and requests a replacement deployment in the same match identity and region, with at most three allocation attempts and a 10-second retry backoff after transient provider failures.
+- Injects the same Matchmaker match ID, Unity service credentials, HMAC secret and checkpoint API credentials into the replacement.
+- Requires the replacement to load a valid checkpoint before its listener starts.
+
+## Required environment variables
+
+- `DATABASE_CONNECTION_STRING`: Npgsql PostgreSQL connection string, for example `Host=db;Database=recon;Username=recon;Password=...;SSL Mode=Require`.
+- `RECON_SERVER_API_TOKEN`: long random bearer token for dedicated servers (heartbeat/checkpoint read-write).
+- `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
+- `RECON_MATCHMAKING_API_URL`: public HTTPS base URL of this coordinator, stored in Unity Secret Manager for Cloud Code.
+- `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
+- `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
+- `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
+- `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
+- `UNITY_PROJECT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`. The exact Unity environment ID is carried per match and injected into each replacement.
+
+The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token plus the separate matchmaking reservation token; neither is exposed to clients.
+
+## Run locally
+
+1. Create a PostgreSQL database and apply `schema.sql`.
+2. Set the environment variables above.
+3. Run `dotnet restore`, `dotnet publish -c Release -o publish`, then build the Docker image.
+4. Expose the service over HTTPS. Do not expose the container's plain HTTP port directly to the internet.
+5. Set `RECON_CHECKPOINT_API_URL` to the public HTTPS URL. Configure Cloud Code secrets `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN`.
+
+## Edgegap assumptions
+
+The app version must expose a UDP port named by `EDGEGAP_PORT_NAME` (default `gameport`). Edgegap injects `ARBITRIUM_REQUEST_ID`, `ARBITRIUM_PUBLIC_IP`, and `ARBITRIUM_PORT_GAMEPORT_EXTERNAL`; the RECON server code reads these values if explicit `RECON_*` overrides are absent. See the [Edgegap deployment variables reference](https://docs.edgegap.com/learn/orchestration/deployments) for the provider-defined names.
+
+The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placement hint and hidden deployment environment variables. It reads deployment status from `GET /v1/status/{request_id}` and stops the old deployment through `DELETE /v1/stop/{deployment_id}` after promotion. Provider status is checked only when a generation first registers/promotes, not on every 5-second heartbeat. A candidate is promoted only after it has loaded its checkpoint, opened its UDP listener, and sends a heartbeat whose endpoint matches Edgegap's Ready deployment status.
+
+## Important limitations
+
+- Initial allocations must include `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN`, `RECON_ADMISSION_HMAC_SECRET`, `MATCH_ID`, `UNITY_PROJECT_ID`, `UNITY_ENVIRONMENT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, and `UNITY_SERVICE_ACCOUNT_SECRET`. Configure these as hidden Edgegap app-version variables or through the official UGS Edgegap allocator's deployment environment-variable support. Without them, the first server cannot participate in recovery.
+- The service registers a match when its first checkpoint GET or heartbeat arrives. The first generation is 1.
+- This reference service does not yet terminate a fenced old Edgegap deployment; the old process disconnects clients after its next rejected heartbeat. Add provider stop/cleanup and authenticated webhook handling before production.
+- The replacement uses the previous server's last known Edgegap coordinates. Player-IP geo placement and multi-region policy are not included.
+- Replacement allocation failures are retried up to three times, with a 10-second backoff; the match is closed after the third failed allocation rather than retrying indefinitely and increasing hosting cost.
+- The Edgegap API token is highly privileged; use a dedicated least-privilege OAuth token with `deployments:read` and `deployments:write` scopes if enabled for your account.
+- No build, database integration test, Edgegap deployment, Unity compile or real failover test has been run from this repository.
+
+## Recovery lifecycle
+
+The worker detects a missing heartbeat after 15 seconds, reserves exactly one higher generation in PostgreSQL, and starts a replacement allocation. If the provider allocation call fails, the reservation is released and the worker retries after a 10-second backoff, up to three total allocation attempts. The generation number remains the same across those attempts because no replacement has been promoted. After the third failed attempt, the match is closed. The candidate can read the current checkpoint while it is pending, but cannot write it until its first verified heartbeat promotes it. Promotion fences the previous generation, resets the attempt counter and requests that Edgegap stop the old deployment. If an allocated replacement has not promoted within 60 seconds, the match is closed and the pending deployment is stopped.
+
+## API
+
+- `POST /v1/matches/{matchId}/server/heartbeat?environmentId=...`
+- `GET /v1/matches/{matchId}/recovery-assignment?environmentId=...`
+
+## Atomic party matchmaking reservations
+
+The coordinator also exposes a private reservation API for the trusted Cloud Code script. It is separate from the server heartbeat and recovery-lookup credentials and requires `RECON_MATCHMAKING_API_TOKEN`.
+
+- `POST /v1/matchmaking/reservations/reserve`: body includes `environmentId`, authenticated `hostPlayerId`, actual MPS `partySessionId`, and a SHA-256 `rosterHash`. The coordinator uses a PostgreSQL advisory transaction lock plus partial unique indexes to ensure one active reservation per host and per party. The first caller receives a short-lived reservation token.
+- `POST /v1/matchmaking/reservations/status`: read-only lookup by environment, authenticated host and party session. It never creates or renews a reservation, so polling status cannot accidentally lock a party.
+- `POST /v1/matchmaking/reservations/begin`: atomically consumes the reserved token and moves the record to `creating`. Only one concurrent caller can win this transition.
+- `POST /v1/matchmaking/reservations/complete`: records the Matchmaker ticket ID and permanently associates it with the active reservation.
+- `POST /v1/matchmaking/reservations/uncertain`: fences the reservation if the Matchmaker create outcome is ambiguous.
+- `POST /v1/matchmaking/reservations/reject`: releases a reservation only when Cloud Code has a definitive Matchmaker rejection and can safely establish that no ticket was created.
+- `POST /v1/matchmaking/reservations/release`: releases a `created` reservation only when Cloud Code supplies the exact ticket ID it has just successfully deleted from Matchmaker.
+
+Every request uses `environmentId`, `hostPlayerId`, `partySessionId`, and `rosterCanonical` (a stable canonical JSON string assembled from the trusted Lobby roster and matchmaking settings). The coordinator computes the SHA-256 roster hash itself. Transitions also require `reservationId` plus `reservationToken`; `ticketId` is required for `complete` and `release`. The API is intended for Cloud Code only. The Cloud Code script must first verify the authenticated caller against the authoritative Lobby host/member roster; never expose this bearer token to a game client.
+
+**Safety rule:** a reservation in `creating` or `uncertain` remains locked. Do not auto-expire or release it: Matchmaker may have created a ticket even if Cloud Code timed out before receiving or recording the response. Reconciliation must find/cancel that ticket or otherwise prove no ticket exists before releasing the lock. A `reserved` record can safely be reclaimed after its 30-second lease because the Matchmaker call has not started yet.
+
+The Cloud Code script now reserves before calling Matchmaker, records the returned ticket ID, and uses the coordinator as the source of truth for status and cancellation. Configure both `RECON_MATCHMAKING_API_URL` and `RECON_MATCHMAKING_API_TOKEN` in Cloud Code Secret Manager and grant the script access. A `creating` or `uncertain` reservation is deliberately not auto-released; it needs operational reconciliation.
+- `GET|PUT|DELETE /v1/matches/{matchId}/checkpoint?environmentId=...`
+
+## Edgegap app-version checklist
+
+Before enabling recovery, the Edgegap app version must:
+- Expose the RECON Netcode listener as UDP port mapping `gameport` (or set `EDGEGAP_PORT_NAME` to the exact mapping name).
+- Have a maximum deployment duration long enough for the full match plus the 60-second recovery window and post-match results.
+- Include hidden initial-allocation variables for `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN` and `RECON_ADMISSION_HMAC_SECRET`.
+- Include the Unity service-account key ID/secret and project/environment/match identity required by the existing admission bootstrap/UGS allocator.
+- Keep the Edgegap management API token only in the coordinator service; never inject it into the game server.
+
+The Edgegap API token uses the provider's `Authorization: token <token>` scheme. The coordinator's server API uses its own `Authorization: Bearer <token>` scheme. These are separate credentials with separate privileges.
+
+
+## Container deployment preparation
+
+Starter files are included in `compose.yaml` and `.env.example`. Copy the example to an untracked `.env`, replace every placeholder with fresh secrets, then run `docker compose up --build -d`. Inspect logs with `docker compose logs -f coordinator`.
+
+This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations.
