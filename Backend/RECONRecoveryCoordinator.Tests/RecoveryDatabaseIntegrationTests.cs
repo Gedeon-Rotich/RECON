@@ -159,9 +159,77 @@ public sealed class RecoveryDatabaseIntegrationTests
             // uncertain is intentionally still an active lock, not an auto-expiring lease.
             var competingParty = await TryReserveParty(dataSource, environmentId, "host-race", "party-other");
             Assert.False(competingParty);
+
+            // Manual reconciliation must atomically resolve a stuck reservation and
+            // persist operator/evidence metadata in the audit table.
+            var foundReservation = await CreatePartyReservation(
+                dataSource, environmentId, "host-reconcile-found", "party-reconcile-found");
+            var noneReservation = await CreatePartyReservation(
+                dataSource, environmentId, "host-reconcile-none", "party-reconcile-none");
+            var reconciliationIds = new[] { foundReservation, noneReservation };
+            await MarkReservationUncertain(dataSource, foundReservation);
+            await MarkReservationUncertain(dataSource, noneReservation);
+            await ResolveReservationForTest(dataSource, foundReservation, environmentId,
+                "host-reconcile-found", "party-reconcile-found", "created", "ticket-verified-123",
+                "ticket-found", "operator-test", "matchmaker-ticket-inspection-123");
+            await ResolveReservationForTest(dataSource, noneReservation, environmentId,
+                "host-reconcile-none", "party-reconcile-none", "released", null,
+                "no-ticket-confirmed", "operator-test", "incident-no-ticket-456");
+
+            await using (var verifyAudit = new NpgsqlCommand("""
+                SELECT r.status, r.ticket_id, a.resolution, a.operator_id, a.evidence_reference
+                FROM recon_matchmaking_reservations r
+                JOIN recon_matchmaking_reconciliation_audit a USING(reservation_id)
+                WHERE r.reservation_id=@id
+                """, connection))
+            {
+                verifyAudit.Parameters.AddWithValue("id", foundReservation);
+                await using var reader = await verifyAudit.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("created", reader.GetString(0));
+                Assert.Equal("ticket-verified-123", reader.GetString(1));
+                Assert.Equal("ticket-found", reader.GetString(2));
+                Assert.Equal("operator-test", reader.GetString(3));
+                Assert.Equal("matchmaker-ticket-inspection-123", reader.GetString(4));
+            }
+            await using (var verifyNoTicket = new NpgsqlCommand("""
+                SELECT r.status, r.ticket_id, a.resolution
+                FROM recon_matchmaking_reservations r
+                JOIN recon_matchmaking_reconciliation_audit a USING(reservation_id)
+                WHERE r.reservation_id=@id
+                """, connection))
+            {
+                verifyNoTicket.Parameters.AddWithValue("id", noneReservation);
+                await using var reader = await verifyNoTicket.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("released", reader.GetString(0));
+                Assert.True(reader.IsDBNull(1));
+                Assert.Equal("no-ticket-confirmed", reader.GetString(2));
+            }
         }
         finally
         {
+            // Audit rows reference reservations; remove audit rows first.
+            await using (var auditCleanup = new NpgsqlCommand("""
+                DELETE FROM recon_matchmaking_reconciliation_audit
+                WHERE reservation_id IN (
+                    SELECT reservation_id FROM recon_matchmaking_reservations
+                    WHERE environment_id=@e AND host_player_id IN
+                      ('host-reconcile-found','host-reconcile-none'))
+                """, connection))
+            {
+                auditCleanup.Parameters.AddWithValue("e", environmentId);
+                await auditCleanup.ExecuteNonQueryAsync();
+            }
+            await using (var reconciliationCleanup = new NpgsqlCommand("""
+                DELETE FROM recon_matchmaking_reservations
+                WHERE environment_id=@e AND host_player_id IN
+                  ('host-reconcile-found','host-reconcile-none')
+                """, connection))
+            {
+                reconciliationCleanup.Parameters.AddWithValue("e", environmentId);
+                await reconciliationCleanup.ExecuteNonQueryAsync();
+            }
             await using var cleanup = new NpgsqlCommand(
                 "DELETE FROM recon_matches WHERE match_id=@m AND environment_id=@e", connection);
             cleanup.Parameters.AddWithValue("m", matchId);
@@ -179,6 +247,78 @@ public sealed class RecoveryDatabaseIntegrationTests
             raceCleanup.Parameters.AddWithValue("e", environmentId);
             await raceCleanup.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task<Guid> CreatePartyReservation(
+        NpgsqlDataSource dataSource, string environmentId, string hostPlayerId, string partySessionId)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync();
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO recon_matchmaking_reservations
+              (environment_id, host_player_id, party_session_id, roster_hash, status,
+               lease_token, lease_expires_at_utc, created_at_utc, updated_at_utc)
+            VALUES (@e,@h,@p,repeat('b',64),'reserved','reservation-token',
+                    now()+interval '30 seconds',now(),now())
+            RETURNING reservation_id
+            """, connection);
+        command.Parameters.AddWithValue("e", environmentId);
+        command.Parameters.AddWithValue("h", hostPlayerId);
+        command.Parameters.AddWithValue("p", partySessionId);
+        return (Guid)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task MarkReservationUncertain(NpgsqlDataSource dataSource, Guid reservationId)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync();
+        await using var command = new NpgsqlCommand("""
+            UPDATE recon_matchmaking_reservations
+            SET status='uncertain', lease_token=NULL, lease_expires_at_utc=NULL, updated_at_utc=now()
+            WHERE reservation_id=@id AND status='reserved'
+            """, connection);
+        command.Parameters.AddWithValue("id", reservationId);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    private static async Task ResolveReservationForTest(
+        NpgsqlDataSource dataSource, Guid reservationId, string environmentId,
+        string hostPlayerId, string partySessionId, string targetStatus, string? ticketId,
+        string resolution, string operatorId, string evidenceReference)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+        await using (var update = new NpgsqlCommand("""
+            UPDATE recon_matchmaking_reservations
+            SET status=@target, ticket_id=@ticket, updated_at_utc=now()
+            WHERE reservation_id=@id AND environment_id=@e AND host_player_id=@h
+              AND party_session_id=@p AND status IN ('creating','uncertain')
+            """, connection, tx))
+        {
+            update.Parameters.AddWithValue("target", targetStatus);
+            update.Parameters.AddWithValue("ticket", (object?)ticketId ?? DBNull.Value);
+            update.Parameters.AddWithValue("id", reservationId);
+            update.Parameters.AddWithValue("e", environmentId);
+            update.Parameters.AddWithValue("h", hostPlayerId);
+            update.Parameters.AddWithValue("p", partySessionId);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync());
+        }
+        await using (var audit = new NpgsqlCommand("""
+            INSERT INTO recon_matchmaking_reconciliation_audit
+              (reservation_id, environment_id, host_player_id, party_session_id,
+               operator_id, resolution, ticket_id, evidence_reference, created_at_utc)
+            VALUES (@id,@e,@h,@p,@operator,@resolution,@ticket,@evidence,now())
+            """, connection, tx))
+        {
+            audit.Parameters.AddWithValue("id", reservationId);
+            audit.Parameters.AddWithValue("e", environmentId);
+            audit.Parameters.AddWithValue("h", hostPlayerId);
+            audit.Parameters.AddWithValue("p", partySessionId);
+            audit.Parameters.AddWithValue("operator", operatorId);
+            audit.Parameters.AddWithValue("resolution", resolution);
+            audit.Parameters.AddWithValue("ticket", (object?)ticketId ?? DBNull.Value);
+            audit.Parameters.AddWithValue("evidence", evidenceReference);
+            Assert.Equal(1, await audit.ExecuteNonQueryAsync());
+        }
+        await tx.CommitAsync();
     }
 
     private static async Task<bool> TryReserveParty(
