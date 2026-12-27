@@ -256,7 +256,7 @@ app.MapPost("/v1/matchmaking/reservations/reconciliation/resolve", async (
         !SafeId(body.operatorId) || string.IsNullOrWhiteSpace(body.evidenceReference) ||
         body.evidenceReference.Length > 512 ||
         (body.resolution != "ticket-found" && body.resolution != "no-ticket-confirmed") ||
-        (body.resolution == "ticket-found" && string.IsNullOrWhiteSpace(body.ticketId)) ||
+        (body.resolution == "ticket-found" && (string.IsNullOrWhiteSpace(body.ticketId) || body.ticketId.Length > 256)) ||
         (body.resolution == "no-ticket-confirmed" && !string.IsNullOrWhiteSpace(body.ticketId)))
         return Results.BadRequest(new { error = "Invalid reconciliation request. Supply an operator ID, evidence reference and a valid resolution." });
 
@@ -640,9 +640,10 @@ sealed class CoordinatorConfig
 {
     public CoordinatorConfig()
     {
-        if (ServerToken.Length < 32 || LookupToken.Length < 32 ||
-            string.Equals(ServerToken, LookupToken, StringComparison.Ordinal))
-            throw new InvalidOperationException("Server and read-only lookup tokens must be distinct random values of at least 32 characters.");
+        var apiTokens = new[] { ServerToken, LookupToken, MatchmakingToken, MatchmakingReconciliationToken };
+        if (apiTokens.Any(token => Encoding.UTF8.GetByteCount(token) < 32) ||
+            apiTokens.Distinct(StringComparer.Ordinal).Count() != apiTokens.Length)
+            throw new InvalidOperationException("Coordinator API tokens must be four distinct random values of at least 32 UTF-8 bytes.");
         if (Encoding.UTF8.GetByteCount(AdmissionSecret) < 32)
             throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
         if (!Uri.TryCreate(CheckpointUrl, UriKind.Absolute, out var checkpointUri) ||
