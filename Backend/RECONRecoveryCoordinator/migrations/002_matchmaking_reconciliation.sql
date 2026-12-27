@@ -15,3 +15,19 @@ CREATE TABLE IF NOT EXISTS recon_matchmaking_reconciliation_audit (
 );
 CREATE INDEX IF NOT EXISTS ix_recon_mm_reconciliation_audit_reservation
   ON recon_matchmaking_reconciliation_audit(reservation_id, created_at_utc DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_recon_mm_ticket_id
+  ON recon_matchmaking_reservations(ticket_id) WHERE ticket_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION recon_prevent_reconciliation_audit_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'RECON matchmaking reconciliation audit records are immutable';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_recon_mm_reconciliation_audit_immutable
+  ON recon_matchmaking_reconciliation_audit;
+CREATE TRIGGER trg_recon_mm_reconciliation_audit_immutable
+  BEFORE UPDATE OR DELETE ON recon_matchmaking_reconciliation_audit
+  FOR EACH ROW EXECUTE FUNCTION recon_prevent_reconciliation_audit_mutation();
