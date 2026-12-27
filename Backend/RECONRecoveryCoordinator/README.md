@@ -29,7 +29,7 @@ The Edgegap API token and Unity service account secret stay only in the coordina
 
 ## Run locally
 
-1. Create a PostgreSQL database and apply `schema.sql`.
+1. Create a PostgreSQL database and apply `schema.sql`. For an existing database that already has the reservation table, apply `migrations/002_matchmaking_reconciliation.sql` before deploying this coordinator version.
 2. Set the environment variables above.
 3. Run `dotnet restore`, `dotnet publish -c Release -o publish`, then build the Docker image.
 4. Expose the service over HTTPS. Do not expose the container's plain HTTP port directly to the internet.
@@ -71,6 +71,8 @@ The coordinator also exposes a private reservation API for the trusted Cloud Cod
 - `POST /v1/matchmaking/reservations/uncertain`: fences the reservation if the Matchmaker create outcome is ambiguous.
 - `POST /v1/matchmaking/reservations/reject`: releases a reservation only when Cloud Code has a definitive Matchmaker rejection and can safely establish that no ticket was created.
 - `POST /v1/matchmaking/reservations/release`: releases a `created` reservation only when Cloud Code supplies the exact ticket ID it has just successfully deleted from Matchmaker.
+
+Operator-only reconciliation routes are documented below and use a separate credential; they are not callable with the Cloud Code matchmaking token.
 
 Every request uses the same JSON body fields: `environmentId`, `hostPlayerId`, `partySessionId`, `rosterHash`, and, for transitions, `reservationId` plus `reservationToken`; `ticketId` is required for `complete`. The API is intended for Cloud Code only. The Cloud Code script must first verify the authenticated caller against the authoritative Lobby host/member roster; never expose this bearer token to a game client.
 
@@ -126,4 +128,4 @@ The Edgegap API token uses the provider's `Authorization: token <token>` scheme.
 
 Starter files are included in `compose.yaml` and `.env.example`. Copy the example to an untracked `.env`, replace every placeholder with fresh secrets, then run `docker compose up --build -d`. Inspect logs with `docker compose logs -f coordinator`.
 
-This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations.
+This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations. For this feature, existing installations must run `migrations/002_matchmaking_reconciliation.sql` before rolling out the updated coordinator and Compose configuration.
