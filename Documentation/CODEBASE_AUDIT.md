@@ -1,84 +1,76 @@
 # RECON Codebase Audit
 
-Audit date: 2026-12-24  
+Audit date: 2026-12-27  
 Working branch: `recon-code-completion`  
-Baseline branch: `main` (left untouched)
+Protected baseline: `main` (not modified)
 
-## Repository scope
+## Repository inventory
 
-The source review currently covers 22 C# files under `Assets/Scripts/RECON`. The repository is not yet a complete Unity project: `Packages/manifest.json`, `ProjectSettings/ProjectVersion.txt`, scenes, prefabs and Android build configuration still need to be added.
+The working branch contains 153 tracked files, including 97 C# files, one Cloud Code JavaScript script, the .NET recovery/matchmaking coordinator, SQL schema, Unity package manifest, project version, editor builders and documentation.
 
-The scripts can be reviewed for consistency, but **Unity compilation and functional testing have not yet been performed**.
+Unity project baseline:
+- Editor: Unity 6000.7.0f1.
+- Netcode package: `com.unity.netcode` 7.1.0.
+- Cloud Code package: `com.unity.services.cloudcode` 2.10.4.
+- Multiplayer Services SDK: `com.unity.services.multiplayer` 2.4.0.
+- UGUI: `com.unity.ugui` 2.0.0.
 
-## Current script inventory
+## Audit method and limits
 
-- BattleRoyaleController
-- CameraPerspectiveController
-- CharacterAnimationController
-- CharacterCustomization
-- CharacterSelectionManager
-- LootItem
-- LootRarity
-- LootRarityVisual
-- LootSpawner
-- LootType
-- MatchManager
-- MobileInput
-- MobileInputUpdater
-- PlayerHealth
-- PlayerLootCollector
-- PlayerMotor
-- PlayerRespawnController
-- SafeZoneController
-- TeamDeathmatchController
-- TeamManager
-- WeaponController
-- WeaponInventory
+- Enumerated the complete Git tree on `recon-code-completion`.
+- Ran source-level delimiter and unfinished-marker checks across the C# gameplay, ECS, editor and backend files.
+- Reviewed cross-file ECS component/system usage, lobby-to-Cloud-Code request/response contracts, coordinator reservation transitions, SQL constraints, package configuration and CI configuration.
+- Checked the backend workflow status separately from Unity compilation.
+- This is a source review, not a Unity Editor compile, Entities baking run, Android build, multiplayer simulation, Cloud Code deployment or live Matchmaker test. Unity-only compile/runtime faults may still remain.
 
-## Gameplay configuration and behavior reviewed
+## Definite faulty writes found and corrected
 
-- Player health defaults to 200 HP; armour starts at 0 and has a 100-point maximum.
-- Weapon inventory has three slots and supports direct slot selection and cycling through available weapons.
-- MobileInput now exposes movement, look, held fire/aim/sprint, and one-frame jump/reload/pickup/weapon-switch requests. MobileInputUpdater clears one-frame requests late in the frame and resets held inputs when disabled, paused or unfocused.
-- PlayerLootCollector handles health, armour and ammunition. It searches nearby loot, supports trigger colliders and chooses the nearest eligible item. Weapon pickup-to-inventory is still unfinished.
-- LootSpawner uses weighted rarity selection and configured spawn points.
-- LootRarity and LootType now have explicit numeric enum values to keep serialized/networked values stable.
-- PlayerRespawnController keeps eliminated Battle Royale players eliminated and only performs delayed respawns for active Team Deathmatch matches.
-- BattleRoyaleController supports a configurable player cap (default 100), player registration, alive-player tracking and winner/draw detection. It remains local prototype logic.
-- SafeZoneController retains the requested schedule: 1,500 m starting radius; 90-second initial wait; first target 1,100 m; 60-second later waits; 10-second countdown; five shrink phases ending at 50 m. The remaining four phases divide 1,100 m to 50 m evenly.
-- TeamManager and TeamDeathmatchController provide local team registration/scoring and enemy-elimination validation.
-- MatchManager provides a local match lifecycle and timer.
-- WeaponController uses local raycast hit detection and applies damage locally. This is prototype behavior only, not safe for competitive multiplayer.
+1. **ECS weapon configuration was missing fields.** `RECONServerWeaponSystem`, weapon profiles and the authoring baker used `SpreadDegrees`, `AimSpreadMultiplier`, `RecoilPerShot` and `RecoilRecoveryPerSecond`, but `RECONWeaponConfig` did not declare them. Added all four fields to `RECONPlayerComponents.cs`.
+2. **Cloud Code Secret Manager values were read incorrectly.** Unity's JavaScript Secret Manager returns a Secret object; its value is in `.value`. The matchmaking helper incorrectly treated the returned objects as strings. Updated it to read `.value` before validating the HTTPS URL and bearer token.
+3. **Cloud Code depended on Node's `crypto` module.** The Cloud Code script runtime's documented supported libraries do not include Node built-ins as a guaranteed dependency. Removed the import. Cloud Code now sends a bounded canonical roster string, and the trusted .NET coordinator computes the SHA-256 fingerprint itself.
+4. **Reservation API documentation was stale.** Updated the request contract to document `rosterCanonical`, coordinator-side hashing, the read-only status route and safe release behavior.
 
-## Dependency checks completed
+## Static review observations
 
-- Added the missing `LootType.cs` enum. Before it was added, both LootItem and PlayerLootCollector referenced a type that was absent from the working branch.
-- Checked PlayerLootCollector calls against PlayerHealth and WeaponController: the referenced health/armour properties and pickup/ammo methods exist.
-- Checked WeaponInventory against MobileInput: the direct-slot and next/previous switch request members exist.
-- Checked LootSpawner, LootItem, LootRarityVisual and their rarity/type enum dependencies.
-- Checked TeamDeathmatchController against TeamManager and MatchManager: the referenced team, score, match-state and match-ending members exist.
-- Checked SafeZoneController event subscriptions and match-state references against MatchManager.
-- Reviewed BattleRoyaleController, PlayerRespawnController, PlayerHealth and MatchManager together for elimination, winner and respawn lifecycle consistency.
-- Fixed BattleRoyaleController initialization when the match starts before its event subscription is attached.
-- Fixed elimination-event rebinding after BattleRoyaleController is disabled and re-enabled, without discarding its alive-player state.
-- Preserved the match's participant threshold when players disconnect, so a valid remaining survivor can still win.
-- PlayerRespawnController only schedules respawns during an active Team Deathmatch and rechecks the match state after the delay.
-- No further missing class or method mismatch was identified in these reviewed dependency paths.
+- The source delimiter scan did not report unmatched braces/brackets in the inspected C# batches.
+- No `TODO`, `FIXME` or `NotImplementedException` markers were found in those batches.
+- Unity event entrypoints use several `async void` handlers. These are conventional for Unity callbacks, but must be exercised in Editor tests to catch any unhandled asynchronous exceptions.
+- A few `.Result` reads occur only after the corresponding task is checked as completed; these still require runtime validation.
+- The MonoBehaviour gameplay prototype remains local/client-side and is not authoritative multiplayer code. Competitive gameplay must use the ECS server systems.
 
-These are source-level checks, not proof that the project compiles. The Unity Editor version is not yet pinned; APIs such as `FindFirstObjectByType` must be checked against the selected Editor version when the Unity project is created.
+## Matchmaking reservation flow
 
-## Remaining implementation gaps before multiplayer release
+- Cloud Code validates the authenticated party host, actual Lobby session, party roster, readiness and queue settings.
+- The coordinator owns the SHA-256 roster fingerprint and PostgreSQL reservation transitions.
+- `reserved -> creating -> created` is the only successful creation path.
+- Ambiguous Matchmaker outcomes remain `uncertain` and fenced; they are not automatically expired.
+- Status reads are read-only.
+- Cancellation deletes the exact Matchmaker ticket before releasing a `created` reservation.
+- Cloud Save is only a compatibility mirror, not the authoritative reservation store.
 
-1. Move match state, player health, damage, ammunition, loot ownership/collection, elimination, team scoring and safe-zone decisions to server-authoritative Netcode for Entities systems.
-2. Replace local client raycast damage with server-validated weapon firing and hit resolution.
-3. Implement weapon loot data and the flow from pickup into WeaponInventory.
-4. Wire the mobile UI controls to MobileInput and then to the eventual network input command.
-5. Create the actual Unity project, pin the Editor and package versions, and add scenes, prefabs, input/UI setup and Android build settings.
-6. Compile in Unity, resolve errors/warnings, and run local multiplayer and Android device tests.
+Deployment requirements still outstanding:
+- Configure `RECON_MATCHMAKING_API_URL` and `RECON_MATCHMAKING_API_TOKEN` in Unity Secret Manager and grant the Cloud Code script access.
+- Deploy the Cloud Code JavaScript script and verify its runtime dependencies and service integrations.
+- Configure the Matchmaker queue and Edgegap allocator/hosting deployment.
+- Add operational reconciliation for `creating`/`uncertain` reservations.
 
-## Preservation and completion policy
+## CI and verification status
 
-- All work stays on `recon-code-completion`; do not modify `main`.
-- Preserve the existing MonoBehaviour prototype while adding the Entities implementation alongside it.
-- Do not claim a feature is complete until it compiles and passes an appropriate Unity test.
-- Keep the current source behavior documented until the equivalent replacement is implemented and verified.
+- The .NET coordinator has a GitHub Actions workflow that restores, builds and runs unit/PostgreSQL integration tests.
+- The latest workflow triggered by the coordinator change was still running at the time of this audit; do not treat it as passed until GitHub reports success.
+- The workflow does not compile Unity C# assemblies or run Unity Editor tests.
+- No live Edgegap allocation, real Matchmaker ticket, Cloud Code deployment, Unity compile, Entities baking, Android build or device test has been performed.
+
+## Next verification steps
+
+1. Finish and inspect the current backend CI run.
+2. Add a Cloud Code JavaScript syntax/contract test to CI and keep the Unity Cloud Code request schema synchronized with the client.
+3. Open the project in the pinned Unity Editor, restore packages, compile, bake the ECS SubScene and resolve all compiler/baking errors.
+4. Run dedicated-server/client tests for admission, movement, weapons, damage, loot, safe zone, reconnect and 100-player load.
+5. Run Android build and device tests, then deploy/test Cloud Code, Matchmaker and Edgegap in a non-production environment.
+
+## Preservation policy
+
+- All work stays on `recon-code-completion`; never modify `main`.
+- Preserve the MonoBehaviour prototype while the ECS implementation is assembled and verified.
+- Do not describe a feature as playable or production-ready until it compiles and passes its relevant tests.
