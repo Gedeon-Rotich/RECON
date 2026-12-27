@@ -50,6 +50,8 @@ Unity project baseline:
 - Reconciliation requires authoritative Matchmaker verification, an operator identity and evidence reference. It never guesses that a missing ticket ID means no ticket was created.
 - Ticket-found resolves to `created` with the exact ticket ID; after verified deletion, the ordinary release route can safely release it. No-ticket-confirmed resolves to `released` only after an operator has verified absence.
 - Each resolution is recorded in `recon_matchmaking_reconciliation_audit` in the same transaction as the state change.
+- The audit table has a database trigger blocking ordinary UPDATE/DELETE, and a unique ticket index prevents the same Matchmaker ticket being attached to multiple reservations.
+- Existing coordinator databases must apply `Backend/RECONRecoveryCoordinator/migrations/002_matchmaking_reconciliation.sql`; updating the schema file alone does not migrate an existing persistent PostgreSQL volume.
 - Cloud Save is only a compatibility mirror, not the authoritative reservation store.
 
 Deployment requirements still outstanding:
@@ -62,8 +64,8 @@ Deployment requirements still outstanding:
 
 - The .NET coordinator has a GitHub Actions workflow that restores, builds and runs unit/PostgreSQL integration tests.
 - A separate Node.js 22 workflow runs `node --check` on the Cloud Code script and validates its exported parameters, start/status/cancel actions, reservation coordinator actions, Unity client action payloads and required package-manifest entries.
-- The first Cloud Code CI run passed JavaScript syntax validation but failed on an incorrectly escaped assertion in the new validator. That assertion was corrected and committed; the follow-up contract workflow status still needs confirmation.
-- The latest coordinator workflow (run 36, commit `9e1caa9`) completed successfully: restore, .NET build and unit/PostgreSQL integration tests all passed.
+- The first Cloud Code CI run passed JavaScript syntax validation but failed on an incorrectly escaped assertion in the new validator. The assertion was corrected; Cloud Code validation run 4 then passed both syntax and static contract checks.
+- The earlier coordinator workflow (run 36, commit `9e1caa9`) completed successfully. The new reconciliation endpoint and tests compiled successfully in coordinator run 49, but its PostgreSQL integration test exposed a test-cleanup issue caused by the intentionally immutable audit trigger. The test cleanup was corrected to temporarily drop and restore the trigger; coordinator runs 53 and 54 are pending final confirmation.
 - The .NET workflow does not compile Unity C# assemblies or run Unity Editor tests. The Cloud Code workflow is a syntax/static-contract check only; it does not execute Unity Cloud Code service SDKs or deploy the script.
 - No live Edgegap allocation, real Matchmaker ticket, Cloud Code deployment, Unity compile, Entities baking, Android build or device test has been performed.
 
