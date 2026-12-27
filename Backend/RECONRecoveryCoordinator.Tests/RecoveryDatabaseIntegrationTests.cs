@@ -206,6 +206,17 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.True(reader.IsDBNull(1));
                 Assert.Equal("no-ticket-confirmed", reader.GetString(2));
             }
+
+            await using (var mutationAttempt = new NpgsqlCommand("""
+                UPDATE recon_matchmaking_reconciliation_audit
+                SET evidence_reference='tampered'
+                WHERE reservation_id=@id
+                """, connection))
+            {
+                mutationAttempt.Parameters.AddWithValue("id", foundReservation);
+                await Assert.ThrowsAsync<PostgresException>(
+                    async () => await mutationAttempt.ExecuteNonQueryAsync());
+            }
         }
         finally
         {
