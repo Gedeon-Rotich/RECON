@@ -221,21 +221,31 @@ public sealed class RecoveryDatabaseIntegrationTests
         finally
         {
             // Audit rows reference reservations; remove audit rows first.
-            await using (var auditCleanup = new NpgsqlCommand("""
+            await using (var dropAuditTrigger = new NpgsqlCommand("""
                 DROP TRIGGER IF EXISTS trg_recon_mm_reconciliation_audit_immutable
-                  ON recon_matchmaking_reconciliation_audit;
-                DELETE FROM recon_matchmaking_reconciliation_audit
-                WHERE reservation_id IN (
-                    SELECT reservation_id FROM recon_matchmaking_reservations
-                    WHERE environment_id=@e AND host_player_id IN
-                      ('host-reconcile-found','host-reconcile-none'));
-                CREATE TRIGGER trg_recon_mm_reconciliation_audit_immutable
-                  BEFORE UPDATE OR DELETE ON recon_matchmaking_reconciliation_audit
-                  FOR EACH ROW EXECUTE FUNCTION recon_prevent_reconciliation_audit_mutation();
+                  ON recon_matchmaking_reconciliation_audit
                 """, connection))
+                await dropAuditTrigger.ExecuteNonQueryAsync();
+            try
             {
+                await using var auditCleanup = new NpgsqlCommand("""
+                    DELETE FROM recon_matchmaking_reconciliation_audit
+                    WHERE reservation_id IN (
+                        SELECT reservation_id FROM recon_matchmaking_reservations
+                        WHERE environment_id=@e AND host_player_id IN
+                          ('host-reconcile-found','host-reconcile-none'))
+                    """, connection);
                 auditCleanup.Parameters.AddWithValue("e", environmentId);
                 await auditCleanup.ExecuteNonQueryAsync();
+            }
+            finally
+            {
+                await using var restoreAuditTrigger = new NpgsqlCommand("""
+                    CREATE TRIGGER trg_recon_mm_reconciliation_audit_immutable
+                      BEFORE UPDATE OR DELETE ON recon_matchmaking_reconciliation_audit
+                      FOR EACH ROW EXECUTE FUNCTION recon_prevent_reconciliation_audit_mutation()
+                    """, connection);
+                await restoreAuditTrigger.ExecuteNonQueryAsync();
             }
             await using (var reconciliationCleanup = new NpgsqlCommand("""
                 DELETE FROM recon_matchmaking_reservations
