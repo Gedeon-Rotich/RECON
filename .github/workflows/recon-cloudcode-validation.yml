@@ -1,0 +1,35 @@
+name: RECON Cloud Code Validation
+
+on:
+  push:
+    branches: [recon-code-completion]
+    paths:
+      - "CloudCode/RECONMatchmaking/**"
+      - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
+      - "Packages/manifest.json"
+      - "Scripts/CI/**"
+      - ".github/workflows/recon-cloudcode-validation.yml"
+  pull_request:
+    paths:
+      - "CloudCode/RECONMatchmaking/**"
+      - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
+      - "Packages/manifest.json"
+      - "Scripts/CI/**"
+      - ".github/workflows/recon-cloudcode-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cloud-code-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Cloud Code JavaScript syntax
+        run: node --check CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js
+      - name: Validate Cloud Code and Unity client contract
+        run: node Scripts/CI/validate-cloudcode-contract.mjs
