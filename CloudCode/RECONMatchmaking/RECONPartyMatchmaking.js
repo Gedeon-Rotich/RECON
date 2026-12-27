@@ -8,7 +8,6 @@ const { LobbyApi } = require("@unity-services/lobby-1.2");
 const { TicketsApi } = require("@unity-services/matchmaker-2.0");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 const axios = require("axios-0.21");
-const crypto = require("crypto");
 
 const QUEUE_NAME = "recon-br-100";
 const ACTIVE_TICKET_KEY = "activePartyTicket";
@@ -93,13 +92,15 @@ function buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, g
     operatorId: String(propertyValue(player.data, "recon_operator") || "default")
   })).sort((a, b) => a.id.localeCompare(b.id));
   const canonical = JSON.stringify({ partySessionId, gameMode, squadSize, queueName: QUEUE_NAME, roster });
-  return crypto.createHash("sha256").update(canonical, "utf8").digest("hex");
+  return canonical;
 }
 
 async function callReservationCoordinator(action, identity, extra, secretManager) {
   if (!secretManager || typeof secretManager.getSecret !== "function") fail("Matchmaking reservation secrets are not configured in Cloud Code.");
-  const baseUrl = await secretManager.getSecret("RECON_MATCHMAKING_API_URL");
-  const apiToken = await secretManager.getSecret("RECON_MATCHMAKING_API_TOKEN");
+  const baseUrlSecret = await secretManager.getSecret("RECON_MATCHMAKING_API_URL");
+  const apiTokenSecret = await secretManager.getSecret("RECON_MATCHMAKING_API_TOKEN");
+  const baseUrl = baseUrlSecret && baseUrlSecret.value;
+  const apiToken = apiTokenSecret && apiTokenSecret.value;
   if (typeof baseUrl !== "string" || !/^https:\/\//i.test(baseUrl) || typeof apiToken !== "string" || apiToken.length < 32)
     fail("Matchmaking reservation coordinator configuration is invalid.");
   const response = await axios.post(baseUrl.replace(/\/$/, "") + "/v1/matchmaking/reservations/" + action,
@@ -135,7 +136,7 @@ async function startPartySearch({ params, context, logger, secretManager }) {
 
   const identity = {
     environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
-    rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
+    rosterCanonical: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
   };
   if (!identity.environmentId) fail("Unity environment identity is missing from Cloud Code context.");
   const reservation = await callReservationCoordinator("reserve", identity, null, secretManager);
@@ -238,7 +239,7 @@ async function cancelPartySearch({ params, context, logger, secretManager }) {
   const gameMode = parseInteger(propertyValue(lobby.data, "recon_game_mode"), -1);
   const identity = {
     environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
-    rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
+    rosterCanonical: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
   };
   const reservation = await callReservationCoordinator("status", identity, null, secretManager);
   if (reservation.status === "reserved" && reservation.reservationId && reservation.reservationToken) {
@@ -272,7 +273,7 @@ async function getPartySearchStatus({ params, context, secretManager }) {
   const gameMode = parseInteger(propertyValue(lobby.data, "recon_game_mode"), -1);
   const identity = {
     environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
-    rosterHash: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
+    rosterCanonical: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
   };
   const reservation = await callReservationCoordinator("status", identity, null, secretManager);
   if (reservation.status === "creating" || reservation.status === "uncertain")
