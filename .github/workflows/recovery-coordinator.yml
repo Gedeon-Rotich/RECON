@@ -1,4 +1,5 @@
 name: RECON Recovery Coordinator CI
+# Includes PostgreSQL tests for operator reconciliation and immutable audit records.
 
 on:
   push:
