@@ -105,6 +105,10 @@ namespace RECON.Entities
         public float ReloadDuration;
         public int MagazineCapacity;
         public int StartingReserveAmmo;
+        public float SpreadDegrees;
+        public float AimSpreadMultiplier;
+        public float RecoilPerShot;
+        public float RecoilRecoveryPerSecond;
     }
 
     /// <summary>Three replicated weapon slots. Weapon types: 0 empty, 1 rifle, 2 SMG, 3 shotgun, 4 sniper, 5 pistol.</summary>
