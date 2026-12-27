@@ -48,7 +48,7 @@ The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placem
 - The replacement uses the previous server's last known Edgegap coordinates. Player-IP geo placement and multi-region policy are not included.
 - Replacement allocation failures are retried up to three times, with a 10-second backoff; the match is closed after the third failed allocation rather than retrying indefinitely and increasing hosting cost.
 - The Edgegap API token is highly privileged; use a dedicated least-privilege OAuth token with `deployments:read` and `deployments:write` scopes if enabled for your account.
-- No build, database integration test, Edgegap deployment, Unity compile or real failover test has been run from this repository.
+- The .NET coordinator build and PostgreSQL integration tests pass in GitHub Actions (run 36, commit `9e1caa9`). No Edgegap deployment, Unity compile or real failover test has been performed.
 
 ## Recovery lifecycle
 
