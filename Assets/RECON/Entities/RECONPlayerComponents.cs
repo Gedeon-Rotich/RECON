@@ -104,6 +104,12 @@ namespace RECON.Entities
     {
         [GhostField] public byte State;
         [GhostField] public int DeploymentSequence;
+        [GhostField] public float LandedRemaining;
+        public float3 OriginalGravity;
+        public float OriginalAirMaxSpeed;
+        public float OriginalAirAcceleration;
+        public float OriginalAirDrag;
+        public bool HasOriginalMovementSettings;
     }
 
     /// <summary>Server-owned weapon tuning baked onto each player Ghost.</summary>
