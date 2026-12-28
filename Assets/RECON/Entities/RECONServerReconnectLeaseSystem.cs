@@ -51,6 +51,7 @@ namespace RECON.Entities
                         if (entry.ReconnectAttempts > MaximumReconnectAttempts)
                         {
                             entry.IsAdmitted = false;
+                            entry.RecoveryWasEliminated = true;
                             entry.ReconnectExpiresAtUnixSeconds = 0;
                         }
                         else
@@ -90,6 +91,7 @@ namespace RECON.Entities
                         if (entry.ReconnectAttempts > MaximumReconnectAttempts)
                         {
                             entry.IsAdmitted = false;
+                            entry.RecoveryWasEliminated = true;
                             entry.ReconnectExpiresAtUnixSeconds = 0;
                         }
                         else
@@ -105,7 +107,9 @@ namespace RECON.Entities
                     now > entry.ReconnectExpiresAtUnixSeconds)
                 {
                     entry.IsAdmitted = false;
+                    entry.RecoveryWasEliminated = true;
                     entry.CredentialConsumed = true;
+                    entry.PendingConnectionEntity = Entity.Null;
                     entry.ApprovalStartedAtUnixSeconds = 0;
                     entry.ReconnectExpiresAtUnixSeconds = 0;
                     roster[i] = entry;

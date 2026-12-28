@@ -68,6 +68,7 @@ namespace RECON.Entities
             int registered = 0;
             int alive = 0;
             int lastAliveNetworkId = 0;
+            int disconnectedAlive = 0;
 
             for (int i = 0; i < entities.Length; i++)
             {
@@ -87,7 +88,16 @@ namespace RECON.Entities
             {
                 expectedPlayers = 0;
                 for (int i = 0; i < admissionRoster.Length; i++)
-                    if (admissionRoster[i].IsAdmitted) expectedPlayers++;
+                {
+                    var entry = admissionRoster[i];
+                    if (entry.IsAdmitted) expectedPlayers++;
+                    if (entry.NetworkId == 0 && entry.HasEverSpawned &&
+                        entry.IsAdmitted && !entry.RecoveryWasEliminated)
+                    {
+                        alive++;
+                        disconnectedAlive++;
+                    }
+                }
             }
             runtime.ConnectedPlayers = registered;
             runtime.ExpectedPlayers = expectedPlayers;
@@ -166,13 +176,15 @@ namespace RECON.Entities
                 runtime.RemainingTime = Unity.Mathematics.math.max(
                     0f, runtime.RemainingTime - deltaTime);
 
+                bool soleSurvivorIsDisconnected = alive == 1 &&
+                    disconnectedAlive == 1 && lastAliveNetworkId == 0;
                 if (runtime.ParticipantsAtStart >= config.MinimumPlayers &&
-                    alive <= 1)
+                    alive <= 1 && !soleSurvivorIsDisconnected)
                 {
                     runtime.State = Completed;
                     runtime.WinnerNetworkId = alive == 1 ? lastAliveNetworkId : 0;
                 }
-                else if (runtime.RemainingTime <= 0f)
+                else if (runtime.RemainingTime <= 0f && !soleSurvivorIsDisconnected)
                 {
                     runtime.State = Completed;
                     runtime.WinnerNetworkId = alive == 1 ? lastAliveNetworkId : 0;

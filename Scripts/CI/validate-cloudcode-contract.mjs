@@ -161,8 +161,18 @@ assert.ok(connectionManager.includes("Generation = credential.generation"),
   "Reconnect must refresh its cached assignment after a replacement generation is promoted");
 
 
-const reconnectLease = readFileSync(
+const activeMatchReconnectLease = readFileSync(
   "Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs", "utf8");
+assert.ok(activeMatchReconnectLease.includes("RecoveryWasEliminated") && activeMatchReconnectLease.includes("entry.IsAdmitted = false"),
+  "Reconnect lease expiry must permanently eliminate the disconnected roster participant");
+const activeMatchLifecycle = readFileSync(
+  "Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
+assert.ok(activeMatchLifecycle.includes("entry.NetworkId == 0 && entry.HasEverSpawned") &&
+  activeMatchLifecycle.includes("entry.IsAdmitted && !entry.RecoveryWasEliminated"),
+  "A living disconnected participant must remain in the survivor count while their reconnect lease is open");
+assert.ok(activeMatchLifecycle.includes("soleSurvivorIsDisconnected") &&
+  activeMatchLifecycle.includes("!soleSurvivorIsDisconnected"),
+  "A disconnected sole survivor must not produce a false winner with NetworkId zero");
 const recoverySnapshot = readFileSync(
   "Assets/RECON/Entities/RECONServerPlayerRecoverySnapshotSystem.cs", "utf8");
 const playerSpawn = readFileSync(

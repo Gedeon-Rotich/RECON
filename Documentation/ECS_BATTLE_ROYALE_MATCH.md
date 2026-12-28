@@ -81,7 +81,11 @@ Validation still required: test all party sizes, a member who never connects, a 
 
 ## Reconnect recovery
 
-A bounded reconnect lease is backed by a server-only recovery snapshot. RECONServerPlayerRecoverySnapshotSystem continuously stores vitals, all weapon slots and attachments, combat totals, consumable/keycard inventory, transform and movement state in the trusted admission roster. A reconnect receives that snapshot only after a fresh match-bound credential passes approval. Eliminated players cannot rejoin as living players. Recovery is memory-only, and last-position safety validation plus Unity/runtime tests remain outstanding.
+A bounded reconnect lease is backed by a server-only recovery snapshot. RECONServerPlayerRecoverySnapshotSystem continuously stores vitals, all weapon slots and attachments, combat totals, consumable/keycard inventory, transform and movement state in the trusted admission roster. A reconnect receives that snapshot only after a fresh match-bound credential passes approval. Eliminated players cannot rejoin as living players.
+
+During an active match, a previously spawned player whose transport disappears remains represented by their trusted roster entry and counts as a living participant while the 60-second reconnect lease is open. A roster entry is counted only when its NetworkId is zero, so it is not double-counted after reconnect. If the lease expires or reconnect attempts are exhausted, the roster marks the participant eliminated; the snapshot, Unity player identity and squad assignment remain available for checkpoint and result attribution. If the disconnected player is the sole remaining survivor, the match waits for reconnection or lease expiry rather than awarding a winner with NetworkId zero.
+
+The current result contract still publishes a transient winner NetworkId rather than a persistent Unity Player ID, so durable account-level placement attribution remains a separate integration task. Recovery is memory-only between ordinary server sessions unless the external checkpoint path is configured and validated. Last-position safety validation plus Unity/runtime tests remain outstanding.
 
 ## Crash recovery checkpoints
 
