@@ -159,9 +159,9 @@ namespace RECON.Entities
                         // Cash is earned only inside this live match. It is stored on the
                         // authoritative player Ghost and never reads lobby/account currency.
                         const int maximumMatchCash = 999999;
-                        int before = playerVitals.MatchCash;
-                        playerVitals.MatchCash = math.clamp(
-                            playerVitals.MatchCash + loot.Amount, 0, maximumMatchCash);
+                        int before = math.clamp(playerVitals.MatchCash, 0, maximumMatchCash);
+                        int credit = math.clamp(loot.Amount, 1, maximumMatchCash);
+                        playerVitals.MatchCash = math.min(maximumMatchCash, before + credit);
                         accepted = playerVitals.MatchCash > before;
                         break;
                     }
