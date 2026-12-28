@@ -44,6 +44,21 @@ namespace RECON
             SetVisible(false);
         }
 
+        private void Update()
+        {
+            // Party-session restoration may finish after the recovery lookup fails.
+            // Keep the return action synchronized with the live party membership.
+            if (isStartupRecoveryOverlay && matchmakingClient != null &&
+                matchmakingClient.IsRecoveringSavedActiveMatch &&
+                matchmakingClient.State == RECONMatchmakingClientState.Failed &&
+                returnButton != null && returnCoordinator != null)
+            {
+                bool canReturn = returnCoordinator.CanReturnToParty;
+                if (returnButton.gameObject.activeSelf != canReturn)
+                    returnButton.gameObject.SetActive(canReturn);
+            }
+        }
+
         private void OnEnable()
         {
             Subscribe();
