@@ -7,6 +7,10 @@ on:
     paths:
       - "CloudCode/RECONMatchmaking/**"
       - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
+      - "Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs"
+      - "Assets/Scripts/RECON/RECONLobbyHUD.cs"
+      - "Assets/Scripts/RECON/RECONLobbyManager.cs"
+      - "Documentation/ONLINE_PARTY_ROSTER.md"
       - "Packages/manifest.json"
       - "Scripts/CI/**"
       - ".github/workflows/recon-cloudcode-validation.yml"
@@ -14,6 +18,10 @@ on:
     paths:
       - "CloudCode/RECONMatchmaking/**"
       - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
+      - "Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs"
+      - "Assets/Scripts/RECON/RECONLobbyHUD.cs"
+      - "Assets/Scripts/RECON/RECONLobbyManager.cs"
+      - "Documentation/ONLINE_PARTY_ROSTER.md"
       - "Packages/manifest.json"
       - "Scripts/CI/**"
       - ".github/workflows/recon-cloudcode-validation.yml"
