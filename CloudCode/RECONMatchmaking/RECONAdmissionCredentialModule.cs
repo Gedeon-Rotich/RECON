@@ -348,6 +348,7 @@ namespace RECONAdmission
     {
         public int rank { get; set; }
         public string playerId { get; set; }
+        public string displayName { get; set; }
         public int matchesPlayed { get; set; }
         public int victories { get; set; }
         public int topFive { get; set; }

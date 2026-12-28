@@ -1043,17 +1043,19 @@ app.MapGet("/v1/leaderboards/{category}", async (
                  ELSE 'unranked' END AS category
           FROM completed_players
         )
-        SELECT player_id, COUNT(*)::integer AS matches_played,
-               COUNT(*) FILTER (WHERE is_winner)::integer AS victories,
-               COUNT(*) FILTER (WHERE placement <= 5)::integer AS top_five,
-               COALESCE(SUM(kills),0)::integer AS total_kills,
-               ROUND(AVG(placement)::numeric,2)::double precision AS average_placement,
-               ROUND(COALESCE(SUM(damage_dealt),0)::numeric,1)::double precision AS damage_dealt
-        FROM categorized
-        WHERE category=@category
-        GROUP BY player_id
+        SELECT p.player_id, COALESCE(MAX(profile.username), LEFT(p.player_id,12)) AS display_name,
+               COUNT(*)::integer AS matches_played,
+               COUNT(*) FILTER (WHERE p.is_winner)::integer AS victories,
+               COUNT(*) FILTER (WHERE p.placement <= 5)::integer AS top_five,
+               COALESCE(SUM(p.kills),0)::integer AS total_kills,
+               ROUND(AVG(p.placement)::numeric,2)::double precision AS average_placement,
+               ROUND(COALESCE(SUM(p.damage_dealt),0)::numeric,1)::double precision AS damage_dealt
+        FROM categorized p
+        LEFT JOIN recon_player_profiles profile ON profile.player_id=p.player_id
+        WHERE p.category=@category
+        GROUP BY p.player_id
         ORDER BY victories DESC, average_placement ASC, total_kills DESC,
-                 damage_dealt DESC, player_id ASC
+                 damage_dealt DESC, p.player_id ASC
         LIMIT 100
         """, conn);
     query.Parameters.AddWithValue("env", environmentId);
@@ -1067,10 +1069,10 @@ app.MapGet("/v1/leaderboards/{category}", async (
     {
         rank++;
         entries.Add(new {
-            rank, playerId = reader.GetString(0), matchesPlayed = reader.GetInt32(1),
-            victories = reader.GetInt32(2), topFive = reader.GetInt32(3),
-            totalKills = reader.GetInt32(4), averagePlacement = reader.GetDouble(5),
-            damageDealt = reader.GetDouble(6)
+            rank, playerId = reader.GetString(0), displayName = reader.GetString(1),
+            matchesPlayed = reader.GetInt32(2), victories = reader.GetInt32(3),
+            topFive = reader.GetInt32(4), totalKills = reader.GetInt32(5),
+            averagePlacement = reader.GetDouble(6), damageDealt = reader.GetDouble(7)
         });
     }
     return Results.Ok(new { category, environmentId, season,
