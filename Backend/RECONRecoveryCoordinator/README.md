@@ -44,7 +44,7 @@ The Compose initialization script runs `schema.sql` only when PostgreSQL initial
 
 1. Stop coordinator writes or place the service in maintenance mode.
 2. Take a PostgreSQL backup and verify that it can be restored.
-3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, and `migrations/004_match_completion_and_edgegap_cleanup.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
+3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, and `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
 4. Start the new coordinator image and check `/healthz` for process liveness, `/readyz` for database-backed readiness, and the stop/reconciliation queues.
 5. Keep the prior image and backup until a restore drill has succeeded.
 
@@ -166,3 +166,10 @@ The dedicated-server ECS completion reporter waits for the coordinator to acknow
 The coordinator enqueues both the active deployment and any pending recovery deployment in `recon_edgegap_stop_queue`. Its background worker calls Edgegap `DELETE /v1/stop/{request_id}`, marks successful/idempotent stops complete, and retries failures with capped exponential backoff while retaining a bounded error message and attempt count. The player client cannot call this endpoint and does not possess the server API token. Repeated identical completion reports are idempotent; a different result or stale generation is rejected.
 
 Apply `migrations/004_match_completion_and_edgegap_cleanup.sql` to existing databases before deploying the updated coordinator. Verify the stop queue is draining and Edgegap deployments reach terminal stopped state in a non-production app. The 20-second grace is a starting value and must be tuned against real result-screen UX and provider stop latency.
+
+
+## Durable participant results
+
+The current server generation submits its trusted admission-roster participant batch to `POST /v1/matches/{matchId}/participants?environmentId=...` using the dedicated-server bearer token and matching `X-RECON-Server-Instance` / `X-RECON-Server-Generation` headers. The coordinator accepts one batch per match/environment, validates unique authenticated Unity Player IDs, unique nonzero network IDs, bounded statistics and winner mapping, then stores the batch and rows atomically. The payload hash makes an exact retry idempotent and rejects a different second batch. A fenced or stale server generation cannot submit.
+
+`GET /v1/players/{playerId}/matches` is a service-to-service history query protected by `RECON_RECOVERY_LOOKUP_API_TOKEN`. It is intended only for Cloud Code after Cloud Code verifies the authenticated caller and supplies that caller's own Unity Player ID. Never place the lookup token in a game client. Results are returned only after the match completion summary exists. Placement remains zero until the server-side ranking policy is finalized; the API stores the value without inventing rankings. The Unity server publisher and Cloud Code caller wrapper are separate integration steps and are not included merely by adding these coordinator routes.

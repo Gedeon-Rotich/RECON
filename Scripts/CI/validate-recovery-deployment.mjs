@@ -60,7 +60,8 @@ assert.doesNotMatch(compose, /ports:\n\s+- ["']?8080:/,
 for (const migration of [
   "002_matchmaking_reconciliation.sql",
   "003_edgegap_allocation_journal.sql",
-  "004_match_completion_and_edgegap_cleanup.sql"
+  "004_match_completion_and_edgegap_cleanup.sql",
+  "005_match_participant_results.sql"
 ]) {
   assert.ok(readme.includes(migration), "Deployment runbook must document " + migration);
   assert.ok(schema.length > 0, "Current schema must be present");
@@ -83,4 +84,17 @@ assert.ok(deploymentRunbook.includes("Coordinator `EDGEGAP_API_TOKEN`") &&
   deploymentRunbook.includes("Cloud Code `EDGEGAP_API_TOKEN`") &&
   deploymentRunbook.includes("must be separate tokens"),
   "Deployment runbook must keep initial-allocation and recovery Edgegap credentials separate");
+
+assert.ok(program.includes('app.MapPost("/v1/matches/{matchId}/participants"') &&
+  program.includes("CryptographicOperations") && program.includes("payloadHash") &&
+  program.includes("ActiveGeneration != generation"),
+  "Participant result submission must be authenticated, hashed and generation-fenced");
+assert.ok(program.includes('app.MapGet("/v1/players/{playerId}/matches"') &&
+  program.includes("config.LookupToken") && program.includes("recon_match_participant_results"),
+  "Player match history must be a service-authenticated query over durable participant records");
+assert.ok(schema.includes("recon_match_participant_batches") &&
+  schema.includes("recon_match_participant_results") &&
+  schema.includes("ux_recon_match_participant_network"),
+  "Fresh database schema must include idempotent participant batches and unique player/network identities");
+
 console.log("RECON recovery deployment configuration contract checks passed.");

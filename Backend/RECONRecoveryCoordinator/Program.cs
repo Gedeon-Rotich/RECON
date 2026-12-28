@@ -731,6 +731,185 @@ app.MapPost("/v1/matches/{matchId}/complete", async (
     return Results.Ok(new { accepted = true, alreadyCompleted = false, cleanupQueued = true });
 });
 
+
+app.MapPost("/v1/matches/{matchId}/participants", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<MatchParticipantBatchRequest>(request.Body, jsonOptions, ct);
+    if (body is null || !SafeId(matchId) || body.matchId != matchId ||
+        !SafeId(body.environmentId) ||
+        !string.Equals(request.Query["environmentId"], body.environmentId, StringComparison.Ordinal) ||
+        !TryServerIdentity(request, out var instance, out var generation) ||
+        body.serverInstanceId != instance || body.serverGeneration != generation ||
+        body.matchSequence < 0 || body.alivePlayers < 0 || body.alivePlayers > 100 ||
+        body.participantsAtStart is < 1 or > 100 ||
+        body.sentAtUnixSeconds < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 300 ||
+        body.sentAtUnixSeconds > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60 ||
+        body.participants is null || body.participants.Count != body.participantsAtStart ||
+        body.participants.Count is < 1 or > 100)
+        return Results.BadRequest(new { error = "Invalid participant batch identity, timestamp or roster size." });
+
+    var ordered = body.participants.OrderBy(p => p.playerId, StringComparer.Ordinal).ToArray();
+    if (ordered.Any(p => !SafeId(p.playerId) || p.squadId < 0 || p.squadId > 100 ||
+        p.networkId < 0 || p.kills < 0 || p.kills > 100 ||
+        !double.IsFinite(p.damageDealt) || p.damageDealt < 0 || p.damageDealt > 100000000 ||
+        !double.IsFinite(p.damageReceived) || p.damageReceived < 0 || p.damageReceived > 100000000 ||
+        p.eliminationSequence < 0 || p.placement < 0 || p.placement > 100) ||
+        ordered.Select(p => p.playerId).Distinct(StringComparer.Ordinal).Count() != ordered.Length ||
+        ordered.Where(p => p.networkId > 0).Select(p => p.networkId).Distinct().Count() != ordered.Count(p => p.networkId > 0))
+        return Results.BadRequest(new { error = "Participant identities must be unique and all statistics must be within server limits." });
+
+    var winners = ordered.Where(p => p.isWinner).ToArray();
+    if ((string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) && winners.Length != 0) ||
+        (!string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) &&
+         (winners.Length != 1 || winners[0].playerId != body.winnerUnityPlayerId)))
+        return Results.BadRequest(new { error = "Winner identity must map to exactly one participant record." });
+    if (!string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) && !SafeId(body.winnerUnityPlayerId))
+        return Results.BadRequest(new { error = "Winner player identity is invalid." });
+
+    var canonical = JsonSerializer.Serialize(new
+    {
+        body.matchSequence, body.winnerUnityPlayerId, body.alivePlayers, body.participantsAtStart,
+        participants = ordered
+    }, jsonOptions);
+    var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    await using (var matchLock = new NpgsqlCommand(
+        "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", conn, tx))
+    {
+        matchLock.Parameters.AddWithValue("key", body.environmentId + ":" + matchId);
+        await matchLock.ExecuteNonQueryAsync(ct);
+    }
+
+    await using (var existing = new NpgsqlCommand("""
+        SELECT server_instance_id, server_generation, payload_sha256
+        FROM recon_match_participant_batches WHERE match_id=@m AND environment_id=@e
+        """, conn, tx))
+    {
+        existing.Parameters.AddWithValue("m", matchId);
+        existing.Parameters.AddWithValue("e", body.environmentId);
+        await using var reader = await existing.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            bool same = reader.GetString(0) == instance && reader.GetInt32(1) == generation &&
+                reader.GetString(2) == payloadHash;
+            await reader.CloseAsync();
+            if (!same) return Results.Conflict(new { error = "A different participant result batch is already recorded for this match." });
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { accepted = true, alreadySubmitted = true });
+        }
+    }
+
+    var match = await ReadMatchAsync(conn, tx, matchId, body.environmentId, ct, true);
+    if (match is null || (match.State != "active" && match.State != "recovering") ||
+        match.ActiveGeneration != generation || match.ActiveInstanceId != instance)
+        return Results.Conflict(new { error = "Only the current authoritative server generation may submit participant results." });
+
+    await using (var batch = new NpgsqlCommand("""
+        INSERT INTO recon_match_participant_batches
+          (match_id, environment_id, server_instance_id, server_generation, match_sequence,
+           winner_player_id, alive_players, participants_at_start, payload_sha256, submitted_at_utc)
+        VALUES (@m,@e,@i,@g,@s,@w,@a,@p,@h,now())
+        """, conn, tx))
+    {
+        batch.Parameters.AddWithValue("m", matchId);
+        batch.Parameters.AddWithValue("e", body.environmentId);
+        batch.Parameters.AddWithValue("i", instance);
+        batch.Parameters.AddWithValue("g", generation);
+        batch.Parameters.AddWithValue("s", body.matchSequence);
+        batch.Parameters.AddWithValue("w", (object?)body.winnerUnityPlayerId ?? DBNull.Value);
+        batch.Parameters.AddWithValue("a", body.alivePlayers);
+        batch.Parameters.AddWithValue("p", body.participantsAtStart);
+        batch.Parameters.AddWithValue("h", payloadHash);
+        await batch.ExecuteNonQueryAsync(ct);
+    }
+
+    foreach (var participant in ordered)
+    {
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO recon_match_participant_results
+              (match_id, environment_id, player_id, squad_id, network_id, kills,
+               damage_dealt, damage_received, elimination_sequence, was_eliminated,
+               was_connected, is_winner, placement)
+            VALUES (@m,@e,@player,@squad,@network,@kills,@dealt,@received,@sequence,
+                    @eliminated,@connected,@winner,@placement)
+            """, conn, tx);
+        insert.Parameters.AddWithValue("m", matchId);
+        insert.Parameters.AddWithValue("e", body.environmentId);
+        insert.Parameters.AddWithValue("player", participant.playerId);
+        insert.Parameters.AddWithValue("squad", participant.squadId);
+        insert.Parameters.AddWithValue("network", participant.networkId);
+        insert.Parameters.AddWithValue("kills", participant.kills);
+        insert.Parameters.AddWithValue("dealt", participant.damageDealt);
+        insert.Parameters.AddWithValue("received", participant.damageReceived);
+        insert.Parameters.AddWithValue("sequence", participant.eliminationSequence);
+        insert.Parameters.AddWithValue("eliminated", participant.wasEliminated);
+        insert.Parameters.AddWithValue("connected", participant.wasConnected);
+        insert.Parameters.AddWithValue("winner", participant.isWinner);
+        insert.Parameters.AddWithValue("placement", participant.placement);
+        await insert.ExecuteNonQueryAsync(ct);
+    }
+
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { accepted = true, alreadySubmitted = false, participantCount = ordered.Length });
+});
+
+app.MapGet("/v1/players/{playerId}/matches", async (
+    string playerId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    // This is a service-to-service route: Cloud Code must authenticate the caller and
+    // pass that caller's own Unity Player ID. Never expose LookupToken to game clients.
+    if (!Auth(request, config.LookupToken)) return Results.Unauthorized();
+    if (!SafeId(playerId)) return Results.BadRequest(new { error = "Invalid player identity." });
+    var environmentId = request.Query["environmentId"].ToString();
+    if (!string.IsNullOrWhiteSpace(environmentId) && !SafeId(environmentId))
+        return Results.BadRequest(new { error = "Invalid environment identity." });
+    int limit = int.TryParse(request.Query["limit"], out var requestedLimit)
+        ? Math.Clamp(requestedLimit, 1, 50) : 20;
+    int offset = int.TryParse(request.Query["offset"], out var requestedOffset)
+        ? Math.Clamp(requestedOffset, 0, 5000) : 0;
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var query = new NpgsqlCommand("""
+        SELECT p.match_id, p.environment_id, b.match_sequence, b.winner_player_id,
+               b.alive_players, b.participants_at_start, p.squad_id, p.kills,
+               p.damage_dealt, p.damage_received, p.elimination_sequence,
+               p.was_eliminated, p.was_connected, p.is_winner, p.placement,
+               b.submitted_at_utc
+        FROM recon_match_participant_results p
+        JOIN recon_match_participant_batches b
+          ON b.match_id=p.match_id AND b.environment_id=p.environment_id
+        JOIN recon_match_results r
+          ON r.match_id=p.match_id AND r.environment_id=p.environment_id
+        WHERE p.player_id=@player AND (@env='' OR p.environment_id=@env)
+        ORDER BY b.submitted_at_utc DESC, p.match_id
+        LIMIT @limit OFFSET @offset
+        """, conn);
+    query.Parameters.AddWithValue("player", playerId);
+    query.Parameters.AddWithValue("env", environmentId);
+    query.Parameters.AddWithValue("limit", limit);
+    query.Parameters.AddWithValue("offset", offset);
+    var history = new List<object>();
+    await using var reader = await query.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct))
+    {
+        history.Add(new {
+            matchId = reader.GetString(0), environmentId = reader.GetString(1),
+            matchSequence = reader.GetInt32(2), winnerPlayerId = reader.IsDBNull(3) ? null : reader.GetString(3),
+            alivePlayers = reader.GetInt32(4), participantsAtStart = reader.GetInt32(5),
+            squadId = reader.GetInt32(6), kills = reader.GetInt32(7),
+            damageDealt = reader.GetDouble(8), damageReceived = reader.GetDouble(9),
+            eliminationSequence = reader.GetInt32(10), wasEliminated = reader.GetBoolean(11),
+            wasConnected = reader.GetBoolean(12), isWinner = reader.GetBoolean(13),
+            placement = reader.GetInt32(14), completedAtUnixSeconds = reader.GetFieldValue<DateTimeOffset>(15).ToUnixTimeSeconds()
+        });
+    }
+    return Results.Ok(new { playerId, matches = history, limit, offset });
+});
+
 app.MapGet("/v1/matches/{matchId}/recovery-assignment", async (
     string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
@@ -951,6 +1130,37 @@ sealed class MatchmakingReconciliationRequest
     public string evidenceReference { get; set; } = "";
 }
 
+
+sealed class MatchParticipantBatchRequest
+{
+    public string matchId { get; set; } = "";
+    public string environmentId { get; set; } = "";
+    public string serverInstanceId { get; set; } = "";
+    public int serverGeneration { get; set; }
+    public int matchSequence { get; set; }
+    public string? winnerUnityPlayerId { get; set; }
+    public int alivePlayers { get; set; }
+    public int participantsAtStart { get; set; }
+    public long sentAtUnixSeconds { get; set; }
+    public List<MatchParticipantResultInput> participants { get; set; } = new();
+}
+
+sealed class MatchParticipantResultInput
+{
+    public string playerId { get; set; } = "";
+    public int squadId { get; set; }
+    public int networkId { get; set; }
+    public int kills { get; set; }
+    public double damageDealt { get; set; }
+    public double damageReceived { get; set; }
+    public int eliminationSequence { get; set; }
+    public bool wasEliminated { get; set; }
+    public bool wasConnected { get; set; }
+    public bool isWinner { get; set; }
+    public int placement { get; set; }
+}
+
+sealed class MatchCompletionRequest
 sealed class MatchCompletionRequest
 {
     public string matchId { get; set; } = "";
