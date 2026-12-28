@@ -155,6 +155,15 @@ namespace RECON.Entities
         [GhostField] public float SafeZoneWaitRemaining;
         [GhostField] public float SafeZoneShrinkRemaining;
         [GhostField] public float2 SafeZoneCenter;
+        [GhostField] public byte AircraftPhase; // 0 waiting, 1 initial pass, 2 scheduled, 3 redeployment pass, 4 closed
+        [GhostField] public int AircraftPassSequence;
+        [GhostField] public int AircraftDirection;
+        [GhostField] public float3 AircraftPosition;
+        [GhostField] public float AircraftAltitude;
+        [GhostField] public float AircraftPassDuration;
+        [GhostField] public float AircraftPassRemaining;
+        [GhostField] public float AircraftJumpWindowRemaining;
+        [GhostField] public float NextAircraftRemaining;
         public float SafeZoneDamageTimer;
     }
 
