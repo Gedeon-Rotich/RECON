@@ -555,16 +555,16 @@ const approvalGeneration = readFileSync("Assets/RECON/Entities/RECONConnectionAp
 assert.doesNotMatch(approvalGeneration, /if \(string\.IsNullOrWhiteSpace\(generationText\)\)\s*generationText = "1"/,
   "Admission verification must fail closed instead of defaulting to generation one");
 
-const admissionModule = readFileSync("CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs", "utf8");
-assert.match(admissionModule, /CloudCodeFunction\("GetMyMatchHistory"\)/,
+const historyModuleSource = readFileSync("CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs", "utf8");
+assert.match(historyModuleSource, /CloudCodeFunction\("GetMyMatchHistory"\)/,
   "Authenticated player match history must be exposed through Cloud Code");
-assert.match(admissionModule, /GetMyMatchHistory\([\s\S]*IExecutionContext context[\s\S]*IGameApiClient gameApiClient/,
+assert.match(historyModuleSource, /GetMyMatchHistory\([\s\S]*IExecutionContext context[\s\S]*IGameApiClient gameApiClient/,
   "History identity must come from the authenticated execution context");
-assert.match(admissionModule, /Uri\.EscapeDataString\(context\.PlayerId\)[\s\S]*environmentId=/,
+assert.match(historyModuleSource, /Uri\.EscapeDataString\(context\.PlayerId\)[\s\S]*environmentId=/,
   "History must be scoped to the authenticated player and environment");
-assert.match(admissionModule, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_CHECKPOINT_API_URL[\s\S]*Bearer/,
+assert.match(historyModuleSource, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_CHECKPOINT_API_URL[\s\S]*Bearer/,
   "The read-only lookup token must come from Secret Manager and be used server-to-server");
-const historyFunction = admissionModule.slice(admissionModule.indexOf('[CloudCodeFunction("GetMyMatchHistory")'), admissionModule.indexOf("private static bool IsSafePlayerId"));
+const historyFunction = historyModuleSource.slice(historyModuleSource.indexOf('[CloudCodeFunction("GetMyMatchHistory")'), historyModuleSource.indexOf("private static bool IsSafePlayerId"));
 assert.doesNotMatch(historyFunction, /string playerId|playerId\s*,/,
   "History function must not accept a caller-selected player ID");
 console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, and authenticated history checks passed.");
