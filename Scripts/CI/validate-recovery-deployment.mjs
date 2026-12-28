@@ -147,6 +147,6 @@ const cosmeticRouteAt = program.indexOf('/v1/matches/{matchId}/cosmetic-loadouts
 assert.ok(cosmeticRouteAt >= 0, "Trusted match cosmetic loadout endpoint must exist");
 const cosmeticRoute = program.slice(cosmeticRouteAt, cosmeticRouteAt + 4200);
 assert.match(cosmeticRoute, /Auth\(request,\s*config\.ServerToken\)/);
-assert.match(cosmeticRoute, /ActiveGeneration != generation/);
-assert.match(cosmeticRoute, /ActiveInstanceId, instanceId/);
+assert.match(cosmeticRoute, /ActiveGeneration\s*!=\s*generation/);
+assert.match(cosmeticRoute, /ActiveInstanceId,\s*instanceId/);
 assert.match(cosmeticRoute, /recon_player_equipped_cosmetics/);
