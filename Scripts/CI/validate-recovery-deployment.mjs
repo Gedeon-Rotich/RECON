@@ -74,7 +74,7 @@ assert.ok(program.includes('app.MapGet("/readyz"') &&
   program.includes("SELECT 1") &&
   program.includes("Status503ServiceUnavailable"),
   "Readiness must verify PostgreSQL connectivity and return 503 when unavailable");
-assert.ok(readme.includes("coordinator's Edgegap management token") && readme.includes("separate `EDGEGAP_API_TOKEN`"),
+assert.ok(readme.includes("coordinator's Edgegap management token") && readme.includes("that token must be different from the coordinator token"),
   "Coordinator README must distinguish coordinator and Cloud Code Edgegap credentials");
 assert.ok(deploymentRunbook.includes("Coordinator `EDGEGAP_API_TOKEN`") &&
   deploymentRunbook.includes("Cloud Code `EDGEGAP_API_TOKEN`") &&
