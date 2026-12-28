@@ -8,8 +8,7 @@ namespace RECON
         Fire,
         Aim,
         Sprint,
-        Crouch,
-        CoverToggle,
+        StanceToggle,
         LeanLeft,
         LeanRight,
         Jump,
@@ -31,8 +30,8 @@ namespace RECON
     }
 
     /// <summary>
-    /// Reusable UI button handler. Fire/Aim/Sprint/Crouch are held while
-    /// pressed; Jump/Reload/Pickup/weapon selection are tap requests.
+    /// Reusable UI button handler. Fire/Aim/Sprint and lean are held;
+    /// stance, jump, reload, pickup and weapon selection are tap requests.
     /// </summary>
     public class MobileControlButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
@@ -71,8 +70,7 @@ namespace RECON
                 case MobileControlAction.Fire: MobileInput.SetFireHeld(true); break;
                 case MobileControlAction.Aim: MobileInput.SetAimHeld(true); break;
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(true); break;
-                case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(true); break;
-                case MobileControlAction.CoverToggle: MobileInput.PressCoverToggle(); break;
+                case MobileControlAction.StanceToggle: MobileInput.PressStanceToggle(); break;
                 case MobileControlAction.LeanLeft: MobileInput.SetLeanLeftHeld(true); break;
                 case MobileControlAction.LeanRight: MobileInput.SetLeanRightHeld(true); break;
                 case MobileControlAction.Jump: MobileInput.PressJump(); break;
@@ -101,7 +99,6 @@ namespace RECON
                 case MobileControlAction.Fire: MobileInput.SetFireHeld(false); break;
                 case MobileControlAction.Aim: MobileInput.SetAimHeld(false); break;
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(false); break;
-                case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(false); break;
                 case MobileControlAction.LeanLeft: MobileInput.SetLeanLeftHeld(false); break;
                 case MobileControlAction.LeanRight: MobileInput.SetLeanRightHeld(false); break;
                 case MobileControlAction.Grenade: MobileInput.SetGrenadeHeld(false); break;

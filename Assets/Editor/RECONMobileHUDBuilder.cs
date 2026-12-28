@@ -55,10 +55,8 @@ namespace RECON.EditorTools
                 new Vector2(1f, 0f), new Vector2(-105f, 115f), new Vector2(105f, 105f));
             CreateControl(canvasObject.transform, "SPRINT", MobileControlAction.Sprint,
                 new Vector2(0.5f, 0f), new Vector2(185f, 115f), new Vector2(110f, 90f));
-            CreateControl(canvasObject.transform, "CROUCH", MobileControlAction.Crouch,
+            CreateControl(canvasObject.transform, "STANCE", MobileControlAction.StanceToggle,
                 new Vector2(1f, 0f), new Vector2(-500f, 115f), new Vector2(105f, 95f));
-            CreateControl(canvasObject.transform, "COVER", MobileControlAction.CoverToggle,
-                new Vector2(1f, 0f), new Vector2(-620f, 235f), new Vector2(100f, 82f));
             CreateControl(canvasObject.transform, "LEAN L", MobileControlAction.LeanLeft,
                 new Vector2(1f, 0f), new Vector2(-620f, 355f), new Vector2(100f, 82f));
             CreateControl(canvasObject.transform, "LEAN R", MobileControlAction.LeanRight,

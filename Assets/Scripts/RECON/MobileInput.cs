@@ -18,13 +18,12 @@ namespace RECON
         public static bool FireHeld { get; set; }
         public static bool AimHeld { get; set; }
         public static bool SprintHeld { get; private set; }
-        public static bool CrouchHeld { get; private set; }
         public static bool LeanLeftHeld { get; private set; }
         public static bool LeanRightHeld { get; private set; }
         public static float LeanDirection => (LeanRightHeld ? 1f : 0f) - (LeanLeftHeld ? 1f : 0f);
 
         public static bool JumpPressed { get; set; }
-        public static bool CoverTogglePressed { get; private set; }
+        public static bool StanceTogglePressed { get; private set; }
         public static bool AircraftJumpPressed { get; private set; }
         public static bool SponsorRedeployPressed { get; private set; }
         public static int SponsorRedeployTargetNetworkId { get; private set; }
@@ -74,12 +73,11 @@ namespace RECON
         public static void SetFireHeld(bool held) => FireHeld = held;
         public static void SetAimHeld(bool held) => AimHeld = held;
         public static void SetSprintHeld(bool held) => SprintHeld = held;
-        public static void SetCrouchHeld(bool held) => CrouchHeld = held;
         public static void SetLeanLeftHeld(bool held) => LeanLeftHeld = held;
         public static void SetLeanRightHeld(bool held) => LeanRightHeld = held;
 
         public static void PressJump() => JumpPressed = true;
-        public static void PressCoverToggle() => CoverTogglePressed = true;
+        public static void PressStanceToggle() => StanceTogglePressed = true;
         public static void PressAircraftJump() => AircraftJumpPressed = true;
         public static void SelectSponsorRedeployTarget(int networkId) => SponsorRedeployTargetNetworkId = networkId > 0 ? networkId : 0;
         public static void PressSponsorRedeploy() => SponsorRedeployPressed = true;
@@ -111,7 +109,7 @@ namespace RECON
         {
             Look = Vector2.zero;
             JumpPressed = false;
-            CoverTogglePressed = false;
+            StanceTogglePressed = false;
             AircraftJumpPressed = false;
             SponsorRedeployPressed = false;
             ReloadPressed = false;
@@ -135,7 +133,7 @@ namespace RECON
             FireHeld = false;
             AimHeld = false;
             SprintHeld = false;
-            CrouchHeld = false;
+            StanceTogglePressed = false;
             LeanLeftHeld = false;
             LeanRightHeld = false;
             JumpPressed = false;

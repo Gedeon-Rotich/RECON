@@ -153,6 +153,7 @@ namespace RECON.Entities
                 {
                     movementState.IsInCover = false;
                     movementState.CoverNormal = float3.zero;
+                    movementState.IsCrouching = false;
                 }
 
                 if (aircraft.State != 0 && !aircraft.HasOriginalMovementSettings)
@@ -274,18 +275,28 @@ namespace RECON.Entities
                     float3 right = math.mul(rotation, new float3(1f, 0f, 0f));
                     float3 move = forward * command.Move.y + right * command.Move.x;
                     float3 desiredMove = math.normalizesafe(math.clamp(move, -1f, 1f));
-                    if (command.CoverToggle.IsSet())
+                    if (command.StanceToggle.IsSet())
                     {
                         if (movementState.IsInCover)
                         {
+                            // Leaving cover keeps the lower crouched stance.
                             movementState.IsInCover = false;
                             movementState.CoverNormal = float3.zero;
+                            movementState.IsCrouching = true;
+                        }
+                        else if (!movementState.IsCrouching)
+                        {
+                            movementState.IsCrouching = true;
                         }
                         else if (hasPhysicsWorld && TryFindCoverNormal(physicsWorld.CollisionWorld,
                             playerEntity, transform.ValueRO.Position, forward, out float3 foundNormal))
                         {
                             movementState.IsInCover = true;
                             movementState.CoverNormal = foundNormal;
+                        }
+                        else
+                        {
+                            movementState.IsCrouching = false;
                         }
                     }
                     if (movementState.IsInCover)
@@ -295,6 +306,7 @@ namespace RECON.Entities
                         {
                             movementState.IsInCover = false;
                             movementState.CoverNormal = float3.zero;
+                            movementState.IsCrouching = true;
                         }
                         else desiredMove = ProjectAlongCover(desiredMove, movementState.CoverNormal);
                     }
@@ -306,8 +318,7 @@ namespace RECON.Entities
                     control.ValueRW.MoveVector = desiredMove;
                     control.ValueRW.Jump = command.Jump.IsSet;
                     control.ValueRW.Sprint = command.Sprint;
-                    control.ValueRW.Crouch = command.Crouch;
-                    movementState.IsCrouching = command.Crouch;
+                    control.ValueRW.Crouch = movementState.IsCrouching;
                     movementState.LeanDirection = command.AimHeld ? (sbyte)math.clamp((int)command.LeanDirection, -1, 1) : (sbyte)0;
                 }
 

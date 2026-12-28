@@ -44,9 +44,9 @@ namespace RECON.Entities
                 input.ValueRW.Jump = default;
                 if (RECON.MobileInput.JumpPressed || Input.GetKeyDown(KeyCode.Space))
                     input.ValueRW.Jump.Set();
-                input.ValueRW.CoverToggle = default;
-                if (RECON.MobileInput.CoverTogglePressed || Input.GetKeyDown(KeyCode.C))
-                    input.ValueRW.CoverToggle.Set();
+                input.ValueRW.StanceToggle = default;
+                if (RECON.MobileInput.StanceTogglePressed || Input.GetKeyDown(KeyCode.C))
+                    input.ValueRW.StanceToggle.Set();
                 input.ValueRW.AircraftJump = default;
                 if (RECON.MobileInput.AircraftJumpPressed || Input.GetKeyDown(KeyCode.J))
                     input.ValueRW.AircraftJump.Set();
@@ -56,8 +56,6 @@ namespace RECON.Entities
                     input.ValueRW.SponsorRedeploy.Set();
                 input.ValueRW.Sprint =
                     RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
-                input.ValueRW.Crouch =
-                    RECON.MobileInput.CrouchHeld || Input.GetKey(KeyCode.LeftControl);
                 float leanInput = RECON.MobileInput.LeanDirection;
                 if (leanInput == 0f)
                 {
@@ -232,14 +230,26 @@ namespace RECON.Entities
                 float3 forward = math.mul(localTransform.Rotation, new float3(0f, 0f, 1f));
                 float3 right = math.mul(localTransform.Rotation, new float3(1f, 0f, 0f));
                 float3 planarMove = right * command.Move.x + forward * command.Move.y;
+                if (command.StanceToggle.IsSet())
+                {
+                    if (movementState.IsInCover)
+                    {
+                        movementState.IsInCover = false;
+                        movementState.CoverNormal = float3.zero;
+                        movementState.IsCrouching = true;
+                    }
+                    else
+                    {
+                        movementState.IsCrouching = !movementState.IsCrouching;
+                    }
+                }
+
                 planarMove = math.normalizesafe(planarMove) *
-                    (command.Crouch
+                    (movementState.IsCrouching
                         ? settings.CrouchSpeed
                         : command.Sprint ? settings.SprintSpeed : settings.WalkSpeed);
 
                 localTransform.Position += planarMove * deltaTime;
-
-                movementState.IsCrouching = command.Crouch;
                 movementState.LeanDirection = command.AimHeld ? (sbyte)math.clamp((int)command.LeanDirection, -1, 1) : (sbyte)0;
 
                 bool grounded = localTransform.Position.y <= settings.GroundHeight + 0.001f;
