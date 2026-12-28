@@ -975,3 +975,12 @@ assert.ok(tacticalButtons.includes("MobileControlAction.LeanLeft") && tacticalBu
 assert.ok(tacticalHudBuilder.includes('"LEAN L", MobileControlAction.LeanLeft') && tacticalHudBuilder.includes('"LEAN R", MobileControlAction.LeanRight'), "Generated mobile HUD must include both lean controls");
 assert.equal((tacticalCamera.match(/private void OnDisable\(\)/g) || []).length, 1, "ECS camera must have one combined OnDisable lifecycle method");
 assert.equal((tacticalButtons.match(/case MobileControlAction.SupplyDropInteract:/g) || []).length, 1, "Mobile control switch must not contain duplicate supply-drop cases");
+
+const serverPeekComponents = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const serverPeekMovement = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSystems.cs", "utf8");
+const serverPeekWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+const serverPeekCamera = readFileSync("Assets/Scripts/RECON/RECONEntityThirdPersonCamera.cs", "utf8");
+assert.ok(serverPeekComponents.includes("public sbyte LeanDirection;") && serverPeekComponents.includes("[GhostField] public sbyte LeanDirection;"), "Lean input and replicated server movement state must exist");
+assert.ok(serverPeekMovement.includes("input.ValueRW.LeanDirection") && serverPeekMovement.includes("movementState.LeanDirection = command.AimHeld"), "Server must clamp lean and require aim before accepting it");
+assert.ok(serverPeekWeapon.includes("RefRO<RECONPlayerMovementState>") && serverPeekWeapon.includes("movementState.ValueRO.LeanDirection") && serverPeekWeapon.includes("bodyRight *"), "Weapon muzzle origin must use server-owned crouch and lean state");
+assert.ok(serverPeekCamera.includes("aiming ? MobileInput.LeanDirection : 0f"), "Client camera lean must be gated by aim to match weapon state");

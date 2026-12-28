@@ -112,8 +112,8 @@ namespace RECON
             float recoilFactor = GetSharpnessFactor(recoilPresentationSharpness);
             visualRecoilPitch = Mathf.Lerp(visualRecoilPitch, replicatedRecoilPitch, recoilFactor);
             visualRecoilYaw = Mathf.Lerp(visualRecoilYaw, replicatedRecoilYaw, recoilFactor);
-            float targetLean = MobileInput.LeanDirection;
-            if (targetLean == 0f)
+            float targetLean = aiming ? MobileInput.LeanDirection : 0f;
+            if (aiming && targetLean == 0f)
             {
                 if (Input.GetKey(KeyCode.Q)) targetLean = -1f;
                 else if (Input.GetKey(KeyCode.E)) targetLean = 1f;

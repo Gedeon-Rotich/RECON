@@ -97,6 +97,7 @@ namespace RECON.Entities
         public InputEvent Jump;
         public bool Sprint;
         public bool Crouch;
+        public sbyte LeanDirection;
         public bool FireHeld;
         public bool AimHeld;
         public float AimPitchDegrees;
@@ -258,6 +259,7 @@ namespace RECON.Entities
         [GhostField] public float VerticalVelocity;
         [GhostField] public bool IsGrounded;
         [GhostField] public bool IsCrouching;
+        [GhostField] public sbyte LeanDirection;
     }
 
     /// <summary>

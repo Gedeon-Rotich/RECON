@@ -55,6 +55,13 @@ namespace RECON.Entities
                     RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
                 input.ValueRW.Crouch =
                     RECON.MobileInput.CrouchHeld || Input.GetKey(KeyCode.LeftControl);
+                float leanInput = RECON.MobileInput.LeanDirection;
+                if (leanInput == 0f)
+                {
+                    if (Input.GetKey(KeyCode.Q)) leanInput = -1f;
+                    else if (Input.GetKey(KeyCode.E)) leanInput = 1f;
+                }
+                input.ValueRW.LeanDirection = (sbyte)math.clamp((int)math.round(leanInput), -1, 1);
                 input.ValueRW.FireHeld =
                     RECON.MobileInput.FireHeld || Input.GetButton("Fire1");
                 input.ValueRW.AimHeld =
@@ -230,6 +237,7 @@ namespace RECON.Entities
                 localTransform.Position += planarMove * deltaTime;
 
                 movementState.IsCrouching = command.Crouch;
+                movementState.LeanDirection = command.AimHeld ? (sbyte)math.clamp((int)command.LeanDirection, -1, 1) : (sbyte)0;
 
                 bool grounded = localTransform.Position.y <= settings.GroundHeight + 0.001f;
                 if (grounded)

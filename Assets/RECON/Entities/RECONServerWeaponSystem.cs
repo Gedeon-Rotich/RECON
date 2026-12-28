@@ -30,7 +30,7 @@ namespace RECON.Entities
 
             var structuralEcb = new EntityCommandBuffer(Allocator.Temp);
 
-            foreach (var (input, config, weapon, inventory, combat, shooterVitals, matchRuntime, transform, shooterOwner, shooterEntity) in
+            foreach (var (input, config, weapon, inventory, combat, shooterVitals, movementState, matchRuntime, transform, shooterOwner, shooterEntity) in
                      SystemAPI.Query<
                              RefRO<RECONPlayerInput>,
                              RefRW<RECONWeaponConfig>,
@@ -38,6 +38,7 @@ namespace RECON.Entities
                              RefRW<RECONWeaponInventory>,
                              RefRW<RECONCombatStats>,
                              RefRO<RECONPlayerVitals>,
+                             RefRO<RECONPlayerMovementState>,
                              RefRO<RECONMatchRuntime>,
                              RefRO<LocalTransform>,
                              RefRO<GhostOwner>>()
@@ -167,7 +168,12 @@ namespace RECON.Entities
                         weaponState.RecoilYaw + random.NextFloat(-0.22f, 0.22f) * recoilMultiplier,
                         -4f, 4f);
 
-                    float3 origin = transform.ValueRO.Position + new float3(0f, 1.45f, 0f);
+                    // Server derives muzzle origin from authoritative crouch and lean state.
+                    float3 bodyRight = math.normalizesafe(math.mul(
+                        transform.ValueRO.Rotation, new float3(1f, 0f, 0f)));
+                    float3 origin = transform.ValueRO.Position +
+                        new float3(0f, movementState.ValueRO.IsCrouching ? 1.05f : 1.45f, 0f) +
+                        bodyRight * (math.clamp((int)movementState.ValueRO.LeanDirection, -1, 1) * 0.22f);
 
                     var ray = new RaycastInput
                     {
