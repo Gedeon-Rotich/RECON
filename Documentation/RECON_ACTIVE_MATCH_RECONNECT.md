@@ -34,6 +34,12 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 - The return coordinator records the player's `recon_returned` party property and restores the lobby HUD. It does not shut down the dedicated server or clear the shared assignment until the host confirms all current party members have returned.
 - The overlay creates a legacy UGUI EventSystem only when the scene has none. If the project uses a custom Input System UI module, keep the project's EventSystem and assign it in the scene; the HUD will reuse it.
 
+## Party and dedicated-server state boundary
+
+The party session publishes `recon_match_phase` so all lobby clients can display the same broad queue/assignment phase. It is written by the current party host and is deliberately non-authoritative. On assignment, every member independently verifies the Matchmaker result through Cloud Code and claims a fresh one-use admission credential. The bridge sets the initial server generation to 1; a replacement generation must come from the authenticated recovery-assignment endpoint.
+
+Once connected, the dedicated server's replicated ECS match runtime and server-owned player components determine the actual match phase and player state. The party session property must never be used to infer that a player is alive, admitted, eliminated, or that a match is complete. The server's completion report and recovery coordinator remain authoritative for match closure and replacement generations.
+
 ## Server enforcement
 
 - The server admission roster binds the credential's authenticated Unity Player ID to the original Matchmaker roster entry and squad.
