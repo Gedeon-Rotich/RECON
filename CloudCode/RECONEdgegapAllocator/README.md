@@ -22,7 +22,7 @@ Grant this Cloud Code module access to these secrets. Never place them in the cl
 
 Configure the RECON Battle Royale queue's pool with **Hosting via Cloud Code**, module name matching the deployed module, allocation function `Matchmaker_AllocateServer`, and polling function `Matchmaker_PollAllocation`. Configure a direct-IP network connection for dedicated server hosting.
 
-The Matchmaker ticket's player custom data must contain `player_ip` for each player. These values are placement hints only; they are not identity or admission proof. The module rejects missing/invalid placement inputs instead of silently deploying to a hard-coded dummy region. Do not trust this value to authorize a connection: the dedicated server must still validate RECON's signed admission credential and expected roster.
+The Matchmaker ticket's player custom data must contain `player_ip` for each player. **The current `CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js` does not populate this field yet**, so the allocator deliberately fails closed until a trusted placement-input path is implemented and connected. Do not enable this allocator in the live pool yet. These values are placement hints only; they are not identity or admission proof. The module rejects missing/invalid placement inputs instead of silently deploying to a hard-coded dummy region. The dedicated server must still validate RECON's signed admission credential and expected roster.
 
 ## Important integration boundaries
 
@@ -30,7 +30,7 @@ The Matchmaker ticket's player custom data must contain `player_ip` for each pla
 - The current RECON party Cloud Code JS flow creates a party group ticket. Before production, confirm its ticket queue is configured to use this allocator and verify that the Matchmaker results expose the complete party-expanded roster.
 - This module does not implement durable allocation idempotency/reconciliation for an ambiguous Edgegap create timeout. An ambiguous create outcome must be reconciled operationally; do not blindly invoke a second allocation.
 - The coordinator's existing recovery deployment path remains separate and unchanged.
-- This source has not yet been compiled against the deployed Unity Cloud Code SDK version or exercised against an Edgegap account. Deploy and test in a non-production app first.
+- This source has not yet been exercised against an Edgegap account or deployed Cloud Code module. The first CI build exposed an invalid factory-interface member; that compile issue has been corrected. Deploy and test in a non-production app first.
 
 ## References
 
