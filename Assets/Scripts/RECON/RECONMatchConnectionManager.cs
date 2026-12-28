@@ -356,12 +356,17 @@ namespace RECON
 
         private void FailConnection(string message)
         {
+            if (monitorRoutine != null)
+            {
+                StopCoroutine(monitorRoutine);
+                monitorRoutine = null;
+            }
+            DisconnectPendingConnection();
             RECONConnectionCredentials.Clear();
             operationInProgress = false;
             LastError = message;
             connectionEntity = Entity.Null;
             clientWorld = null;
-            monitorRoutine = null;
             SetState(RECONServerConnectionState.Failed, message);
             Debug.LogWarning("[RECON Match Connection] " + message, this);
             ScheduleAutomaticReconnect();
