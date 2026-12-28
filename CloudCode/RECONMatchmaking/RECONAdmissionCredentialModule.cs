@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -226,6 +227,54 @@ namespace RECONAdmission
             }
         }
 
+
+        [CloudCodeFunction("GetMyMatchHistory")]
+        public async Task<RECONPlayerMatchHistoryResponse> GetMyMatchHistory(
+            IExecutionContext context, IGameApiClient gameApiClient)
+        {
+            // Never accept a player ID from the client: use the authenticated context only.
+            if (string.IsNullOrWhiteSpace(context.PlayerId) || !IsSafePlayerId(context.PlayerId) ||
+                string.IsNullOrWhiteSpace(context.EnvironmentId))
+                throw new Exception("An authenticated Unity player and environment are required.");
+
+            var tokenSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_RECOVERY_LOOKUP_API_TOKEN");
+            var baseUrlSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_URL");
+            string token = tokenSecret == null ? null : tokenSecret.Value;
+            string baseUrl = baseUrlSecret == null ? null : baseUrlSecret.Value;
+            if (string.IsNullOrWhiteSpace(token) || Encoding.UTF8.GetByteCount(token) < 32 ||
+                !Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
+                baseUri.Scheme != Uri.UriSchemeHttps)
+                throw new Exception("Player match history is not configured in Cloud Code Secret Manager.");
+
+            string url = baseUri.AbsoluteUri.TrimEnd('/') + "/v1/players/" +
+                Uri.EscapeDataString(context.PlayerId) + "/matches?environmentId=" +
+                Uri.EscapeDataString(context.EnvironmentId) + "&limit=20&offset=0";
+            using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using (var response = await Http.SendAsync(request))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new Exception("Player match history is temporarily unavailable. Please try again.");
+                    string json = await response.Content.ReadAsStringAsync();
+                    var history = JsonSerializer.Deserialize<RECONPlayerMatchHistoryResponse>(json,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (history == null || history.playerId != context.PlayerId ||
+                        history.matches == null || history.matches.Count > 20)
+                        throw new Exception("The match history service returned an invalid player history.");
+                    return history;
+                }
+            }
+        }
+
+        private static bool IsSafePlayerId(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 64) return false;
+            foreach (char c in value)
+                if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_')) return false;
+            return true;
+        }
+
         private static bool IsSafeMatchId(string value)
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length > 50) return false;
@@ -233,6 +282,35 @@ namespace RECONAdmission
                 if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_')) return false;
             return true;
         }
+    }
+
+
+    public sealed class RECONPlayerMatchHistoryResponse
+    {
+        public string playerId { get; set; }
+        public List<RECONPlayerMatchHistoryEntry> matches { get; set; }
+        public int limit { get; set; }
+        public int offset { get; set; }
+    }
+
+    public sealed class RECONPlayerMatchHistoryEntry
+    {
+        public string matchId { get; set; }
+        public string environmentId { get; set; }
+        public int matchSequence { get; set; }
+        public string winnerPlayerId { get; set; }
+        public int alivePlayers { get; set; }
+        public int participantsAtStart { get; set; }
+        public int squadId { get; set; }
+        public int kills { get; set; }
+        public double damageDealt { get; set; }
+        public double damageReceived { get; set; }
+        public int eliminationSequence { get; set; }
+        public bool wasEliminated { get; set; }
+        public bool wasConnected { get; set; }
+        public bool isWinner { get; set; }
+        public int placement { get; set; }
+        public long completedAtUnixSeconds { get; set; }
     }
 
     public sealed class RECONMatchRecoveryAssignmentResponse

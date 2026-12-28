@@ -45,6 +45,17 @@ The v2 HMAC payload includes the match ID, coordinator-authoritative server gene
 
 Source only. The module project scaffold, package restore, deployment, Secret Manager access grant, endpoint access policy, and live Matchmaker tests have not yet been performed.
 
+
+## Authenticated player match history
+
+The module exposes `GetMyMatchHistory` without a caller-supplied player ID. It derives identity exclusively from `IExecutionContext.PlayerId`, scopes results to `IExecutionContext.EnvironmentId`, and calls the coordinator's private player-history endpoint. The coordinator lookup token is read from Secret Manager and is never returned to the client.
+
+Required Secret Manager entries:
+- `RECON_CHECKPOINT_API_URL`: HTTPS base URL of the recovery coordinator.
+- `RECON_RECOVERY_LOOKUP_API_TOKEN`: read-only lookup token of at least 32 bytes.
+
+The function returns the 20 most recent completed matches in the current environment. It accepts no player ID, environment ID, limit, or offset from the client. The coordinator independently requires the lookup token and only returns completed-match rows. History appears only after the dedicated server has submitted participant results and match completion has been recorded.
+
 ## Match server recovery endpoint
 
 The same module source also exposes `GetMatchRecoveryAssignment`. It:

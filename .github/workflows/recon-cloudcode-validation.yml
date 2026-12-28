@@ -7,6 +7,7 @@ on:
     branches: [recon-code-completion]
     paths:
       - "CloudCode/RECONMatchmaking/**"
+      - "CloudCode/RECONMatchmaking/*.csproj"
       - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
       - "Assets/Scripts/RECON/RECONMatchConnectionManager.cs"
       - "Assets/Scripts/RECON/RECONMatchReconnectHUD.cs"
@@ -63,6 +64,7 @@ on:
   pull_request:
     paths:
       - "CloudCode/RECONMatchmaking/**"
+      - "CloudCode/RECONMatchmaking/*.csproj"
       - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
       - "Assets/Scripts/RECON/RECONMatchConnectionManager.cs"
       - "Assets/Scripts/RECON/RECONMatchReconnectHUD.cs"
@@ -101,6 +103,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build RECON Cloud Code C# module
+        run: dotnet build CloudCode/RECONMatchmaking/RECONMatchmaking.csproj --configuration Release
       - name: Check Cloud Code JavaScript syntax
         run: node --check CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js
       - name: Validate Cloud Code and Unity client contract
