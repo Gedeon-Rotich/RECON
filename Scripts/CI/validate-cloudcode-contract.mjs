@@ -146,7 +146,7 @@ assert.match(matchmakingClient, /SaveActiveMatchHint\\(trustedAssignment\\.Match
   "Only a Matchmaker-verified assignment may be persisted as an active-match hint");
 assert.match(matchmakingClient, /PrepareForPartyReturn\\(\\)[\\s\\S]*ClearSavedActiveMatchHint\\(\\)/,
   "Explicit party return must clear the saved active-match hint");
-assert.match(matchmakingClient, /status, \\"closed\\"[\\s\\S]*ClearSavedActiveMatchHint\\(\\)/,
+assert.match(matchmakingClient, /status, "closed"[\\s\\S]*ClearSavedActiveMatchHint\\(\\)/,
   "A confirmed closed match must clear the saved active-match hint");
 
 assert.match(connectionManager, /OnReconnectExhausted/,
