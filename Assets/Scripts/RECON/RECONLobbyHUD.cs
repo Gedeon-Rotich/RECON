@@ -31,6 +31,8 @@ namespace RECON
         private Button readyButton;
         private Button findMatchButton;
         private Button cancelButton;
+        private Button placementConsentButton;
+        private Text placementConsentText;
         private int selectedOperatorIndex = -1;
         private bool built;
 
@@ -157,6 +159,11 @@ namespace RECON
             CreateButton(operatorRow.transform, "PREVIOUS OPERATOR", OnPreviousOperator);
             CreateButton(operatorRow.transform, "NEXT OPERATOR", OnNextOperator);
 
+            placementConsentText = CreateText(root,
+                "SERVER PLACEMENT PRIVACY: Your public IP can be shared with RECON matchmaking and its hosting provider to choose a suitable server. It is not displayed to squad members. You can withdraw consent at any time; matchmaking requires every player to opt in.",
+                14, 76);
+            placementConsentButton = CreateButton(root, "ALLOW SERVER PLACEMENT", OnTogglePlacementConsent);
+
             HorizontalLayoutGroup actionRow = CreateRow(root, 58);
             readyButton = CreateButton(actionRow.transform, "READY UP", OnReady);
             findMatchButton = CreateButton(actionRow.transform, "FIND MATCH", OnFindMatch);
@@ -226,6 +233,16 @@ namespace RECON
             findMatchButton.interactable = lobbyManager.State == RECONLobbyState.InParty &&
                 lobbyManager.IsPartyLeader && lobbyManager.AreAllPartyMembersReady;
             cancelButton.interactable = lobbyManager.State == RECONLobbyState.Searching;
+            bool hasOnlineParty = multiplayerServices != null && multiplayerServices.HasPartySession;
+            bool placementConsented = hasOnlineParty && multiplayerServices.HasLocalPlacementConsent;
+            placementConsentButton.interactable = hasOnlineParty && !multiplayerServices.IsBusy;
+            placementConsentButton.GetComponentInChildren<Text>().text = placementConsented
+                ? "WITHDRAW PLACEMENT CONSENT" : "ALLOW SERVER PLACEMENT";
+            placementConsentText.text = hasOnlineParty
+                ? (placementConsented
+                    ? "SERVER PLACEMENT PRIVACY: Enabled for this party session. Your IP is stored as private player data, not shown to squad members."
+                    : "SERVER PLACEMENT PRIVACY: Not enabled. Matchmaking will require your explicit opt-in.")
+                : "SERVER PLACEMENT PRIVACY: Join an online party before choosing. Your public IP is used only for server placement and is not displayed to squad members.";
 
             RefreshKickMemberOptions();
             bool canModerateOnlineParty = multiplayerServices != null && multiplayerServices.HasPartySession && multiplayerServices.IsCurrentPlayerSessionHost;
@@ -416,6 +433,22 @@ namespace RECON
                 else
                     lobbyManager.SetReady(local.PlayerId, nextReady);
             }
+            Refresh();
+        }
+
+        private async void OnTogglePlacementConsent()
+        {
+            if (multiplayerServices == null || !multiplayerServices.HasPartySession)
+            {
+                OnOnlineStatusChanged("Join an online party before changing placement privacy.");
+                return;
+            }
+
+            bool enable = !multiplayerServices.HasLocalPlacementConsent;
+            bool saved = await multiplayerServices.SetLocalPlacementConsentAsync(enable);
+            OnOnlineStatusChanged(saved
+                ? (enable ? "Placement sharing enabled." : "Placement sharing withdrawn.")
+                : "Placement privacy setting could not be updated.");
             Refresh();
         }
 
