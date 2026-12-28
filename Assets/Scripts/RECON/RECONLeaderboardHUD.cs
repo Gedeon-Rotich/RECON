@@ -110,7 +110,8 @@ namespace RECON
             foreach (var entry in board.entries)
             {
                 if (entry==null) continue;
-                string id=string.IsNullOrEmpty(entry.playerId) ? "UNKNOWN PLAYER" :
+                string id=!string.IsNullOrWhiteSpace(entry.displayName) ? entry.displayName :
+                    string.IsNullOrEmpty(entry.playerId) ? "UNKNOWN PLAYER" :
                     entry.playerId.Length>12 ? entry.playerId.Substring(0,12)+"..." : entry.playerId;
                 AddRow(string.Format(CultureInfo.InvariantCulture,
                     "#{0}  {1}\nWINS {2}  ·  MATCHES {3}  ·  TOP 5 {4}\nKILLS {5}  ·  AVG PLACE {6:0.00}  ·  DAMAGE {7:0}",

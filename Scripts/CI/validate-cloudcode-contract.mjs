@@ -582,8 +582,8 @@ assert.match(leaderboardClient, /category != "solo"[\s\S]*category != "duo"[\s\S
 const leaderboardHud = readFileSync("Assets/Scripts/RECON/RECONLeaderboardHUD.cs", "utf8");
 assert.match(leaderboardHud, /SOLO[\s\S]*DUO[\s\S]*SQUAD[\s\S]*LoadAsync/,
   "Leaderboard UI must support all three categories and load selected standings");
-assert.match(leaderboardHud, /playerId\.Substring\(0,12\)/,
-  "Leaderboard UI must show a bounded account identifier until display-name resolution exists");
+assert.match(leaderboardHud, /entry\.displayName[\s\S]*entry\.playerId\.Substring\(0,12\)/,
+  "Leaderboard UI must prefer the trusted profile callsign and retain a bounded ID fallback");
 const lobbyLeaderboard = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 assert.match(lobbyLeaderboard, /SEASON LEADERBOARDS[\s\S]*OnOpenLeaderboards[\s\S]*leaderboardHUD\.Toggle/,
   "Lobby must expose the seasonal leaderboard screen");

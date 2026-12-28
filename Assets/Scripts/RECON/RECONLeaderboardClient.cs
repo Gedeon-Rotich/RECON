@@ -22,6 +22,7 @@ namespace RECON
     {
         public int rank;
         public string playerId;
+        public string displayName;
         public int matchesPlayed;
         public int victories;
         public int topFive;
