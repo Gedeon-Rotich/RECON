@@ -391,6 +391,7 @@ namespace RECON
                 await SavePartySettingsAsync(0, 4);
                 PublishPartyRoster();
                 PublishPartySettings();
+                PublishMatchPhase();
                 string message = "Party created. Share join code: " + currentSession.Code;
                 SetStatus(message);
                 OnJoinCodeAvailable?.Invoke(currentSession.Code);
@@ -440,7 +441,7 @@ namespace RECON
                 await ClearLocalPlacementHintPropertyAsync(false);
                 PublishPartyRoster();
                 PublishPartySettings();
-
+                PublishMatchPhase();
                 PublishMatchAssignment();
                 string message = "Joined party session " + currentSession.Id;
                 SetStatus(message);
