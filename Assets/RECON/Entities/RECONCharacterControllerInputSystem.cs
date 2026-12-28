@@ -74,7 +74,17 @@ namespace RECON.Entities
                     control.ValueRW.Jump = false;
                     control.ValueRW.Sprint = false;
                     control.ValueRW.Crouch = false;
-                    control.ValueRW.MoveVector = math.normalizesafe(new float3(command.Move.x, 0f, command.Move.y));
+                    var glideRotation = transform.ValueRO.Rotation;
+                    if (math.abs(command.LookYaw) > 0.0001f)
+                    {
+                        glideRotation = math.normalize(math.mul(
+                            glideRotation, quaternion.RotateY(math.radians(command.LookYaw))));
+                        transform.ValueRW.Rotation = glideRotation;
+                    }
+                    float3 glideForward = math.mul(glideRotation, new float3(0f, 0f, 1f));
+                    float3 glideRight = math.mul(glideRotation, new float3(1f, 0f, 0f));
+                    control.ValueRW.MoveVector = math.normalizesafe(
+                        glideRight * command.Move.x + glideForward * command.Move.y);
                     if (aircraft.State == 3 && body.IsGrounded)
                     {
                         aircraft.State = 4;
