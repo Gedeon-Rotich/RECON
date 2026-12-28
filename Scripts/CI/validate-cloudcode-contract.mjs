@@ -434,4 +434,34 @@ assert.match(lobbyReturnController, /FlowState != 6/,
 assert.match(lobbyReturnController, /ReturnToPartyFromReconnect\(\)/,
   "The elimination return controller must invoke the persistent party-return flow");
 
-console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission arena, duel and elimination-flow contract checks passed.");
+
+const teammateRedeploy = readFileSync(
+  "Assets/RECON/Entities/RECONServerTeammateRedeploymentSystem.cs", "utf8");
+const teammateInput = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSystems.cs", "utf8");
+const teammateMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
+const teammateHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+const teammateSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+assert.match(teammateRedeploy, /WorldSystemFilterFlags\.ServerSimulation/,
+  "Teammate redeployment purchases must execute only on the dedicated server");
+assert.match(teammateRedeploy, /const int RedeploymentCost = 4000/,
+  "Teammate redeployment must cost exactly 4,000 match Cash");
+assert.match(teammateRedeploy, /sponsorMatch\.State != 2[\s\S]*squadId <= 0[\s\S]*sponsorVitals\.MatchCash < RedeploymentCost/,
+  "Only an active, living teammate with sufficient match Cash may sponsor");
+assert.match(teammateRedeploy, /squadLookup\[candidate\]\.SquadId != squadId/,
+  "Sponsor and eliminated target must share the server-assigned squad ID");
+assert.match(teammateRedeploy, /targetFlow\.FlowState != 1[\s\S]*targetFlow\.HasUsedSponsorRedeployment/,
+  "Only an eliminated teammate who has not used a sponsored redeployment may be selected");
+assert.match(teammateRedeploy, /sponsorVitals\.MatchCash -= RedeploymentCost[\s\S]*restoredFlow\.HasUsedSponsorRedeployment = true/,
+  "The server must debit the sponsor and consume the target's one-time entitlement in one simulation transition");
+assert.match(teammateRedeploy, /restoredAircraft\.State = 2[\s\S]*sponsorPosition\.y \+ 25f[\s\S]*restoredMovement\.VerticalVelocity = -12f/,
+  "A paid teammate redeployment must immediately start a skyfall above the living sponsor");
+assert.match(teammateInput, /SponsorRedeployTargetNetworkId[\s\S]*SponsorRedeploy\.Set\(\)/,
+  "The teammate target selector and purchase request must travel through Netcode input");
+assert.match(teammateMobileInput, /SelectSponsorRedeployTarget[\s\S]*PressSponsorRedeploy/,
+  "Mobile UI must expose teammate selection and the sponsor request action");
+assert.match(teammateHud, /REDEPLOY TEAMMATE · 4,000[\s\S]*SelectTeammateForRedeployment/,
+  "Gameplay HUD must expose the fixed-cost teammate redeployment action and roster integration hook");
+assert.match(teammateSnapshot, /HasUsedSponsorRedeployment = redeployment\.ValueRO\.HasUsedSponsorRedeployment/,
+  "The HUD must use the server-replicated one-use sponsorship state");
+
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, and teammate redeployment contract checks passed.");
