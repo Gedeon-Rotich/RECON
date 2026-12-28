@@ -118,3 +118,23 @@ The implementation is based on the Unity Multiplayer Services SDK reconnect cont
 When the app remains open and connectivity returns, the bridge calls `ISession.ReconnectAsync()` on the existing session handle. A transition from `NotReachable` to a reachable network and returning to the foreground both trigger this path. The automatic attempt is throttled to avoid duplicate calls when Android emits both focus and pause callbacks. The lobby's reconnect control also works while a party is already open, allowing a manual retry.
 
 If the reconnect request fails, the bridge checks the authenticated player's joined-session list. It only discards the local session reference when the service confirms that membership no longer exists; if the membership query itself fails, the reference is retained for another retry. This is session-layer recovery only. It does not restore a dropped Netcode gameplay connection or rejoin an active match server; gameplay reconnection remains a separate recovery flow.
+
+## Party matchmaking phase synchronization
+
+The party host publishes the member-visible session property `recon_match_phase` with the values `idle`, `searching`, `assigned`, `reconciling`, or `returning`. Every connected party member refreshes the local lobby model when that session property changes. This keeps non-host clients from remaining in the local `InParty` state while the host is searching, and ensures an assignment moves each member through `MatchFound` and `Connecting`.
+
+This property is a **coordination/display hint only**. The party host is a client and is not a trusted matchmaking authority. Cloud Code validates the authenticated party membership and Matchmaker ticket; each client verifies the assignment through Cloud Code before requesting its own admission credential; the dedicated server remains authoritative for admission, match phase, player state, combat, and results. Do not use `recon_match_phase` for access control, anti-cheat, match completion, or deciding whether a player is alive.
+
+The first Edgegap server generation is explicitly set to generation `1` when the bridge reconstructs the party assignment. Replacement generations are obtained from the authenticated recovery-assignment service, not inferred from the party session. A host crash during ticket creation can leave the party phase at `reconciling`; do not clear that state or start a duplicate ticket until the backend reservation has been reconciled.
+
+### Synchronization test plan
+
+1. Start a party with one host and at least one non-host client; verify both show `InParty`.
+2. Have the host start matchmaking; verify all clients show `Searching` after the session property update.
+3. Force a test assignment; verify all clients transition to `MatchFound` then `Connecting`, and each independently verifies the assignment and obtains its own admission credential.
+4. Verify the first server assignment uses generation 1; simulate a replacement and confirm the recovery service supplies the newer generation.
+5. Cancel search as host; verify all party members return to `InParty`/idle.
+6. Interrupt the host during ticket creation; verify the phase remains `reconciling` and clients do not create a second ticket.
+7. Confirm changing the session phase never changes dedicated-server gameplay state or bypasses Cloud Code/server validation.
+
+This source change has static CI coverage only. It has not yet been compiled in Unity or tested with multiple live clients.
