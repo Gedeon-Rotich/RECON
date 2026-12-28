@@ -44,6 +44,9 @@ namespace RECON.Entities
                 input.ValueRW.Jump = default;
                 if (RECON.MobileInput.JumpPressed || Input.GetKeyDown(KeyCode.Space))
                     input.ValueRW.Jump.Set();
+                input.ValueRW.AircraftJump = default;
+                if (RECON.MobileInput.AircraftJumpPressed || Input.GetKeyDown(KeyCode.J))
+                    input.ValueRW.AircraftJump.Set();
                 input.ValueRW.Sprint =
                     RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
                 input.ValueRW.Crouch =
@@ -114,6 +117,7 @@ namespace RECON.Entities
                      SystemAPI.Query<
                          RefRO<RECONPlayerInput>,
                          RefRW<RECONPlayerMovementState>,
+                         RefRW<RECONAircraftPlayerState>,
                          RefRO<RECONPlayerMovementConfig>,
                          RefRW<LocalTransform>>()
                          .WithAll<Simulate>()
@@ -122,7 +126,64 @@ namespace RECON.Entities
                 var settings = config.ValueRO;
                 var command = input.ValueRO;
                 var movementState = movement.ValueRW;
+                var deploymentState = deployment.ValueRW;
                 var localTransform = transform.ValueRW;
+
+                if (deploymentState.State == 1)
+                {
+                    movementState.IsGrounded = false;
+                    movement.ValueRW = movementState;
+                    continue;
+                }
+
+                if (deploymentState.State == 2 || deploymentState.State == 3)
+                {
+                    if (math.abs(command.LookYaw) > 0.0001f)
+                        localTransform.Rotation = math.normalize(math.mul(localTransform.Rotation,
+                            quaternion.RotateY(math.radians(command.LookYaw))));
+                    float3 glideForward = math.mul(localTransform.Rotation, new float3(0f, 0f, 1f));
+                    float3 glideRight = math.mul(localTransform.Rotation, new float3(1f, 0f, 0f));
+                    float glideSpeed = deploymentState.State == 3 ? 16f : 7f;
+                    float3 glideMove = math.normalizesafe(glideRight * command.Move.x + glideForward * command.Move.y) * glideSpeed;
+                    localTransform.Position += glideMove * deltaTime;
+                    if (deploymentState.State == 2)
+                    {
+                        movementState.VerticalVelocity = math.max(-55f,
+                            movementState.VerticalVelocity - 24f * deltaTime);
+                        if (localTransform.Position.y <= 120f)
+                        {
+                            deploymentState.State = 3;
+                            movementState.VerticalVelocity = -8.5f;
+                        }
+                    }
+                    else
+                    {
+                        movementState.VerticalVelocity = -8.5f;
+                    }
+                    localTransform.Position.y += movementState.VerticalVelocity * deltaTime;
+                    if (localTransform.Position.y <= settings.GroundHeight)
+                    {
+                        localTransform.Position.y = settings.GroundHeight;
+                        movementState.VerticalVelocity = 0f;
+                        movementState.IsGrounded = true;
+                        deploymentState.State = 4;
+                    }
+                    else
+                    {
+                        movementState.IsGrounded = false;
+                    }
+                    movementState.IsCrouching = false;
+                    movement.ValueRW = movementState;
+                    deployment.ValueRW = deploymentState;
+                    transform.ValueRW = localTransform;
+                    continue;
+                }
+
+                if (deploymentState.State == 4)
+                {
+                    deploymentState.State = 0;
+                    deployment.ValueRW = deploymentState;
+                }
 
                 // Apply camera-look yaw before calculating camera-relative movement.
                 if (math.abs(command.LookYaw) > 0.0001f)
