@@ -123,7 +123,7 @@ assert.ok(schema.includes("recon_player_profiles") &&
 
 assert.ok(program.includes("AwardMatchProgressionAsync") && program.includes("progressionAwardsApplied") &&
   program.includes("participantGate") && program.includes("The authoritative participant batch is missing") &&
-  program.includes("ON CONFLICT (match_id, environment_id, player_id) DO NOTHING"),
+  program.includes("ON CONFLICT(match_id,environment_id,player_id) DO NOTHING"),
   "Match completion must require a matching authoritative participant batch and award XP idempotently");
 assert.ok(program.includes("AccountLevelForXp") && program.includes("XpThresholdForLevel") &&
   program.includes("xpIntoLevel") && program.includes("xpForNextLevel"),
