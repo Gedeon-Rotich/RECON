@@ -2,7 +2,7 @@
 
 ## Approved gameplay direction
 
-Battle Royale uses a transport aircraft for initial insertion and scheduled redeployment passes. Players choose when to jump and steer their parachutes toward a landing area. Eliminated players may purchase one return to the match with in-match cash, then wait for the next eligible aircraft pass.
+Battle Royale uses a transport aircraft for initial insertion and scheduled redeployment passes. Players choose when to jump and steer their parachutes toward a landing area. Eliminated players cannot purchase their own return. Only a living teammate from their original squad can sponsor their redeployment, using that teammate's match-earned gameplay Cash. The eliminated player then waits for the next eligible aircraft pass.
 
 The aircraft and every gameplay decision around it are server-authoritative. The plane's route, pass schedule, boarding manifest, purchase validation, jump eligibility, parachute state, landing validation, and redeployment count must never be trusted from client-submitted coordinates or local UI state.
 
@@ -33,22 +33,25 @@ The 180-second interval is a proposed starting value for playtesting, not a fina
 ## Paid redeployment economy
 
 - Currency display name: **Cash** (in-match currency; not premium-money or real-money currency).
-- Proposed first redeployment price: **12,000 Cash**.
-- One paid redeployment per player per match in the initial ruleset.
-- A player can purchase only while eliminated, while the match is active, before the final redeployment cutoff, and while at least one future aircraft pass is scheduled.
-- The purchase is a server-side atomic transaction: validate identity/state/balance, debit exactly once, record the redeployment entitlement, and enqueue the player for the next eligible pass.
+- Redeployment price: **4,000 match Cash** per eliminated teammate.
+- Only a living teammate in the eliminated player's original squad can initiate and pay for the redeployment. The eliminated player cannot buy their own return, and players from other squads cannot sponsor it.
+- The 4,000 Cash must come from the sponsoring teammate's **gameplay-earned match wallet**: for example, Cash collected or earned during that Battle Royale match. Lobby currency, account-wide balances, premium currency, purchases, and cash carried from previous matches are never eligible.
+- Match Cash starts fresh for each match and is kept separate from lobby/account currency.
+- One redeployment per eliminated player per match in the initial ruleset. The sponsor must be alive, have at least 4,000 available match Cash, and the target must be an eligible eliminated squadmate.
+- The match must be active, before the final redeployment cutoff, and have at least one future aircraft pass scheduled.
+- The purchase is a server-side atomic transaction: validate sponsor identity and squad membership, target elimination and redeploy eligibility, match state, and sponsor's match-wallet balance; debit the sponsor exactly 4,000 once; record the target's entitlement; and enqueue the target for the next eligible pass.
 - Repeated requests, reconnects, retries, or duplicated RPCs must not debit twice or grant multiple seats.
 - If the purchase cannot be committed, do not debit. If a committed purchase cannot be fulfilled because the match ends or the aircraft schedule is cancelled, the server must apply a documented refund policy.
 - Clients may request a purchase but may never submit the balance or price as authoritative values.
 
-The current ECS project does not yet contain a unified authoritative cash wallet/economy. Therefore, the 12,000 Cash price is a configurable design target and must not be wired to a fabricated or client-owned balance. The economy foundation (server-owned wallet, cash pickup/earning sources, replication, persistence/round reset, and anti-duplicate transaction ledger) is a prerequisite for enabling paid redeployment.
+The current ECS project does not yet contain a unified authoritative match-cash wallet/economy. The 4,000 Cash price must not be wired to a fabricated, lobby, account-wide, or client-owned balance. The economy foundation must provide a server-owned per-match wallet, gameplay Cash pickup/earning sources, replicated match balance, match-start reset, separation from lobby currency, and an anti-duplicate transaction ledger before paid redeployment can be enabled.
 
 ## Redeployment flow
 
-1. An eliminated player sees a **REDEPLOY — 12,000 CASH** option while eligible.
-2. Server validates the eliminated player's authenticated roster identity, match state, redeploy allowance, cutoff, and wallet balance.
-3. Server commits the debit and entitlement exactly once.
-4. Player enters a **WAITING FOR AIRCRAFT** state and sees the next pass countdown.
+1. A living teammate sees the eliminated squadmate in the squad status panel and can select **REDEPLOY TEAMMATE — 4,000 MATCH CASH**.
+2. Server validates the sponsor's authenticated roster identity, original squad membership, living status, and match-wallet balance; it also validates the target's eliminated status, squad membership, redeploy allowance, match state, and cutoff.
+3. Server debits exactly 4,000 from the living sponsor's match wallet and records the target's entitlement exactly once. The eliminated player pays nothing.
+4. The eliminated player enters a **TEAMMATE REDEPLOYED — WAITING FOR AIRCRAFT** state and sees the next pass countdown.
 5. At the next scheduled pass, the server includes that player in the redeployment manifest.
 6. Player boards the aircraft staging state, chooses when to jump, and parachutes toward a chosen landing location.
 7. On valid touchdown, the server restores the player to active status with the defined redeployment loadout and resets the per-life combat state as specified by match rules.
@@ -69,15 +72,16 @@ Redeployed players must not retain an eliminated Ghost as an active combatant, a
 ## Squad and anti-abuse rules
 
 - Redeployment preserves the original squad assignment.
-- A squad member's purchase does not pay for another member unless a future explicit squad purchase feature is designed.
-- Cash debit and entitlement are keyed to the authenticated player ID and match ID, not transient Netcode NetworkId.
+- Only a living member of the eliminated player's original squad may sponsor them. No self-purchase, cross-squad sponsorship, or lobby-to-match transfer is allowed.
+- The sponsor's match Cash is debited; the target's balance is not charged.
+- Cash debit and entitlement are keyed to the authenticated sponsor/target player IDs and match ID, not transient Netcode NetworkIds.
 - Redeployment is disabled after match completion and at a configurable final-zone cutoff.
 - Server validates that the player was eliminated in this match and has not already used redeployment.
 - Reconnects must recover the server-side purchase/queue state; client PlayerPrefs are never proof of payment.
 
 ## Implementation sequence
 
-1. Build the authoritative Cash economy: wallet component, replicated balance, cash pickups/earning, server-side transactions and anti-duplicate ledger.
+1. Build the authoritative **match-only Cash economy**: separate wallet component, replicated match balance, gameplay cash pickups/earning, fresh balance each match, no lobby currency access, server-side transactions and anti-duplicate ledger.
 2. Add match configuration for plane route, altitude, speed, pass interval, jump window, redeploy price, per-player limit, and final cutoff.
 3. Add ECS aircraft and deployment state with server-owned route progression and replicated HUD snapshot.
 4. Add jump request RPC and server-controlled parachute movement/landing.
@@ -87,4 +91,4 @@ Redeployed players must not retain an eliminated Ghost as an active combatant, a
 
 ## Current implementation status
 
-This document records the approved design only. The current spawn code still uses a temporary network-ID grid for new players, and there is no authoritative cash wallet, aircraft ECS, parachute controller, or paid redeployment transaction yet. Those must be implemented and tested before the feature can be called playable.
+This document records the approved design only. The redeployment sponsor is a living squadmate, and the 4,000 cost comes only from that sponsor's gameplay-earned Cash in the current match—not lobby currency. The current spawn code still uses a temporary network-ID grid for new players, and there is no authoritative cash wallet, aircraft ECS, parachute controller, or paid redeployment transaction yet. Those must be implemented and tested before the feature can be called playable.
