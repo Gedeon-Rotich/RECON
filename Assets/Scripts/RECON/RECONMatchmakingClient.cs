@@ -39,6 +39,16 @@ namespace RECON
     }
 
     [Serializable]
+    public sealed class RECONPartyAssignmentVerificationResponse
+    {
+        public bool verified;
+        public string status;
+        public string message;
+        public string ticketId;
+        public RECONMatchmakerTicketAssignment ticketStatus;
+    }
+
+    [Serializable]
     public sealed class RECONMatchRecoveryAssignmentResponse
     {
         public string matchId;
@@ -349,14 +359,6 @@ namespace RECON
                 return;
 
             handledAssignmentKey = assignmentKey;
-            currentAssignment = new RECONMatchServerAssignment
-            {
-                MatchId = assignment.MatchId,
-                ServerIp = assignment.ServerIp,
-                ExternalUdpPort = assignment.ExternalUdpPort,
-                Generation = assignment.Generation
-            };
-            currentServerGeneration = Math.Max(0, currentAssignment.Generation);
             assignmentConnectionInProgress = true;
             if (lobbyManager != null)
             {
@@ -374,10 +376,41 @@ namespace RECON
         {
             try
             {
+                var verifyArgs = new Dictionary<string, object>
+                {
+                    { "action", "verifyAssignment" },
+                    { "partySessionId", partyBridge.CurrentSessionId },
+                    { "matchId", assignment.MatchId }
+                };
+                RECONPartyAssignmentVerificationResponse verification =
+                    await CloudCodeService.Instance.CallEndpointAsync<RECONPartyAssignmentVerificationResponse>(
+                        cloudCodeScriptName, verifyArgs);
+                var verifiedStatus = verification == null ? null : verification.ticketStatus;
+                if (verification == null || !verification.verified || verifiedStatus == null ||
+                    !string.Equals(verifiedStatus.status, "Found", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(verifiedStatus.matchId, assignment.MatchId, StringComparison.Ordinal) ||
+                    !RECONPlacementHintProvider.TryParsePublicIPv4(verifiedStatus.ip, out string verifiedIp) ||
+                    verifiedStatus.port < 1 || verifiedStatus.port > 65535)
+                    throw new InvalidOperationException(verification == null
+                        ? "Cloud Code could not verify the party's Matchmaker assignment."
+                        : (string.IsNullOrWhiteSpace(verification.message)
+                            ? "The party assignment did not match the trusted Matchmaker result."
+                            : verification.message));
+
+                var trustedAssignment = new RECONMatchServerAssignment
+                {
+                    MatchId = verifiedStatus.matchId,
+                    ServerIp = verifiedIp,
+                    ExternalUdpPort = verifiedStatus.port,
+                    Generation = assignment.Generation
+                };
+                currentAssignment = trustedAssignment;
+                currentServerGeneration = Math.Max(0, trustedAssignment.Generation);
+
                 int attempts = Mathf.Max(0, connectionRetries) + 1;
                 for (int attempt = 0; attempt < attempts; attempt++)
                 {
-                    bool connected = await connectionManager.ConnectToAssignmentAsync(assignment);
+                    bool connected = await connectionManager.ConnectToAssignmentAsync(trustedAssignment);
                     if (connected)
                         return;
 
@@ -390,6 +423,14 @@ namespace RECON
                 }
 
                 SetState(RECONMatchmakingClientState.Failed, connectionManager.LastError);
+            }
+            catch (Exception exception)
+            {
+                currentAssignment = null;
+                handledAssignmentKey = string.Empty;
+                SetState(RECONMatchmakingClientState.Failed,
+                    "The party assignment could not be verified or connected: " + exception.Message);
+                Debug.LogWarning("[RECON Matchmaking] " + exception.Message, this);
             }
             finally
             {
