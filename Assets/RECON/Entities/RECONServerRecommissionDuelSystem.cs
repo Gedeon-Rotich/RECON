@@ -72,6 +72,9 @@ namespace RECON.Entities
                     continue;
                 }
 
+                if (ownerLookup[player].NetworkId > flow.RecommissionOpponentNetworkId)
+                    continue; // Resolve each 1v1 pair exactly once per simulation tick.
+
                 var opponentFlow = flowLookup[opponent];
                 var vitals = vitalsLookup[player];
                 var opponentVitals = vitalsLookup[opponent];
@@ -112,8 +115,17 @@ namespace RECON.Entities
                 opponentFlow.RecommissionDuelTimeRemaining = 0f;
                 flowLookup[player] = flow;
                 flowLookup[opponent] = opponentFlow;
-                arenaOccupied = false;
             }
+
+            // Recompute after all pairs have been resolved; a previous pair must not
+            // accidentally make the arena appear free while another duel is active.
+            arenaOccupied = false;
+            for (int i = 0; i < entities.Length; i++)
+                if (flowLookup[entities[i]].FlowState == RecommissionActive)
+                {
+                    arenaOccupied = true;
+                    break;
+                }
 
             // The first implementation deliberately runs one duel at a time in this
             // arena. Waiting players remain queued; pair only different squad identities.
@@ -152,10 +164,12 @@ namespace RECON.Entities
                 firstFlow.RecommissionOpponentNetworkId = secondNetworkId;
                 firstFlow.RecommissionDuelTimeRemaining = arena.DuelTimeLimitSeconds;
                 firstFlow.RecommissionResult = 0;
+                firstFlow.HasObservedElimination = false;
                 secondFlow.FlowState = RecommissionActive;
                 secondFlow.RecommissionOpponentNetworkId = firstNetworkId;
                 secondFlow.RecommissionDuelTimeRemaining = arena.DuelTimeLimitSeconds;
                 secondFlow.RecommissionResult = 0;
+                secondFlow.HasObservedElimination = false;
 
                 flowLookup[first] = firstFlow;
                 flowLookup[second] = secondFlow;
