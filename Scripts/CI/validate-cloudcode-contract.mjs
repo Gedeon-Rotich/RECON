@@ -535,7 +535,7 @@ assert.ok(resultLifecycle.includes("CapturePersistentParticipantResults") &&
   resultLifecycle.includes("entry.RecoverySnapshot.CombatStats") &&
   resultLifecycle.includes("summary.WinnerUnityPlayerId = winnerPlayerId"),
   "Completed matches must capture stable player IDs, squad IDs and server-side statistics including disconnected snapshots");
-assert.ok(resultLifecycle.includes("if (summary.Captured)") &&
+assert.ok(resultLifecycle.includes("summary.Captured ||") &&
   resultLifecycle.includes("Placement = 0"),
   "Result capture must be idempotent and must not invent an unimplemented placement rank");
 
