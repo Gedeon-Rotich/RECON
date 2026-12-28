@@ -92,3 +92,36 @@ On restart, the admission bootstrap first validates the live Matchmaker roster, 
 The file adapter uses `RECON_CHECKPOINT_DIRECTORY` when set, otherwise Unity's persistent data path. A durable mounted volume is required for container replacement recovery; ephemeral container storage is not sufficient. The 45-second maximum checkpoint age intentionally limits rollback after a crash. External-store anti-rollback, endpoint reassignment to reconnecting clients, and actual hosting-provider volume configuration remain deployment tasks.
 
 No Unity compile, JsonUtility round-trip, Linux container, crash/restart, or live multiplayer test has been run.
+
+## Replicated live lifecycle HUD
+
+The client HUD now consumes the additional server-replicated fields from the locally owned player Ghost:
+
+- Connected player count, expected admitted roster count, and the roster-ready flag.
+- Participants at match start.
+- Configured total safe-zone phases and the upcoming target radius.
+
+The top-center match line distinguishes an incomplete admitted squad (for example, `WAITING FOR SQUAD 3 / 4`) from a ready warmup countdown, active Battle Royale timer, and completed result. The alive-player line is always sourced from the ECS Ghost snapshot when one is available; the legacy MonoBehaviour fallback is used only in prototype scenes without an ECS snapshot.
+
+The safe-zone line now has three explicit schedule states:
+
+1. **Waiting:** shows the authoritative time until the next shrink, current radius, and upcoming target radius.
+2. **Shrinking:** shows the server timer remaining and the target radius.
+3. **Final zone:** when the replicated completed phase count reaches the server-replicated total, shows `FINAL ZONE` and the final radius instead of displaying a misleading zero-second next-shrink countdown.
+
+The dedicated server sets `SafeZoneTotalPhases` from its baked safe-zone configuration. After each shrink completes, it publishes the next target radius before the inter-phase wait begins. Clients do not calculate zone timing or infer whether the final phase has been reached.
+
+The existing mobile HUD builder already adds `RECONGameplayHUD`; no additional HUD component is required. Regenerate the HUD prefab through **RECON → UI → Create Mobile HUD** if an older prefab/scene instance needs the current component source. Do not regenerate a scene containing custom HUD edits without first preserving those edits.
+
+### Validation checklist
+
+- Confirm Ghost baking includes the new `SafeZoneTotalPhases` field.
+- With a party below its admitted roster count, verify all clients show the same connected/expected count and no warmup countdown.
+- Complete the roster and verify the warmup countdown begins from the server value.
+- Verify the match timer and alive count agree across clients.
+- During each safe-zone wait, verify the countdown and next target radius.
+- During shrink, verify the shrink timer and target radius.
+- After the last shrink, verify the HUD displays `FINAL ZONE` and never a permanent `SHRINK IN 00:00`.
+- Verify match completion still opens the results overlay and reports the server winner.
+
+Static CI guards cover these source contracts. Unity compilation, Ghost baking, device layout, dedicated-server runtime, and multi-client timing have not yet been performed.
