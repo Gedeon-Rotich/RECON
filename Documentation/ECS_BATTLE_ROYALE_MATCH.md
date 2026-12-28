@@ -125,3 +125,10 @@ The existing mobile HUD builder already adds `RECONGameplayHUD`; no additional H
 - Verify match completion still opens the results overlay and reports the server winner.
 
 Static CI guards cover these source contracts. Unity compilation, Ghost baking, device layout, dedicated-server runtime, and multi-client timing have not yet been performed.
+
+
+## 100-player admission capacity gate
+
+The dedicated server validates the trusted Matchmaker roster against the `RECONMatchConfig` baked onto the configured player Ghost before opening its UDP listener. The roster parser enforces the absolute 100-player ceiling; server startup also rejects a missing player prefab/configuration, a baked maximum outside 2–100, an invalid minimum/maximum relationship, a roster below the configured minimum, or a roster above the configured maximum. These are fail-closed startup checks, not client-side UI limits.
+
+This protects against a Matchmaker allocation that does not fit the actual server build. It does **not** prove that a machine can sustain 100 players at the chosen tick rate, map complexity, snapshot bandwidth, physics load, or Android client performance. Those require dedicated-server load tests and profiling. Unity's Netcode documentation describes server-authoritative simulation and snapshot/bandwidth optimization; see [prediction](https://docs.unity.cn/Packages/com.unity.netcode%401.6/manual/intro-to-prediction.html) and [optimization](https://docs.unity.cn/Packages/com.unity.netcode%401.4/manual/optimizations.html).
