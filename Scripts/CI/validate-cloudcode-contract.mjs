@@ -90,6 +90,7 @@ assert.match(placementHud, /WITHDRAW PLACEMENT CONSENT/,
   "Lobby must allow placement consent withdrawal");
 
 const matchmakingClient = readFileSync("Assets/Scripts/RECON/RECONMatchmakingClient.cs", "utf8");
+const admissionModule = readFileSync("CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs", "utf8");
 assert.match(matchmakingClient, /ClearMatchAssignmentAsync\(\)\)[\s\S]*previous party server assignment could not be cleared/,
   "A stale party assignment must be cleared before a new matchmaking search");
 assert.match(matchmakingClient, /TryParsePublicIPv4\(assignment\.ip/,
@@ -140,6 +141,17 @@ assert.match(matchmakingClient, /ActiveMatchHintKeyPrefix[\s\S]*PlayerPrefs\.Set
   "The client must persist only a local active-match ID hint after trusted assignment verification");
 assert.match(matchmakingClient, /TryRecoverSavedActiveMatchAsync\(\)[\s\S]*GetActiveMatchHintKey[\s\S]*RecoverMatchServerAsync\(\)/,
   "App startup must attempt authenticated recovery using the saved match ID hint");
+const activeMatchPersistenceStart = matchmakingClient.indexOf("private void SaveActiveMatchHint(");
+const activeMatchPersistenceEnd = matchmakingClient.indexOf("private void ClearSavedActiveMatchHint(", activeMatchPersistenceStart);
+assert.ok(activeMatchPersistenceStart >= 0 && activeMatchPersistenceEnd > activeMatchPersistenceStart,
+  "Active-match hint persistence helpers must remain explicit and separately reviewable");
+const activeMatchPersistence = matchmakingClient.slice(activeMatchPersistenceStart, activeMatchPersistenceEnd);
+assert.match(activeMatchPersistence, /PlayerPrefs\\.SetString\\(GetActiveMatchHintKey\\(activeMatchHintPlayerId\\), matchId\\)/,
+  "Only the verified match ID may be persisted as the app-restart hint");
+assert.doesNotMatch(activeMatchPersistence, /ServerIp|ExternalUdpPort|credential/i,
+  "Server endpoints and admission credentials must never be persisted in PlayerPrefs");
+assert.match(admissionModule, /GetMatchRecoveryAssignment[\\s\\S]*context\\.PlayerId[\\s\\S]*callerMatches !== 1[\\s\\S]*recovery-assignment/,
+  "Cloud Code must verify the authenticated player is exactly once in the Matchmaker roster before recovery lookup");
 assert.match(matchmakingClient, /GetMatchRecoveryAssignment/,
   "App-restart recovery must use the authenticated Cloud Code recovery lookup");
 assert.match(matchmakingClient, /SaveActiveMatchHint\(trustedAssignment\.MatchId\)/,
