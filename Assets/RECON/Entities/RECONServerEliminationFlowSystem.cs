@@ -18,6 +18,7 @@ namespace RECON.Entities
         // 3 RecommissionQueued, 4 RecommissionActive, 5 ReturnSkyfall, 6 ReturnToLobby.
         [GhostField] public int EliminationCount;
         [GhostField] public int RecommissionOpponentNetworkId;
+        [GhostField] public float RecommissionDuelTimeRemaining;
         [GhostField] public byte RecommissionResult; // 0 none, 1 won, 2 lost
         [GhostField] public float3 LastEliminationPosition;
         [GhostField] public bool HasObservedElimination;
