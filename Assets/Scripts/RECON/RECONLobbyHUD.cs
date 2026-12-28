@@ -172,6 +172,26 @@ namespace RECON
             CreateText(root, "ONLINE: roster, readiness, operator picks and host queue settings sync through Unity sessions. Matchmaking remains prototype-only.", 14, 48);
         }
 
+        /// <summary>Shows the lobby HUD and refreshes its state after a match return.</summary>
+        public void ShowAfterMatchReturn()
+        {
+            Canvas canvas = GetComponent<Canvas>();
+            if (canvas != null)
+                canvas.enabled = true;
+            if (!gameObject.activeSelf)
+                gameObject.SetActive(true);
+            Refresh();
+        }
+
+        public void SetLobbyVisible(bool visible)
+        {
+            Canvas canvas = GetComponent<Canvas>();
+            if (canvas != null)
+                canvas.enabled = visible;
+            else
+                gameObject.SetActive(visible);
+        }
+
         private void Refresh()
         {
             if (!built || lobbyManager == null)
