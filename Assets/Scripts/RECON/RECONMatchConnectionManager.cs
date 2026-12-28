@@ -76,6 +76,7 @@ namespace RECON
         public RECONServerConnectionState State { get; private set; } = RECONServerConnectionState.Idle;
         public string LastError { get; private set; } = string.Empty;
         public int AutomaticReconnectAttempts => automaticReconnectAttempts;
+        public bool HasReconnectableMatch => hasConnectedThisMatch && lastAssignment != null;
         public event Action<RECONServerConnectionState, string> OnStateChanged;
         public event Action OnConnected;
         public event Action<int> OnReconnectAttemptStarted;
