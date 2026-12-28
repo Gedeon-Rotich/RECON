@@ -127,6 +127,7 @@ namespace RECON.Entities
                 if (matchRuntime.ValueRO.State != 2 ||
                     shooterVitals.ValueRO.IsEliminated || shooterVitals.ValueRO.Health <= 0)
                 {
+                    movementState.ValueRW.LeanDirection = 0;
                     weapon.ValueRW = weaponState;
                     continue;
                 }
