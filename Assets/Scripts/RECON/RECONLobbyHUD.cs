@@ -228,6 +228,7 @@ namespace RECON
 
                 string leader = member.IsPartyLeader ? "  ★ LEADER" : string.Empty;
                 string ready = member.IsReady ? "READY" : "NOT READY";
+                string returnState = member.HasReturnedFromMatch ? "  RETURNED" : "  MATCH/NOT RETURNED";
                 string operatorName = characterSelectionManager != null && member.SelectedOperatorIndex >= 0
                     ? characterSelectionManager.GetOperatorName(member.SelectedOperatorIndex)
                     : string.Empty;
@@ -236,7 +237,7 @@ namespace RECON
                         ? member.SelectedOperatorIndex.ToString() : operatorName)
                     : "  NO OPERATOR";
                 party.AppendLine("SLOT " + member.SquadSlot + "   " +
-                    member.DisplayName + leader + "   " + ready + op);
+                    member.DisplayName + leader + "   " + ready + returnState + op);
             }
 
             partyText.text = party.ToString();
