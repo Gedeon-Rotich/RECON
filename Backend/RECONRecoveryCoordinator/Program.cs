@@ -869,6 +869,79 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
     return Results.Ok(new { accepted = true, alreadySubmitted = false, participantCount = ordered.Length });
 });
 
+
+app.MapGet("/v1/profiles/{playerId}", async (
+    string playerId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.LookupToken)) return Results.Unauthorized();
+    if (!SafeId(playerId)) return Results.BadRequest(new { error = "Invalid player identity." });
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var query = new NpgsqlCommand("""
+        SELECT username, created_at_utc, updated_at_utc
+        FROM recon_player_profiles WHERE player_id=@player
+        """, conn);
+    query.Parameters.AddWithValue("player", playerId);
+    await using var reader = await query.ExecuteReaderAsync(ct);
+    if (!await reader.ReadAsync(ct))
+        return Results.Ok(new { exists = false, playerId, username = (string?)null });
+    return Results.Ok(new {
+        exists = true, playerId, username = reader.GetString(0),
+        createdAtUnixSeconds = reader.GetFieldValue<DateTimeOffset>(1).ToUnixTimeSeconds(),
+        updatedAtUnixSeconds = reader.GetFieldValue<DateTimeOffset>(2).ToUnixTimeSeconds()
+    });
+});
+
+app.MapGet("/v1/usernames/{username}/availability", async (
+    string username, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.LookupToken)) return Results.Unauthorized();
+    if (!ValidUsername(username))
+        return Results.Ok(new { valid = false, available = false, reason = "Use 3-16 letters, numbers or underscores; start with a letter or number." });
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var query = new NpgsqlCommand(
+        "SELECT EXISTS(SELECT 1 FROM recon_player_profiles WHERE username_normalized=@name)", conn);
+    query.Parameters.AddWithValue("name", username.ToLowerInvariant());
+    bool taken = (bool)(await query.ExecuteScalarAsync(ct) ?? true);
+    return Results.Ok(new { valid = true, available = !taken,
+        reason = taken ? "That callsign is already taken." : "Available." });
+});
+
+app.MapPost("/v1/profiles/{playerId}/username", async (
+    string playerId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.LookupToken)) return Results.Unauthorized();
+    if (!SafeId(playerId)) return Results.BadRequest(new { error = "Invalid player identity." });
+    using var document = await JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
+    if (!document.RootElement.TryGetProperty("username", out var usernameValue) ||
+        usernameValue.ValueKind != JsonValueKind.String)
+        return Results.BadRequest(new { error = "A username is required." });
+    string username = usernameValue.GetString()?.Trim() ?? "";
+    if (!ValidUsername(username))
+        return Results.BadRequest(new { error = "Use 3-16 letters, numbers or underscores; start with a letter or number." });
+    await using var conn = await db.OpenConnectionAsync(ct);
+    try
+    {
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO recon_player_profiles
+              (player_id, username, username_normalized, created_at_utc, updated_at_utc)
+            VALUES (@player,@username,@normalized,now(),now())
+            ON CONFLICT (player_id) DO NOTHING
+            RETURNING username
+            """, conn);
+        insert.Parameters.AddWithValue("player", playerId);
+        insert.Parameters.AddWithValue("username", username);
+        insert.Parameters.AddWithValue("normalized", username.ToLowerInvariant());
+        var claimed = await insert.ExecuteScalarAsync(ct) as string;
+        if (claimed == null)
+            return Results.Conflict(new { error = "This account already has a permanent callsign." });
+        return Results.Ok(new { claimed = true, playerId, username = claimed });
+    }
+    catch (PostgresException exception) when (exception.SqlState == "23505")
+    {
+        return Results.Conflict(new { error = "That callsign is already taken. Choose another." });
+    }
+});
+
 app.MapGet("/v1/players/{playerId}/matches", async (
     string playerId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
@@ -1142,6 +1215,17 @@ static bool TryServerIdentity(HttpRequest request, out string instance, out int 
 
 static bool SafeId(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64 &&
     value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_');
+
+static bool ValidUsername(string value)
+{
+    if (string.IsNullOrWhiteSpace(value) || value.Length is < 3 or > 16 ||
+        !char.IsAsciiLetterOrDigit(value[0])) return false;
+    foreach (char c in value)
+        if (!(char.IsAsciiLetterOrDigit(c) || c == '_')) return false;
+    string normalized = value.ToLowerInvariant();
+    return normalized is not ("admin" or "administrator" or "moderator" or "support" or
+        "system" or "recon" or "official" or "null" or "undefined");
+}
 
 static void AddMatchParams(NpgsqlCommand cmd, string match, string env, int gen, string instance,
     string ip, int port, DateTimeOffset now, double? lat, double? lon)

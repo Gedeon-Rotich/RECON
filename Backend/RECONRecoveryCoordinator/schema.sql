@@ -213,3 +213,13 @@ CREATE INDEX IF NOT EXISTS ix_recon_player_match_history
   ON recon_match_participant_results(player_id, match_id, environment_id);
 CREATE INDEX IF NOT EXISTS ix_recon_leaderboard_match_squad
   ON recon_match_participant_results(match_id, environment_id, squad_id, placement);
+
+-- Authenticated RECON account profile and permanent, case-insensitive callsign.
+CREATE TABLE IF NOT EXISTS recon_player_profiles (
+  player_id text PRIMARY KEY CHECK (length(player_id) BETWEEN 1 AND 64),
+  username varchar(16) NOT NULL CHECK (username ~ '^[A-Za-z0-9][A-Za-z0-9_]{2,15}$'),
+  username_normalized varchar(16) NOT NULL UNIQUE,
+  created_at_utc timestamptz NOT NULL,
+  updated_at_utc timestamptz NOT NULL,
+  CHECK (username_normalized = lower(username))
+);
