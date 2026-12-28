@@ -7,6 +7,7 @@ on:
     paths:
       - "Backend/RECONRecoveryCoordinator/**"
       - "Backend/RECONRecoveryCoordinator.Tests/**"
+      - "Scripts/CI/validate-recovery-deployment.mjs"
       - ".github/workflows/recovery-coordinator.yml"
   pull_request:
     paths:
