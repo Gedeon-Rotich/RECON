@@ -916,7 +916,7 @@ namespace RECON
             if (currentSession == null || !currentSession.IsHost)
                 return false;
             if (phase != "idle" && phase != "searching" && phase != "assigned" &&
-                phase != "reconciling" && phase != "returning")
+                phase != "reconciling")
                 return false;
             try
             {
