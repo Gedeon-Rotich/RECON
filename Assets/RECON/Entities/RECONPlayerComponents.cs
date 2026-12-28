@@ -35,6 +35,7 @@ namespace RECON.Entities
         [GhostField] public float DamageReceived;
         [GhostField] public int LastKillerNetworkId;
         [GhostField] public int EliminationSequence;
+        [GhostField] public int MatchEliminationOrder; // Server-assigned latest elimination order; zero while alive.
         [GhostField] public int DamageDirectionSequence;
         [GhostField] public float DamageDirectionX;
         [GhostField] public float DamageDirectionZ;
@@ -163,6 +164,7 @@ namespace RECON.Entities
         [GhostField] public int ExpectedPlayers;
         [GhostField] public bool RosterReady;
         [GhostField] public int ParticipantsAtStart;
+        [GhostField] public int TotalEliminations;
         [GhostField] public bool SafeZoneActive;
         [GhostField] public bool SafeZoneShrinking;
         [GhostField] public int SafeZonePhase;

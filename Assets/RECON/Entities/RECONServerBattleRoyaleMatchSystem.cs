@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Netcode;
@@ -41,7 +43,7 @@ namespace RECON.Entities
             if (entities.Length == 0)
                 return;
 
-            var vitalsLookup = SystemAPI.GetComponentLookup<RECONPlayerVitals>(true);
+            var vitalsLookup = SystemAPI.GetComponentLookup<RECONPlayerVitals>(false);
             var ownerLookup = SystemAPI.GetComponentLookup<GhostOwner>(true);
             var runtimeLookup = SystemAPI.GetComponentLookup<RECONMatchRuntime>(false);
             var configLookup = SystemAPI.GetComponentLookup<RECONMatchConfig>(true);
@@ -71,6 +73,8 @@ namespace RECON.Entities
             int alive = 0;
             int lastAliveNetworkId = 0;
             int disconnectedAlive = 0;
+            bool recordedEliminationThisTick = false;
+            int nextEliminationOrder = runtime.TotalEliminations + 1;
 
             for (int i = 0; i < entities.Length; i++)
             {
@@ -78,12 +82,31 @@ namespace RECON.Entities
                 registered++;
 
                 var vitals = vitalsLookup[player];
+                if (runtime.State == InProgress)
+                {
+                    if (vitals.IsEliminated && vitals.MatchEliminationOrder <= 0)
+                    {
+                        // Players eliminated in the same server simulation tick share an order.
+                        vitals.MatchEliminationOrder = nextEliminationOrder;
+                        recordedEliminationThisTick = true;
+                        vitalsLookup[player] = vitals;
+                    }
+                    else if (!vitals.IsEliminated && vitals.MatchEliminationOrder != 0)
+                    {
+                        // A successful redeployment starts a new survival life.
+                        vitals.MatchEliminationOrder = 0;
+                        vitalsLookup[player] = vitals;
+                    }
+                }
                 if (!vitals.IsEliminated && vitals.Health > 0)
                 {
                     alive++;
                     lastAliveNetworkId = ownerLookup[player].NetworkId;
                 }
             }
+
+            if (recordedEliminationThisTick)
+                runtime.TotalEliminations = nextEliminationOrder;
 
             int expectedPlayers = registered;
             if (SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var admissionRoster))
@@ -169,6 +192,7 @@ namespace RECON.Entities
                         runtime.ParticipantsAtStart = alive;
                         runtime.RemainingTime = config.MatchDuration;
                         runtime.WinnerNetworkId = 0;
+                        runtime.TotalEliminations = 0;
                         runtime.MatchSequence++;
                     }
                 }
@@ -202,6 +226,77 @@ namespace RECON.Entities
             // Every connected player Ghost carries the same replicated match snapshot.
             for (int i = 0; i < entities.Length; i++)
                 runtimeLookup[entities[i]] = runtime;
+        }
+
+
+        private static void AssignAuthoritativePlacements(
+            DynamicBuffer<RECONMatchParticipantResult> records, int totalEliminations)
+        {
+            // Expired disconnected players have no live Ghost to observe their final
+            // elimination. Assign deterministic fallback orders after observed deaths.
+            var missingEliminations = new List<int>();
+            for (int i = 0; i < records.Length; i++)
+                if (records[i].WasEliminated && records[i].EliminationSequence <= 0)
+                    missingEliminations.Add(i);
+            missingEliminations.Sort((a, b) => string.CompareOrdinal(
+                records[a].UnityPlayerId.ToString(), records[b].UnityPlayerId.ToString()));
+            for (int i = 0; i < missingEliminations.Count; i++)
+            {
+                int index = missingEliminations[i];
+                var row = records[index];
+                row.EliminationSequence = ++totalEliminations;
+                records[index] = row;
+            }
+
+            // Squad placement is shared: the best-performing member determines the
+            // squad's rank. SquadId zero is treated as an individual/solo identity.
+            var representatives = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < records.Length; i++)
+            {
+                var row = records[i];
+                string key = RankingGroupKey(row);
+                if (!representatives.TryGetValue(key, out int current) ||
+                    CompareRankingRows(row, records[current]) < 0)
+                    representatives[key] = i;
+            }
+
+            var orderedSquads = new List<KeyValuePair<string, int>>(representatives);
+            orderedSquads.Sort((a, b) => CompareRankingRows(records[a.Value], records[b.Value]));
+            var placementBySquad = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < orderedSquads.Count; i++)
+                placementBySquad[orderedSquads[i].Key] = i + 1;
+
+            for (int i = 0; i < records.Length; i++)
+            {
+                var row = records[i];
+                row.Placement = placementBySquad[RankingGroupKey(row)];
+                records[i] = row;
+            }
+        }
+
+        private static string RankingGroupKey(RECONMatchParticipantResult row)
+        {
+            return row.SquadId > 0
+                ? "squad:" + row.SquadId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : "player:" + row.UnityPlayerId.ToString();
+        }
+
+        private static int CompareRankingRows(
+            RECONMatchParticipantResult left, RECONMatchParticipantResult right)
+        {
+            if (left.IsWinner != right.IsWinner) return left.IsWinner ? -1 : 1;
+            if (left.WasEliminated != right.WasEliminated) return left.WasEliminated ? 1 : -1;
+            if (left.WasEliminated && right.WasEliminated &&
+                left.EliminationSequence != right.EliminationSequence)
+                return right.EliminationSequence.CompareTo(left.EliminationSequence);
+
+            int kills = right.Kills.CompareTo(left.Kills);
+            if (kills != 0) return kills;
+            int damage = right.DamageDealt.CompareTo(left.DamageDealt);
+            if (damage != 0) return damage;
+            int received = left.DamageReceived.CompareTo(right.DamageReceived);
+            if (received != 0) return received;
+            return string.CompareOrdinal(left.UnityPlayerId.ToString(), right.UnityPlayerId.ToString());
         }
 
         private static void CapturePersistentParticipantResults(
@@ -269,7 +364,7 @@ namespace RECON.Entities
                     Kills = Unity.Mathematics.math.max(0, combat.Kills),
                     DamageDealt = Unity.Mathematics.math.max(0f, combat.DamageDealt),
                     DamageReceived = Unity.Mathematics.math.max(0f, vitals.DamageReceived),
-                    EliminationSequence = Unity.Mathematics.math.max(0, vitals.EliminationSequence),
+                    EliminationSequence = Unity.Mathematics.math.max(0, vitals.MatchEliminationOrder),
                     WasEliminated = eliminated,
                     WasConnectedAtCapture = livePlayer != Entity.Null,
                     IsWinner = winner,
@@ -277,6 +372,8 @@ namespace RECON.Entities
                 });
                 captured++;
             }
+
+            AssignAuthoritativePlacements(records, runtime.TotalEliminations);
 
             summary.Captured = true;
             summary.MatchSequence = runtime.MatchSequence;

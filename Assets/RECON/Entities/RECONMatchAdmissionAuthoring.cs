@@ -69,7 +69,7 @@ namespace RECON.Entities
         public long CapturedAtUnixSeconds;
     }
 
-    /// <summary>One authoritative per-player match record; Placement remains zero until ranking rules are finalized.</summary>
+    /// <summary>One authoritative per-player match record; placement is calculated from server survival and squad results.</summary>
     [InternalBufferCapacity(0)]
     public struct RECONMatchParticipantResult : IBufferElementData
     {

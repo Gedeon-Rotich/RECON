@@ -1,4 +1,5 @@
 using System.Net;
+using System.Linq;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -757,7 +758,9 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
         p.networkId < 0 || p.kills < 0 || p.kills > 100 ||
         !double.IsFinite(p.damageDealt) || p.damageDealt < 0 || p.damageDealt > 100000000 ||
         !double.IsFinite(p.damageReceived) || p.damageReceived < 0 || p.damageReceived > 100000000 ||
-        p.eliminationSequence < 0 || p.placement < 0 || p.placement > 100) ||
+        p.eliminationSequence < 0 || p.placement < 1 || p.placement > body.participantsAtStart ||
+        (p.wasEliminated && p.eliminationSequence < 1) || (!p.wasEliminated && p.eliminationSequence != 0) ||
+        (p.isWinner && p.placement != 1)) ||
         ordered.Select(p => p.playerId).Distinct(StringComparer.Ordinal).Count() != ordered.Length ||
         ordered.Where(p => p.networkId > 0).Select(p => p.networkId).Distinct().Count() != ordered.Count(p => p.networkId > 0))
         return Results.BadRequest(new { error = "Participant identities must be unique and all statistics must be within server limits." });
@@ -769,6 +772,13 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
         return Results.BadRequest(new { error = "Winner identity must map to exactly one participant record." });
     if (winnerPlayerId is not null && !SafeId(winnerPlayerId))
         return Results.BadRequest(new { error = "Winner player identity is invalid." });
+
+    var rankingGroups = ordered.GroupBy(p => p.squadId > 0 ? "squad:" + p.squadId : "player:" + p.playerId).ToArray();
+    if (rankingGroups.Any(group => group.Select(p => p.placement).Distinct().Count() != 1) ||
+        rankingGroups.Select(group => group.First().placement).Distinct().Count() != rankingGroups.Length ||
+        !rankingGroups.Select(group => group.First().placement).OrderBy(value => value)
+            .SequenceEqual(Enumerable.Range(1, rankingGroups.Length)))
+        return Results.BadRequest(new { error = "Squad placements must be shared and form a contiguous server-ranked order." });
 
     var canonical = JsonSerializer.Serialize(new
     {
