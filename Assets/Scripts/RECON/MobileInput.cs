@@ -21,6 +21,7 @@ namespace RECON
         public static bool CrouchHeld { get; private set; }
 
         public static bool JumpPressed { get; set; }
+        public static bool AircraftJumpPressed { get; private set; }
         public static bool ReloadPressed { get; private set; }
         public static bool PickupPressed { get; private set; }
         public static bool DropWeaponPressed { get; private set; }
@@ -70,6 +71,7 @@ namespace RECON
         public static void SetCrouchHeld(bool held) => CrouchHeld = held;
 
         public static void PressJump() => JumpPressed = true;
+        public static void PressAircraftJump() => AircraftJumpPressed = true;
         public static void PressReload() => ReloadPressed = true;
         public static void PressPickup() => PickupPressed = true;
         public static void PressDropWeapon() => DropWeaponPressed = true;
@@ -98,6 +100,7 @@ namespace RECON
         {
             Look = Vector2.zero;
             JumpPressed = false;
+            AircraftJumpPressed = false;
             ReloadPressed = false;
             PickupPressed = false;
             DropWeaponPressed = false;
@@ -121,6 +124,7 @@ namespace RECON
             SprintHeld = false;
             CrouchHeld = false;
             JumpPressed = false;
+            AircraftJumpPressed = false;
             ReloadPressed = false;
             PickupPressed = false;
             DropWeaponPressed = false;
