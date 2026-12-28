@@ -831,6 +831,11 @@ namespace RECON
                     (ecsSnapshot.AircraftPhase == 1 || ecsSnapshot.AircraftPhase == 3) &&
                     ecsSnapshot.AircraftJumpWindowRemaining > 0f);
 
+            if (ecsSnapshot.RedeploymentFlowState == 2 && ecsSnapshot.AircraftPlayerState == 0)
+            {
+                aircraftText.text = "SOLO REDEPLOYMENT  ·  NEXT AIRCRAFT";
+                return;
+            }
             if (ecsSnapshot.AircraftPlayerState == 2)
             {
                 aircraftText.text = "FREEFALL  ·  PREPARE PARACHUTE";
