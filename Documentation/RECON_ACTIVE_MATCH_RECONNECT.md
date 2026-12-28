@@ -14,6 +14,16 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 6. `OnReconnectAttemptStarted`, `OnReconnectExhausted`, and `OnStateChanged` are available for a future reconnect banner / retry UI.
 7. `DisconnectFromMatch()` intentionally suppresses reconnect, clears the saved assignment, and is used by the post-match return flow.
 
+
+## Reconnect overlay
+
+- Add `RECONMatchReconnectHUD` to an active GameObject in the gameplay scene. It finds the `RECONMatchConnectionManager` and `RECONPostMatchReturnCoordinator` if Inspector references are not assigned.
+- The overlay creates its own screen-space Canvas, dark blocking panel, status message, retry counter and return button. It is shown only after a player has successfully connected to a match and then enters reconnect / failure states.
+- The HUD listens to connection-state, attempt-started and retry-exhausted events. It does not change gameplay state or grant extra retries.
+- The **RETURN TO PARTY** button appears only after the configured retry limit is exhausted (or automatic retries are disabled). It intentionally disconnects locally, then calls `RECONPostMatchReturnCoordinator.ReturnToPartyFromReconnect()`.
+- The return coordinator records the player's `recon_returned` party property and restores the lobby HUD. It does not shut down the dedicated server or clear the shared assignment until the host confirms all current party members have returned.
+- The overlay creates a legacy UGUI EventSystem only when the scene has none. If the project uses a custom Input System UI module, keep the project's EventSystem and assign it in the scene; the HUD will reuse it.
+
 ## Server enforcement
 
 - The server admission roster binds the credential's authenticated Unity Player ID to the original Matchmaker roster entry and squad.
