@@ -267,6 +267,8 @@ namespace RECON
         private void OnSessionPlayerChanged(string playerId)
         {
             PublishPartyRoster();
+            if (currentSession != null && currentSession.IsHost)
+                _ = TryClearMatchAssignmentAfterPartyReturnAsync();
         }
 
         private void OnSessionPlayerPropertiesChanged()
@@ -287,6 +289,8 @@ namespace RECON
         {
             PublishPartyRoster();
             PublishPartySettings();
+            if (currentSession != null && currentSession.IsHost)
+                _ = TryClearMatchAssignmentAfterPartyReturnAsync();
             SetStatus("Party host changed.");
         }
 
