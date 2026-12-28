@@ -34,6 +34,7 @@ on:
       - "Assets/RECON/Entities/RECONServerSafeZoneSystem.cs"
       - "Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs"
       - "Documentation/ECS_BATTLE_ROYALE_MATCH.md"
+      - "Documentation/RECON_AIRCRAFT_AND_PAID_REDEPLOYMENT.md"
       - "Documentation/ONLINE_PARTY_ROSTER.md"
       - "Packages/manifest.json"
       - "Scripts/CI/**"
