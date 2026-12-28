@@ -67,11 +67,6 @@ namespace RECON
             RECONClientHudEvents.SnapshotUpdated += OnHudSnapshotUpdated;
         }
 
-        private void OnEnable()
-        {
-            RECONClientHudEvents.SnapshotUpdated += OnHudSnapshotUpdated;
-        }
-
         private void OnHudSnapshotUpdated(RECONClientHudSnapshot snapshot)
         {
             replicatedRecoilPitch = snapshot.RecoilPitch;
