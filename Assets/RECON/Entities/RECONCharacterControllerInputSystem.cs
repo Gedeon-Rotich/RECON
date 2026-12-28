@@ -122,6 +122,40 @@ namespace RECON.Entities
             }
         }
 
+        private static bool TryTransitionCoverCorner(
+            CollisionWorld world, Entity player, float3 position, float3 desiredMove,
+            float3 currentNormal, out float3 transitionedNormal)
+        {
+            transitionedNormal = currentNormal;
+            float3 planarMove = math.normalizesafe(new float3(desiredMove.x, 0f, desiredMove.z));
+            if (math.lengthsq(planarMove) < 0.25f)
+                return false;
+
+            // Probe slightly ahead of the player so the next wall can be found at an edge.
+            float3 probePosition = position + planarMove * 0.35f;
+            float3 flatNormal = math.normalizesafe(new float3(currentNormal.x, 0f, currentNormal.z));
+            float3 leftCandidate = math.normalizesafe(math.mul(quaternion.RotateY(math.radians(90f)), flatNormal));
+            float3 rightCandidate = math.normalizesafe(math.mul(quaternion.RotateY(math.radians(-90f)), flatNormal));
+
+            // Only accept a near-perpendicular adjoining surface; this avoids treating
+            // shallow wall irregularities as a corner transition.
+            if (TryFindCoverNormal(world, player, probePosition, -leftCandidate, out float3 leftNormal) &&
+                math.dot(leftNormal, leftCandidate) >= 0.65f)
+            {
+                transitionedNormal = leftNormal;
+                return true;
+            }
+
+            if (TryFindCoverNormal(world, player, probePosition, -rightCandidate, out float3 rightNormal) &&
+                math.dot(rightNormal, rightCandidate) >= 0.65f)
+            {
+                transitionedNormal = rightNormal;
+                return true;
+            }
+
+            return false;
+        }
+
         private static float3 ProjectAlongCover(float3 desiredMove, float3 normal)
         {
             float3 planar = new float3(desiredMove.x, 0f, desiredMove.z);
@@ -301,12 +335,25 @@ namespace RECON.Entities
                     }
                     if (movementState.IsInCover)
                     {
-                        if (!hasPhysicsWorld || !HasCoverAtNormal(physicsWorld.CollisionWorld,
-                            playerEntity, transform.ValueRO.Position, movementState.CoverNormal))
+                        bool hasCurrentCover = hasPhysicsWorld && HasCoverAtNormal(
+                            physicsWorld.CollisionWorld, playerEntity, transform.ValueRO.Position,
+                            movementState.CoverNormal);
+                        if (!hasCurrentCover)
                         {
-                            movementState.IsInCover = false;
-                            movementState.CoverNormal = float3.zero;
-                            movementState.IsCrouching = true;
+                            bool transitioned = hasPhysicsWorld && TryTransitionCoverCorner(
+                                physicsWorld.CollisionWorld, playerEntity, transform.ValueRO.Position,
+                                desiredMove, movementState.CoverNormal, out float3 nextCoverNormal);
+                            if (transitioned)
+                            {
+                                movementState.CoverNormal = nextCoverNormal;
+                                desiredMove = ProjectAlongCover(desiredMove, nextCoverNormal);
+                            }
+                            else
+                            {
+                                movementState.IsInCover = false;
+                                movementState.CoverNormal = float3.zero;
+                                movementState.IsCrouching = true;
+                            }
                         }
                         else desiredMove = ProjectAlongCover(desiredMove, movementState.CoverNormal);
                     }
