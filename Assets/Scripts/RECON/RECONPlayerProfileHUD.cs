@@ -74,7 +74,8 @@ namespace RECON
    summary.text=string.Format(CultureInfo.InvariantCulture,"MATCHES {0}  •  WINS {1}  •  KILLS {2}  •  DAMAGE {3:0}",h.matches.Count,wins,kills,damage);
    if(h.matches.Count==0)AddRow("No completed matches yet. Your combat record will appear here.");
    foreach(var m in h.matches){if(m==null)continue;string date=m.completedAtUnixSeconds>0?DateTimeOffset.FromUnixTimeSeconds(m.completedAtUnixSeconds).ToLocalTime().ToString("dd MMM yyyy",CultureInfo.InvariantCulture):"DATE UNKNOWN";
-    AddRow(string.Format(CultureInfo.InvariantCulture,"MATCH {0}  •  {1}  •  PLACE #{2}\nKILLS {3}  •  DAMAGE {4:0}  •  SQUAD {5}\n{6}",m.matchSequence,m.isWinner?"VICTORY":m.wasEliminated?"ELIMINATED":"COMPLETED",m.placement,m.kills,m.damageDealt,m.squadId,date));}
+    string place=m.placement>0?"PLACE #"+m.placement:"PLACE NOT YET CALCULATED";
+    AddRow(string.Format(CultureInfo.InvariantCulture,"MATCH {0}  •  {1}  •  {2}\nKILLS {3}  •  DAMAGE {4:0}  •  SQUAD {5}\n{6}",m.matchSequence,m.isWinner?"VICTORY":m.wasEliminated?"ELIMINATED":"COMPLETED",place,m.kills,m.damageDealt,m.squadId,date));}
   }
   private async System.Threading.Tasks.Task Armory()
   {
