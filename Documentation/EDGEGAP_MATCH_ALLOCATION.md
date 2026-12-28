@@ -44,14 +44,9 @@ The Edgegap API token stays in the coordinator secret store. It must never be em
 
 ## Integration blocker to resolve before enabling allocation
 
-The current Cloud Code script creates Unity Matchmaker tickets but does not expose a trusted server-side source of the full matched roster's public IP addresses, nor does it yet call the party session assignment publisher after Edgegap becomes Ready. The Unity client must not fill this gap by sending arbitrary IP addresses.
+The party ticket script now expects each player to publish `recon_placement_ip` in their own Lobby player data and copies a validated public IPv4 value to Matchmaker custom data as `player_ip`. This follows the placement-hint pattern used by the official Unity Edgegap allocator sample. It is **not a trusted source**: the value is client-controlled and spoofable, so it may influence placement only and must never be used for player identity, authorization, anti-cheat, or admission. The game must explain this public-IP use in its privacy notice and implement the required user-facing choice before collecting/sharing the value. The Lobby publisher and consent/notice UI are not yet implemented, so the integration remains incomplete.
 
-Before implementing the live allocation endpoint, choose and configure one of these trusted placement-input paths:
-
-1. A trusted ingress that records the source IP against the authenticated Unity Player ID and exposes it only to Cloud Code/coordinator; or
-2. A server-side account/profile location service with an explicit geo-placement policy and user consent.
-
-Then implement the durable allocation state machine, the Cloud Code server-to-server handoff, party-session assignment publication, timeout/reconciliation and deployment cleanup together. Until those pieces are wired, matchmaking must not claim that a player has been allocated to an Edgegap server.
+The Cloud Code module execution context exposes authenticated player/project/environment identity but does not document a caller source-IP field. Do not assume `IExecutionContext` provides a trusted player IP. A future trusted ingress could replace client-supplied placement hints if stronger provenance is required. The Cloud Code script still does not publish the party-session assignment after Edgegap becomes Ready. Complete the Lobby property publisher, privacy notice/choice, durable allocation state machine, server-to-server assignment publication, timeout/reconciliation and deployment cleanup before enabling live allocation.
 
 ## Deployment prerequisites
 
