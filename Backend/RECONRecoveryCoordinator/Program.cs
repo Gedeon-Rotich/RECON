@@ -609,7 +609,7 @@ app.MapPost("/v1/matches/{matchId}/complete", async (
         !string.Equals(request.Query["environmentId"], body.environmentId, StringComparison.Ordinal) ||
         !TryServerIdentity(request, out var instance, out var generation) ||
         body.serverInstanceId != instance || body.serverGeneration != generation ||
-        body.matchSequence < 1 || body.winnerNetworkId < 0 ||
+        body.matchSequence < 0 || body.winnerNetworkId < 0 ||
         body.alivePlayers < 0 || body.alivePlayers > 100 ||
         body.participantsAtStart < 0 || body.participantsAtStart > 100 ||
         body.sentAtUnixSeconds < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 60 ||
