@@ -148,6 +148,7 @@ namespace RECON.Entities
         [GhostField] public bool SafeZoneActive;
         [GhostField] public bool SafeZoneShrinking;
         [GhostField] public int SafeZonePhase;
+        [GhostField] public int SafeZoneTotalPhases;
         [GhostField] public float SafeZoneRadius;
         [GhostField] public float SafeZoneTargetRadius;
         [GhostField] public float SafeZoneWaitRemaining;
