@@ -33,6 +33,7 @@ namespace RECON
         private Text aircraftText;
         private Text combatText;
         private Button aircraftJumpButton;
+        private Button sponsorRedeployButton;
         private Text supplyDropText;
         private Text supplyDropOpenButtonText;
         private Button supplyDropOpenButton;
@@ -378,6 +379,26 @@ namespace RECON
             aircraftJumpLabel.fontSize = Mathf.Max(18, textSize - 2);
             aircraftJumpLabel.raycastTarget = false;
             aircraftJumpObject.SetActive(false);
+
+            GameObject sponsorRedeployObject = new GameObject("SponsorTeammateRedeploymentButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            sponsorRedeployObject.transform.SetParent(root, false);
+            RectTransform sponsorRedeployRect = sponsorRedeployObject.GetComponent<RectTransform>();
+            sponsorRedeployRect.anchorMin = new Vector2(0.5f, 0f);
+            sponsorRedeployRect.anchorMax = new Vector2(0.5f, 0f);
+            sponsorRedeployRect.pivot = new Vector2(0.5f, 0f);
+            sponsorRedeployRect.anchoredPosition = new Vector2(0f, 465f);
+            sponsorRedeployRect.sizeDelta = new Vector2(270f, 58f);
+            Image sponsorRedeployImage = sponsorRedeployObject.GetComponent<Image>();
+            sponsorRedeployImage.color = new Color(0.42f, 0.27f, 0.06f, 0.96f);
+            sponsorRedeployButton = sponsorRedeployObject.GetComponent<Button>();
+            sponsorRedeployButton.targetGraphic = sponsorRedeployImage;
+            sponsorRedeployButton.onClick.AddListener(() => MobileInput.PressSponsorRedeploy());
+            Text sponsorRedeployLabel = CreateText("SponsorRedeploymentButtonLabel", sponsorRedeployRect,
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260f, 52f), TextAnchor.MiddleCenter);
+            sponsorRedeployLabel.text = "REDEPLOY TEAMMATE · 4,000";
+            sponsorRedeployLabel.fontSize = Mathf.Max(16, textSize - 4);
+            sponsorRedeployLabel.raycastTarget = false;
+            sponsorRedeployObject.SetActive(false);
             supplyDropText = CreateText("SupplyDropMarker", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -150f), new Vector2(520f, 38f), TextAnchor.MiddleCenter);
             supplyDropText.color = new Color(1f, 0.78f, 0.28f, 1f);
@@ -816,6 +837,13 @@ namespace RECON
         }
 
 
+        /// <summary>Called by the squad roster UI after the player selects an eliminated teammate.</summary>
+        public void SelectTeammateForRedeployment(int teammateNetworkId)
+        {
+            MobileInput.SelectSponsorRedeployTarget(teammateNetworkId);
+            UpdateAircraftHud();
+        }
+
         private void UpdateAircraftHud()
         {
             if (aircraftText == null)
@@ -830,6 +858,14 @@ namespace RECON
                 aircraftJumpButton.gameObject.SetActive(ecsSnapshot.AircraftPlayerState == 1 &&
                     (ecsSnapshot.AircraftPhase == 1 || ecsSnapshot.AircraftPhase == 3) &&
                     ecsSnapshot.AircraftJumpWindowRemaining > 0f);
+
+            bool canRequestSponsorRedeployment = ecsSnapshot.MatchState == 2 &&
+                ecsSnapshot.RedeploymentFlowState == 0 &&
+                !ecsSnapshot.HasUsedSponsorRedeployment &&
+                ecsSnapshot.MatchCash >= 4000 &&
+                MobileInput.SponsorRedeployTargetNetworkId > 0;
+            if (sponsorRedeployButton != null)
+                sponsorRedeployButton.gameObject.SetActive(canRequestSponsorRedeployment);
 
             if (ecsSnapshot.RedeploymentFlowState == 2 && ecsSnapshot.AircraftPlayerState == 0)
             {
