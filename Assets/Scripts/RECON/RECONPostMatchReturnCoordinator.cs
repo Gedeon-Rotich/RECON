@@ -20,6 +20,7 @@ namespace RECON
         [SerializeField] private RECONLobbyManager lobbyManager;
         [SerializeField] private RECONMultiplayerServicesBridge partyBridge;
         [SerializeField] private RECONLobbyHUD lobbyHud;
+        [SerializeField] private RECONMatchReconnectHUD reconnectHud;
 
         private bool isReturning;
 
@@ -40,6 +41,8 @@ namespace RECON
                 partyBridge = FindFirstObjectByType<RECONMultiplayerServicesBridge>();
             if (lobbyHud == null)
                 lobbyHud = FindFirstObjectByType<RECONLobbyHUD>();
+            if (reconnectHud == null)
+                reconnectHud = FindFirstObjectByType<RECONMatchReconnectHUD>();
         }
 
         private void OnEnable()
@@ -54,12 +57,26 @@ namespace RECON
                 resultsHud.OnContinueRequested -= HandleContinueRequested;
         }
 
-        private async void HandleContinueRequested()
+        private void HandleContinueRequested()
+        {
+            RunReturnToPartyAsync(true);
+        }
+
+        /// <summary>
+        /// Called by the reconnect overlay after the player chooses to abandon
+        /// recovery. This intentionally disconnects locally and never stops the server.
+        /// </summary>
+        public void ReturnToPartyFromReconnect()
+        {
+            RunReturnToPartyAsync(false);
+        }
+
+        private async void RunReturnToPartyAsync(bool fromResults)
         {
             if (isReturning)
                 return;
 
-            if (resultsHud == null || connectionManager == null ||
+            if ((fromResults && resultsHud == null) || connectionManager == null ||
                 matchmakingClient == null || lobbyManager == null ||
                 partyBridge == null || lobbyHud == null || !partyBridge.HasPartySession)
             {
@@ -70,20 +87,17 @@ namespace RECON
             isReturning = true;
             try
             {
-                // Stop automatic recovery before closing the local gameplay connection.
                 matchmakingClient.PrepareForPartyReturn();
                 connectionManager.DisconnectFromMatch();
 
-                // This updates only the local lobby model. It does not leave the MPS party.
                 if (!lobbyManager.ReturnToParty())
                     throw new InvalidOperationException(lobbyManager.LastError);
 
-                // The service records each player's return. The host clears the old
-                // server assignment only after all current party members have returned.
                 if (!await partyBridge.MarkLocalPostMatchReturnedAsync())
                     throw new InvalidOperationException("The online party could not record your return.");
 
-                resultsHud.HideResults();
+                if (resultsHud != null)
+                    resultsHud.HideResults();
                 lobbyHud.ShowAfterMatchReturn();
                 OnReturnToPartyPrepared?.Invoke();
                 Debug.Log("[RECON] Returned to the persistent party session. Waiting for any remaining squad members to return.", this);
