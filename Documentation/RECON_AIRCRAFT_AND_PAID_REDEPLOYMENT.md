@@ -102,3 +102,14 @@ The next source stage adds:
 - The predicted movement system handles a fast freefall, automatic parachute deployment at 120 m above the configured ground height, bounded horizontal steering, and an 8.5 m/s descent target until touchdown.
 
 **Current boundary:** this is still a prototype movement model. It uses the existing flat `GroundHeight` movement setting, not terrain collision or a safe-landing query. The aircraft has no rendered mesh yet. The pass scheduler currently boards the initial match roster only; Solo redeployment and Recommission winner return still need separate eligibility/queue integration. The UI jump event is a request, not proof of acceptance; the server state is authoritative. Combat lockout while aboard/parachuting, map-boundary validation, terrain sampling, landing obstruction checks, and full parachute animations remain future work.
+
+### Kinematic Character Controller integration
+
+The player prefab uses RECON's Kinematic Character Controller, so the standard locomotion fallback alone is not enough. The aircraft input bridge now also:
+- Locks movement while aboard.
+- Applies faster, gravity-driven freefall settings after the server accepts the jump.
+- Switches to bounded parachute steering and a slower descent profile below 120 m.
+- Detects grounded touchdown through the character body's grounding state and restores the player's original movement settings.
+- Keeps the landed state briefly for HUD feedback.
+
+The parachute profile is still prototype tuning. Grounding is the KCC's current physics result; map-specific safe-zone, terrain, and landing-obstruction validation is not yet implemented.
