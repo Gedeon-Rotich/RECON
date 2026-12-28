@@ -67,9 +67,138 @@ namespace RECON
         public bool HasPartySession => currentSession != null;
         public bool IsCurrentPlayerSessionHost => currentSession != null && currentSession.IsHost;
 
+        private const string PartySessionPreferencePrefix = "RECON.PartySession.";
+
         private async void Start()
         {
-            await InitializeAsync();
+            if (await InitializeAsync())
+                await TryReconnectToSavedPartyAsync();
+        }
+
+        private string CurrentPartySessionPreferenceKey
+        {
+            get
+            {
+                if (!IsSignedIn)
+                    return string.Empty;
+                return PartySessionPreferencePrefix + AuthenticationService.Instance.PlayerId;
+            }
+        }
+
+        public bool HasSavedPartySession
+        {
+            get
+            {
+                string key = CurrentPartySessionPreferenceKey;
+                return !string.IsNullOrEmpty(key) && !string.IsNullOrWhiteSpace(PlayerPrefs.GetString(key + ".id", string.Empty));
+            }
+        }
+
+        private void SavePartySessionIdentity(ISession session)
+        {
+            string key = CurrentPartySessionPreferenceKey;
+            if (session == null || string.IsNullOrEmpty(key))
+                return;
+            PlayerPrefs.SetString(key + ".id", session.Id);
+            PlayerPrefs.SetString(key + ".type", PartySessionType);
+            PlayerPrefs.Save();
+        }
+
+        private void ClearSavedPartySessionIdentity()
+        {
+            string key = CurrentPartySessionPreferenceKey;
+            if (string.IsNullOrEmpty(key))
+                return;
+            PlayerPrefs.DeleteKey(key + ".id");
+            PlayerPrefs.DeleteKey(key + ".type");
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>
+        /// Restores this authenticated player's existing party membership after
+        /// an app restart or transient network interruption. It never creates a
+        /// new party and never auto-joins a session after membership was removed.
+        /// </summary>
+        public async Task<bool> TryReconnectToSavedPartyAsync()
+        {
+            if (isBusy)
+                return Complete(false, "Another online party operation is already running.");
+            if (currentSession != null)
+                return Complete(false, "You are already connected to an online party.");
+            if (!await EnsureReadyAsync())
+                return false;
+
+            string preferenceKey = CurrentPartySessionPreferenceKey;
+            string savedSessionId = string.IsNullOrEmpty(preferenceKey)
+                ? string.Empty : PlayerPrefs.GetString(preferenceKey + ".id", string.Empty);
+            string savedSessionType = string.IsNullOrEmpty(preferenceKey)
+                ? string.Empty : PlayerPrefs.GetString(preferenceKey + ".type", string.Empty);
+
+            if (string.IsNullOrWhiteSpace(savedSessionId))
+                return Complete(false, "There is no saved party session on this account.");
+            if (!string.Equals(savedSessionType, PartySessionType, StringComparison.Ordinal))
+                return Complete(false, "The saved party session type is invalid. Join again using a fresh invite code.");
+
+            isBusy = true;
+            SetStatus("Checking your previous party membership...");
+            try
+            {
+                var joinedSessionIds = await MultiplayerService.Instance.GetJoinedSessionIdsAsync();
+                bool isStillMember = false;
+                foreach (string joinedSessionId in joinedSessionIds)
+                {
+                    if (string.Equals(joinedSessionId, savedSessionId, StringComparison.Ordinal))
+                    {
+                        isStillMember = true;
+                        break;
+                    }
+                }
+
+                if (!isStillMember)
+                {
+                    ClearSavedPartySessionIdentity();
+                    lastPublishedAssignmentKey = string.Empty;
+                    PublishEmptyPartyRoster();
+                    OnJoinCodeAvailable?.Invoke(string.Empty);
+                    return Complete(false,
+                        "Your previous party membership has expired or you were removed. Ask a party member for a fresh invite code.");
+                }
+
+                currentSession = await MultiplayerService.Instance.ReconnectToSessionAsync(
+                    savedSessionId,
+                    new ReconnectSessionOptions { Type = savedSessionType });
+                SavePartySessionIdentity(currentSession);
+                SubscribeToSession();
+
+                localPlacementConsent = false;
+                if (currentSession.CurrentPlayer.Properties.TryGetValue(
+                    "recon_placement_ip", out var placementProperty) &&
+                    RECONPlacementHintProvider.TryParsePublicIPv4(
+                        placementProperty.Value, out _))
+                    localPlacementConsent = true;
+
+                PublishPartyRoster();
+                PublishPartySettings();
+                PublishMatchAssignment();
+                string message = "Reconnected to your previous RECON party.";
+                SetStatus(message);
+                OnJoinCodeAvailable?.Invoke(currentSession.Code);
+                OnOperationCompleted?.Invoke(true, message);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                string message = "Party reconnection failed. Your saved session reference was kept so you can retry: " +
+                    exception.Message;
+                SetStatus(message);
+                Debug.LogException(exception, this);
+                OnOperationCompleted?.Invoke(false, message);
+                return false;
+            }
+            finally
+            {
+                isBusy = false;
+            }
         }
 
         public async Task<bool> InitializeAsync()
@@ -131,6 +260,7 @@ namespace RECON
                 }.WithPlayerName(VisibilityPropertyOptions.Member);
 
                 currentSession = await MultiplayerService.Instance.CreateSessionAsync(options);
+                SavePartySessionIdentity(currentSession);
                 SubscribeToSession();
                 localPlacementConsent = false;
                 await ClearLocalPlacementHintPropertyAsync(false);
@@ -178,6 +308,7 @@ namespace RECON
 
                 currentSession = await MultiplayerService.Instance.JoinSessionByCodeAsync(
                     joinCode.Trim(), options);
+                SavePartySessionIdentity(currentSession);
                 SubscribeToSession();
                 localPlacementConsent = false;
                 await ClearLocalPlacementHintPropertyAsync(false);
@@ -219,6 +350,7 @@ namespace RECON
                 UnsubscribeFromSession();
                 await currentSession.LeaveAsync();
                 currentSession = null;
+                ClearSavedPartySessionIdentity();
                 lastPublishedAssignmentKey = string.Empty;
                 PublishEmptyPartyRoster();
                 SetStatus("You left the online party.");
@@ -688,6 +820,7 @@ namespace RECON
             UnsubscribeFromSession();
             currentSession = null;
             localPlacementConsent = false;
+            ClearSavedPartySessionIdentity();
             lastPublishedAssignmentKey = string.Empty;
             PublishEmptyPartyRoster();
             OnJoinCodeAvailable?.Invoke(string.Empty);
