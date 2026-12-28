@@ -7,6 +7,7 @@ const compose = readFileSync(root + "compose.yaml", "utf8");
 const envExample = readFileSync(root + ".env.example", "utf8");
 const schema = readFileSync(root + "schema.sql", "utf8");
 const readme = readFileSync(root + "README.md", "utf8");
+const deploymentRunbook = readFileSync("Documentation/RECON_RECOVERY_DEPLOYMENT_RUNBOOK.md", "utf8");
 
 const requiredEnvironment = [
   "DATABASE_CONNECTION_STRING",
@@ -73,4 +74,10 @@ assert.ok(program.includes('app.MapGet("/readyz"') &&
   program.includes("SELECT 1") &&
   program.includes("Status503ServiceUnavailable"),
   "Readiness must verify PostgreSQL connectivity and return 503 when unavailable");
+assert.ok(readme.includes("coordinator's Edgegap management token") && readme.includes("separate `EDGEGAP_API_TOKEN`"),
+  "Coordinator README must distinguish coordinator and Cloud Code Edgegap credentials");
+assert.ok(deploymentRunbook.includes("Coordinator `EDGEGAP_API_TOKEN`") &&
+  deploymentRunbook.includes("Cloud Code `EDGEGAP_API_TOKEN`") &&
+  deploymentRunbook.includes("must be separate tokens"),
+  "Deployment runbook must keep initial-allocation and recovery Edgegap credentials separate");
 console.log("RECON recovery deployment configuration contract checks passed.");
