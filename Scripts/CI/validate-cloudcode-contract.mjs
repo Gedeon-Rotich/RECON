@@ -147,6 +147,8 @@ assert.match(partyRecoveryBridge, /SavePartySessionIdentity\(currentSession\)/,
   "Newly created and joined party sessions must be persisted immediately");
 assert.match(partyRecoveryBridge, /if \(!isStillMember\)[\s\S]*ClearSavedPartySessionIdentity\(\)/,
   "Recovery must clear stale membership references rather than silently creating or rejoining parties");
+assert.match(partyRecoveryBridge, /if \(HasSavedPartySession\)[\s\S]*previous party membership is saved/,
+  "Creating or joining another party must be blocked while a previous membership is unresolved");
 assert.match(partyRecoveryBridge, /TryReconnectToSavedPartyAsync\(\)/,
   "Bridge must expose an explicit retry path for saved party recovery");
 assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectSavedParty/,
