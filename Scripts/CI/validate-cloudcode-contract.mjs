@@ -721,8 +721,9 @@ assert.ok(combatVisualRegistry.includes("ProcessShot") &&
   combatVisualRegistry.includes("muzzleFlashPrefab"),
   "Confirmed shots must trigger optional muzzle-flash and shell-ejection effects");
 assert.ok(combatVisualRegistry.includes("ProcessImpact") &&
-  combatVisualRegistry.includes("ImpactKind") &&
-  combatVisualRegistry.includes("worldImpactPrefab"),
+  combatVisualRegistry.includes("impactKind==1?fleshImpactPrefab:worldImpactPrefab") &&
+  combatVisualSystem.includes("registry.ProcessImpact(weapon.ImpactKind") &&
+  combatVisualSystem.includes("weapon.ImpactX,weapon.ImpactY,weapon.ImpactZ"),
   "Impact effects must use the server-reported impact location and kind");
 assert.ok(combatVisualRegistry.includes("ProcessDamage") &&
   combatVisualRegistry.includes("hitReactionTrigger"),
