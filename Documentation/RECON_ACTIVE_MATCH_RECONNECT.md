@@ -30,6 +30,7 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 - This is a bounded best-effort reconnect, not a guarantee that every disconnect can be recovered. The dedicated server must still be alive and the player must reconnect before the lease and attempt limits expire.
 - The current automatic retry policy is two attempts, with delays based on the configured 2-second base and 6-second maximum. A future UI should expose the reconnect state and the exhaustion event.
 - The current snapshot is held in the live dedicated server's admission roster. It survives a client transport interruption, but not a dedicated-server process crash. Server crash recovery remains a separate durable checkpoint / replacement-server flow.
+- The current client assignment is held in memory. This implementation handles a transport interruption while the game process remains alive; it does not yet restore an active match after the player force-closes or restarts the app. Party-session recovery can restore party membership, but that alone does not recover the active Netcode match.
 - If the player is eliminated while disconnected, reconnect is intentionally refused; reconnect must never resurrect an eliminated player.
 - No live server, Netcode transport, Unity compilation, ECS baking, Android build, or multi-client reconnect test has been performed for this source change.
 
