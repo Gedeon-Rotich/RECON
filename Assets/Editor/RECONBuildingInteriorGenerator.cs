@@ -101,8 +101,7 @@ namespace RECON.EditorTools
                     Place(floorPrefab, shell, new Vector3(0f, y, 0f), Quaternion.identity, "Floor_" + level);
                     if (generateCeilings && ceilingPrefab != null && level < floors - 1)
                         Place(ceilingPrefab, shell, new Vector3(0f, y + wallHeight, 0f), Quaternion.identity, "Ceiling_" + level);
-                    BuildWallSide(shell, level, y, true);
-                    BuildWallSide(shell, level, y, false);
+                    BuildPerimeter(shell, level, y);
                     PlaceFurniture(interior, y, level);
                     if (level < floors - 1 && stairPrefab != null)
                         Place(stairPrefab, interior, new Vector3(-roomSize.x * 0.32f, y, -roomSize.y * 0.28f), Quaternion.identity, "Stairs_" + level);
@@ -119,38 +118,45 @@ namespace RECON.EditorTools
             EditorUtility.DisplayDialog("Building generated", "Review prefab pivots, wall thickness, openings, collision and navmesh. Confirm the door prefab is configured for server-authoritative interaction before using it in online matches.", "OK");
         }
 
-        private void BuildWallSide(Transform parent, int floor, float y, bool alongX)
+        private void BuildPerimeter(Transform parent, int floor, float y)
         {
-            float length = alongX ? roomSize.x : roomSize.y;
-            float segmentLength = length / wallSegments;
-            for (int i = 0; i < wallSegments; i++)
+            // Four complete sides. The entrance opening is centered on the south/front side.
+            for (int side = 0; side < 4; side++)
             {
-                bool frontSide = !alongX && i == wallSegments / 2;
-                bool windowSlot = windowPrefab != null && windowEvery > 0 && i > 0 && i < wallSegments - 1 && i % windowEvery == 0;
-                if (frontSide)
+                bool runsAlongX = side < 2;
+                float length = runsAlongX ? roomSize.x : roomSize.y;
+                float segmentLength = length / wallSegments;
+                for (int i = 0; i < wallSegments; i++)
                 {
-                    Place(doorPrefab, parent,
-                        alongX ? new Vector3(-length * 0.5f + (i + 0.5f) * segmentLength, y, -roomSize.y * 0.5f)
-                               : new Vector3(-roomSize.x * 0.5f + (i + 0.5f) * segmentLength, y, -length * 0.5f),
-                        alongX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f), "Door_F" + floor);
-                    continue;
+                    bool frontEntrance = side == 0 && i == wallSegments / 2;
+                    bool windowSlot = !frontEntrance && windowPrefab != null && windowEvery > 0 &&
+                        i > 0 && i < wallSegments - 1 && i % windowEvery == 0;
+                    Vector3 position;
+                    Quaternion rotation;
+                    if (runsAlongX)
+                    {
+                        float z = side == 0 ? -roomSize.y * 0.5f : roomSize.y * 0.5f;
+                        float x = -roomSize.x * 0.5f + (i + 0.5f) * segmentLength;
+                        position = new Vector3(x, y, z);
+                        rotation = Quaternion.identity;
+                    }
+                    else
+                    {
+                        float x = side == 2 ? -roomSize.x * 0.5f : roomSize.x * 0.5f;
+                        float z = -roomSize.y * 0.5f + (i + 0.5f) * segmentLength;
+                        position = new Vector3(x, y, z);
+                        rotation = Quaternion.Euler(0f, 90f, 0f);
+                    }
+
+                    if (frontEntrance)
+                        Place(doorPrefab, parent, position, rotation, "Door_F" + floor);
+                    else
+                    {
+                        GameObject prefab = windowSlot ? windowPrefab : wallPrefab;
+                        Place(prefab, parent, position, rotation,
+                            (windowSlot ? "Window" : "Wall") + "_S" + side + "_F" + floor + "_" + i);
+                    }
                 }
-                GameObject prefab = windowSlot ? windowPrefab : wallPrefab;
-                if (prefab == null) prefab = wallPrefab;
-                Vector3 position;
-                Quaternion rotation;
-                if (alongX)
-                {
-                    position = new Vector3(-length * 0.5f + (i + 0.5f) * segmentLength, y, roomSize.y * 0.5f);
-                    rotation = Quaternion.identity;
-                }
-                else
-                {
-                    float x = (i % 2 == 0 ? -1f : 1f) * roomSize.x * 0.5f;
-                    position = new Vector3(x, y, -length * 0.5f + (i + 0.5f) * segmentLength);
-                    rotation = Quaternion.Euler(0f, 90f, 0f);
-                }
-                Place(prefab, parent, position, rotation, (windowSlot ? "Window" : "Wall") + "_F" + floor + "_" + i);
             }
         }
 
