@@ -184,7 +184,7 @@ GET /v1/leaderboards/{category}?environmentId=...&season=YYYY-MM returns the top
 
 Only participant rows joined to a completed match result are eligible. Category is derived from trusted server roster group size: one player is Solo, two Duo, three or four Squad; larger groups are excluded. Ranking order is victories, average placement (lower is better), total kills, damage dealt, then stable Player ID. No MMR or reward points are invented. Display names are not stored or returned.
 
-Apply migrations/006_persistent_leaderboards.sql after migration 005. The endpoint returns at most 100 entries; display-name resolution, pagination, lifetime standings, season rollover administration and abuse review remain follow-up work.
+Apply migrations/006_persistent_leaderboards.sql after migration 005. The endpoint returns at most 100 entries and resolves each account to its claimed callsign through the profile table; accounts without a callsign fall back to a shortened Player ID. Pagination, lifetime standings, season rollover administration and abuse review remain follow-up work.
 
 
 ## Authenticated player profiles and callsigns
