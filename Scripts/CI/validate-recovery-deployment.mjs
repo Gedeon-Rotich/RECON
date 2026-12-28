@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const root = "Backend/RECONRecoveryCoordinator/";
+const program = readFileSync(root + "Program.cs", "utf8");
+const compose = readFileSync(root + "compose.yaml", "utf8");
+const envExample = readFileSync(root + ".env.example", "utf8");
+const schema = readFileSync(root + "schema.sql", "utf8");
+const readme = readFileSync(root + "README.md", "utf8");
+
+const requiredEnvironment = [
+  "DATABASE_CONNECTION_STRING",
+  "RECON_SERVER_API_TOKEN",
+  "RECON_RECOVERY_LOOKUP_API_TOKEN",
+  "RECON_MATCHMAKING_API_TOKEN",
+  "RECON_MATCHMAKING_RECONCILIATION_TOKEN",
+  "RECON_EDGEGAP_JOURNAL_API_TOKEN",
+  "RECON_EDGEGAP_RECONCILIATION_TOKEN",
+  "EDGEGAP_API_TOKEN",
+  "EDGEGAP_APPLICATION",
+  "EDGEGAP_VERSION",
+  "RECON_CHECKPOINT_API_URL",
+  "RECON_ADMISSION_HMAC_SECRET",
+  "UNITY_PROJECT_ID",
+  "UNITY_SERVICE_ACCOUNT_KEY_ID",
+  "UNITY_SERVICE_ACCOUNT_SECRET"
+];
+
+for (const name of requiredEnvironment) {
+  assert.ok(program.includes('Required("' + name + '")') ||
+    program.includes('GetEnvironmentVariable("' + name + '")'),
+    "Coordinator must declare required configuration " + name);
+  assert.ok(compose.includes(name + ":"), "Compose must pass " + name + " into the coordinator");
+  assert.ok(envExample.includes(name + "="), ".env.example must document " + name);
+}
+
+for (const token of [
+  "RECON_SERVER_API_TOKEN",
+  "RECON_RECOVERY_LOOKUP_API_TOKEN",
+  "RECON_MATCHMAKING_API_TOKEN",
+  "RECON_MATCHMAKING_RECONCILIATION_TOKEN",
+  "RECON_EDGEGAP_JOURNAL_API_TOKEN",
+  "RECON_EDGEGAP_RECONCILIATION_TOKEN"
+]) {
+  assert.match(compose, new RegExp(token + ": \\u0024\\{"+token+"\\?:"), "Compose must fail closed when " + token + " is absent");
+}
+assert.match(program, /apiTokens\.Distinct\(StringComparer\.Ordinal\)\.Count\(\) != apiTokens\.Length/,
+  "All six API tokens must be unique");
+assert.match(program, /apiTokens\.Any\(token => Encoding\.UTF8\.GetByteCount\(token\) < 32\)/,
+  "All six API tokens must be at least 32 UTF-8 bytes");
+assert.match(compose, /recon-postgres:\n/,
+  "PostgreSQL data must persist in a named volume");
+assert.match(compose, /expose:\n\s+- "8080"/,
+  "Coordinator HTTP port must remain private to the Compose network");
+assert.doesNotMatch(compose, /ports:\n\s+- ["']?8080:/,
+  "Do not publish coordinator plaintext HTTP directly to the host");
+for (const migration of [
+  "002_matchmaking_reconciliation.sql",
+  "003_edgegap_allocation_journal.sql",
+  "004_match_completion_and_edgegap_cleanup.sql"
+]) {
+  assert.ok(readme.includes(migration), "Deployment runbook must document " + migration);
+  assert.ok(schema.length > 0, "Current schema must be present");
+}
+assert.match(readme, /There is no separate S3\/object-storage adapter/,
+  "Checkpoint storage must be described accurately");
+console.log("RECON recovery deployment configuration contract checks passed.");
