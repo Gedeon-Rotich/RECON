@@ -272,6 +272,8 @@ namespace RECON
         private void OnSessionPlayerPropertiesChanged()
         {
             PublishPartyRoster();
+            if (currentSession != null && currentSession.IsHost)
+                _ = TryClearMatchAssignmentAfterPartyReturnAsync();
         }
 
         private void OnSessionPropertiesChanged()
@@ -353,6 +355,82 @@ namespace RECON
             await currentSession.SaveCurrentPlayerDataAsync();
         }
 
+        /// <summary>
+        /// Marks this authenticated party member as safely back from the match.
+        /// The host clears the shared server assignment only after every current
+        /// party member has published the same return marker.
+        /// </summary>
+        public async Task<bool> MarkLocalPostMatchReturnedAsync()
+        {
+            if (currentSession == null)
+                return Complete(false, "The online party session is no longer available.");
+            if (isBusy)
+                return Complete(false, "Another online party operation is already running.");
+
+            isBusy = true;
+            try
+            {
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_returned",
+                    new PlayerProperty(visibility: VisibilityOptions.Member, value: "true"));
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_ready",
+                    new PlayerProperty(visibility: VisibilityOptions.Member, value: "false"));
+                await currentSession.SaveCurrentPlayerDataAsync();
+                PublishPartyRoster();
+
+                if (currentSession.IsHost)
+                    await TryClearMatchAssignmentAfterPartyReturnAsync();
+
+                return Complete(true, "Return recorded. The shared match assignment clears after the whole party returns.");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                return Complete(false, "Could not record the party return: " + exception.Message);
+            }
+            finally
+            {
+                isBusy = false;
+            }
+        }
+
+        private bool checkingPartyReturn;
+        private async Task TryClearMatchAssignmentAfterPartyReturnAsync()
+        {
+            if (checkingPartyReturn || currentSession == null || !currentSession.IsHost)
+                return;
+
+            checkingPartyReturn = true;
+            try
+            {
+                foreach (var player in currentSession.Players)
+                {
+                    if (!player.Properties.TryGetValue("recon_returned", out var returnedProperty) ||
+                        !string.Equals(returnedProperty.Value, "true", StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+
+                IHostSession host = currentSession.AsHost();
+                host.SetProperty("recon_match_id", new SessionProperty(string.Empty, VisibilityOptions.Member));
+                host.SetProperty("recon_server_ip", new SessionProperty(string.Empty, VisibilityOptions.Member));
+                host.SetProperty("recon_server_port", new SessionProperty("0", VisibilityOptions.Member));
+                await host.SavePropertiesAsync();
+                lastPublishedAssignmentKey = string.Empty;
+                PublishMatchAssignment();
+                SetStatus("Every party member has returned. The old match assignment was cleared.");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                SetStatus("All players returned, but the old match assignment could not be cleared: " + exception.Message);
+            }
+            finally
+            {
+                checkingPartyReturn = false;
+            }
+        }
+
         /// <summary>Publishes this player's ready state to all party members.</summary>
         public async Task<bool> SetLocalReadyAsync(bool ready)
         {
@@ -364,6 +442,10 @@ namespace RECON
                 currentSession.CurrentPlayer.SetProperty(
                     "recon_ready",
                     new PlayerProperty(visibility: VisibilityOptions.Member, value: ready ? "true" : "false"));
+                if (ready)
+                    currentSession.CurrentPlayer.SetProperty(
+                        "recon_returned",
+                        new PlayerProperty(visibility: VisibilityOptions.Member, value: "false"));
                 await currentSession.SaveCurrentPlayerDataAsync();
                 PublishPartyRoster();
                 return Complete(true, ready ? "You are ready." : "You are not ready.");
