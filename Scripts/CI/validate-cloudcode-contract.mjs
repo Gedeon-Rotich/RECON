@@ -359,6 +359,19 @@ const aircraftInput = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSys
 const aircraftCharacterInput = readFileSync("Assets/RECON/Entities/RECONCharacterControllerInputSystem.cs", "utf8");
 const aircraftMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
 const aircraftSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
+const aircraftEliminationFlow = readFileSync("Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs", "utf8");
+assert.match(aircraftAuthoring, /LandingCenter[\s\S]*LandingRadius[\s\S]*ParachuteOpenHeight/,
+  "Aircraft authoring must bake the landing boundary and parachute opening height");
+assert.match(aircraftCharacterInput, /insideLandingBoundary[\s\S]*LandingRadius[\s\S]*control\.ValueRW\.MoveVector = math\.normalizesafe\(landingOffset\)/,
+  "KCC touchdown must be rejected outside the playable landing circle and guided inward");
+assert.match(aircraftEliminationFlow, /flow\.FlowState == EliminatedAwaitingSponsor \|\|[\s\S]*flow\.FlowState == AwaitingSoloAircraft/,
+  "An alive Recommission winner must retain ReturnSkyfall until the aircraft system consumes it");
+assert.match(aircraftSystem, /soloRedeploymentEligible[\s\S]*flow\.FlowState == 2[\s\S]*vitals\.IsEliminated[\s\S]*flow\.FlowState = 0/,
+  "Only eliminated Solo players awaiting their first redeployment may board a later aircraft");
+assert.match(aircraftSystem, /flow\.FlowState == 5[\s\S]*ReturnAboveAircraftMeters[\s\S]*ReturnAboveEliminationMeters[\s\S]*vitals\.IsEliminated = false/,
+  "Recommission winners must immediately skyfall above both required altitude references");
+assert.match(aircraftHud, /SOLO REDEPLOYMENT[\s\S]*NEXT AIRCRAFT/,
+  "The HUD must tell Solo players when their free aircraft redeployment is pending");
 assert.match(aircraftAuthoring, /RouteStart[\s\S]*RouteEnd[\s\S]*RedeploymentIntervalSeconds/,
   "Aircraft authoring must bake a route and recurring pass interval");
 assert.match(aircraftSystem, /WorldSystemFilterFlags\.ServerSimulation[\s\S]*TryGetSingleton<RECONAircraftDeploymentConfig>/,
