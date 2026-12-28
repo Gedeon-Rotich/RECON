@@ -28,7 +28,11 @@ namespace RECON
         {
             open = value;
             panel.SetActive(value);
-            if (value) _ = LoadProfile();
+            if (value)
+            {
+                panel.transform.SetAsLastSibling();
+                _ = LoadProfile();
+            }
         }
 
         private void Build()
@@ -49,6 +53,7 @@ namespace RECON
             inputRect.gameObject.AddComponent<LayoutElement>().preferredHeight=48;
             inputRect.gameObject.AddComponent<Image>().color = new Color(.1f,.14f,.2f,1f);
             usernameInput = inputRect.gameObject.AddComponent<InputField>();
+            usernameInput.targetGraphic = inputRect.GetComponent<Image>();
             var textRect = Rect("Text",inputRect);
             textRect.anchorMin=Vector2.zero; textRect.anchorMax=Vector2.one;
             textRect.offsetMin=new Vector2(12,4); textRect.offsetMax=new Vector2(-12,-4);
@@ -56,7 +61,7 @@ namespace RECON
             inputText.font=Resources.GetBuiltinResource<Font>("Arial.ttf");
             inputText.fontSize=20; inputText.color=Color.white; inputText.alignment=TextAnchor.MiddleLeft;
             usernameInput.textComponent=inputText; usernameInput.characterLimit=16;
-            usernameInput.contentType=InputField.ContentType.Alphanumeric;
+            usernameInput.contentType=InputField.ContentType.Standard;
             statusText = AddText(root,"STATUS: CHECK A CALLSIGN",14,34,TextAnchor.MiddleCenter);
             var row = Rect("Actions",root);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight=48;

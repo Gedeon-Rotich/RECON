@@ -317,6 +317,7 @@ namespace RECON
             if (profileHUD != null)
             {
                 if (leaderboardHUD != null) leaderboardHUD.SetVisible(false);
+                if (accountIdentityHUD != null) accountIdentityHUD.SetVisible(false);
                 profileHUD.Toggle();
             }
         }
@@ -333,6 +334,7 @@ namespace RECON
             if (leaderboardHUD != null)
             {
                 if (profileHUD != null) profileHUD.SetVisible(false);
+                if (accountIdentityHUD != null) accountIdentityHUD.SetVisible(false);
                 leaderboardHUD.Toggle();
             }
         }
