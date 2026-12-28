@@ -419,9 +419,7 @@ public sealed class RecoveryDatabaseIntegrationTests
         var noneMatch = "edgegap_none_" + Guid.NewGuid().ToString("N");
         const string rosterHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-        try
-        {
-            foreach (var match in new[] { foundMatch, noneMatch })
+        foreach (var match in new[] { foundMatch, noneMatch })
             {
                 await using var insert = new NpgsqlCommand("""
                     INSERT INTO recon_edgegap_allocations
@@ -536,6 +534,5 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.Equal("rejected", reader.GetString(1));
                 Assert.Equal(2L, reader.GetInt64(2));
             }
-        }
     }
 }
