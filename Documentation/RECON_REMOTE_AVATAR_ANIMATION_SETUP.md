@@ -1,0 +1,42 @@
+# RECON Remote Avatar Animation Setup
+
+The client presentation registry drives remote cosmetic Ghost visuals from replicated player state. It does not author combat outcomes or accept client-side fire notifications.
+
+## Animator parameters
+
+Add these parameters to the remote operator Animator Controller (names are configurable on `RECONCosmeticGhostPresentationRegistry`):
+
+| Parameter | Type | Purpose |
+|---|---|---|
+| `Speed` | Float | Smoothed planar speed in metres per second |
+| `MoveX` | Float | Smoothed local strafe blend, approximately -1 to +1 |
+| `MoveY` | Float | Smoothed local forward/back blend, approximately -1 to +1 |
+| `VerticalSpeed` | Float | Replicated vertical velocity |
+| `Grounded` | Bool | Ground contact |
+| `Crouched` | Bool | Tactical crouch stance |
+| `InCover` | Bool | Cover stance |
+| `CoverTransition` | Trigger | Replicated cover-corner transition sequence changed |
+| `Aiming` | Bool | Server-replicated aim state |
+| `Reloading` | Bool | Server-replicated reload state |
+| `Fire` | Trigger | Server-replicated shot sequence changed |
+| `WeaponType` | Int | Selected weapon category |
+| `Parachute` | Bool | Parachute presentation state |
+
+Blank parameter names disable their corresponding driver. If an Animator Controller uses different names, change the registry fields to match it.
+
+## Suggested controller layout
+
+- Use a 2D Freeform Directional or 2D Simple Directional blend tree driven by `MoveX` and `MoveY` for idle, forward, backward, and strafing clips.
+- Use `Speed` to select walk/run intensity or drive a separate locomotion blend.
+- Layer upper-body aiming and weapon handling over locomotion using `Aiming` and `WeaponType`.
+- Use `Reloading` as a reload state or upper-body override. Exit it when the bool becomes false.
+- Use the `Fire` trigger for a short firing/recoil pose. Keep muzzle flashes, audio and hit effects in their own presentation systems.
+- Keep crouch, cover, cover-corner, airborne and parachute states compatible with the locomotion layer; use Avatar Masks for upper-body weapon layers where appropriate.
+
+## Runtime notes
+
+Remote locomotion is estimated from successive interpolated Ghost positions, transformed into the avatar's local facing space and smoothed with a short damping window. It is a presentation estimate, not authoritative movement or anti-cheat data. The firing trigger is driven by the replicated server shot sequence, so a client cannot make other players see a confirmed shot merely by locally pressing fire.
+
+Imported operator prefabs need a valid Animator and a controller containing the configured parameters. Weapon prefabs still need valid hand sockets and suitable rigging. Configure and test the actual clips, transitions, Avatar Masks, and socket paths in Unity.
+
+This source change has not been compiled or run in Unity. Validate the Animator parameter names and transitions in the Editor, then test remote movement, aim, reload, weapon changes, and firing with at least two connected clients.
