@@ -54,7 +54,7 @@ This protects against overlapping writes, retries, delayed packets and two serve
 
 `DELETE /v1/matches/{matchId}/checkpoint?environmentId={environmentId}`
 
-Include the same server instance and generation fencing headers. Delete the checkpoint after the match completes. Return 200 or 204; 404 is treated as already deleted. A stale generation must receive HTTP 409/412 and must never delete a replacement server's checkpoint.
+Include the same server instance and generation fencing headers. Delete the checkpoint after the match completes. This operation deletes checkpoint data only; it does not close the match or stop the Edgegap deployment. The dedicated server separately reports the final result to `POST /v1/matches/{matchId}/complete`, which closes the match and queues active/pending deployments for provider shutdown. Return 200 or 204; 404 is treated as already deleted. A stale generation must receive HTTP 409/412 and must never delete a replacement server's checkpoint.
 
 The server reassignment heartbeat and authenticated client lookup routes are specified in [SERVER_REASSIGNMENT_AND_RECOVERY.md](SERVER_REASSIGNMENT_AND_RECOVERY.md).
 
