@@ -402,4 +402,150 @@ public sealed class RecoveryDatabaseIntegrationTests
         command.Parameters.AddWithValue("b", System.Text.Encoding.UTF8.GetBytes("{}"));
         return await command.ExecuteNonQueryAsync();
     }
+
+    [Fact]
+    public async Task EdgegapAllocationJournalBlocksDuplicatesAndAuditsOperatorResolution()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("RECON_TEST_DATABASE");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString),
+            "RECON_TEST_DATABASE must point to an isolated PostgreSQL test database.");
+        await using var dataSource = NpgsqlDataSource.Create(connectionString!);
+        await using var connection = await dataSource.OpenConnectionAsync();
+        var schemaPath = Path.Combine(AppContext.BaseDirectory, "schema.sql");
+        await using (var schema = new NpgsqlCommand(await File.ReadAllTextAsync(schemaPath), connection))
+            await schema.ExecuteNonQueryAsync();
+
+        var foundMatch = "edgegap_found_" + Guid.NewGuid().ToString("N");
+        var noneMatch = "edgegap_none_" + Guid.NewGuid().ToString("N");
+        const string rosterHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+        try
+        {
+            foreach (var match in new[] { foundMatch, noneMatch })
+            {
+                await using var insert = new NpgsqlCommand("""
+                    INSERT INTO recon_edgegap_allocations
+                      (match_id, roster_hash, status, created_at_utc, updated_at_utc)
+                    VALUES (@m,@r,'creating',now(),now())
+                    """, connection);
+                insert.Parameters.AddWithValue("m", match);
+                insert.Parameters.AddWithValue("r", rosterHash);
+                Assert.Equal(1, await insert.ExecuteNonQueryAsync());
+            }
+
+            await using (var duplicate = new NpgsqlCommand("""
+                INSERT INTO recon_edgegap_allocations
+                  (match_id, roster_hash, status, created_at_utc, updated_at_utc)
+                VALUES (@m,@r,'creating',now(),now())
+                ON CONFLICT (match_id) DO NOTHING
+                """, connection))
+            {
+                duplicate.Parameters.AddWithValue("m", foundMatch);
+                duplicate.Parameters.AddWithValue("r", rosterHash);
+                Assert.Equal(0, await duplicate.ExecuteNonQueryAsync());
+            }
+
+            await using (var markUncertain = new NpgsqlCommand("""
+                UPDATE recon_edgegap_allocations SET status='uncertain', updated_at_utc=now()
+                WHERE match_id=@m AND status='creating'
+                """, connection))
+            {
+                markUncertain.Parameters.AddWithValue("m", foundMatch);
+                Assert.Equal(1, await markUncertain.ExecuteNonQueryAsync());
+            }
+
+            await using (var resolveFound = new NpgsqlCommand("""
+                UPDATE recon_edgegap_allocations SET status='created',
+                  provider_request_id='edgegap-request-' || @suffix, updated_at_utc=now()
+                WHERE match_id=@m AND roster_hash=@r AND status='uncertain'
+                """, connection))
+            {
+                resolveFound.Parameters.AddWithValue("suffix", Guid.NewGuid().ToString("N"));
+                resolveFound.Parameters.AddWithValue("m", foundMatch);
+                resolveFound.Parameters.AddWithValue("r", rosterHash);
+                Assert.Equal(1, await resolveFound.ExecuteNonQueryAsync());
+            }
+
+            var requestId = "";
+            await using (var read = new NpgsqlCommand("""
+                SELECT provider_request_id FROM recon_edgegap_allocations WHERE match_id=@m
+                """, connection))
+            {
+                read.Parameters.AddWithValue("m", foundMatch);
+                requestId = (string)(await read.ExecuteScalarAsync())!;
+            }
+
+            await using (var audit = new NpgsqlCommand("""
+                INSERT INTO recon_edgegap_allocation_audit
+                  (match_id, operator_id, resolution, provider_request_id, evidence_reference, created_at_utc)
+                VALUES (@m,'operator-test','deployment-found',@id,'edgegap-dashboard-check',now())
+                """, connection))
+            {
+                audit.Parameters.AddWithValue("m", foundMatch);
+                audit.Parameters.AddWithValue("id", requestId);
+                Assert.Equal(1, await audit.ExecuteNonQueryAsync());
+            }
+
+            await using (var markNoneUncertain = new NpgsqlCommand("""
+                UPDATE recon_edgegap_allocations SET status='uncertain', updated_at_utc=now()
+                WHERE match_id=@m AND status='creating'
+                """, connection))
+            {
+                markNoneUncertain.Parameters.AddWithValue("m", noneMatch);
+                Assert.Equal(1, await markNoneUncertain.ExecuteNonQueryAsync());
+            }
+            await using (var resolveNone = new NpgsqlCommand("""
+                UPDATE recon_edgegap_allocations SET status='rejected', updated_at_utc=now()
+                WHERE match_id=@m AND status='uncertain'
+                """, connection))
+            {
+                resolveNone.Parameters.AddWithValue("m", noneMatch);
+                Assert.Equal(1, await resolveNone.ExecuteNonQueryAsync());
+            }
+            await using (var auditNone = new NpgsqlCommand("""
+                INSERT INTO recon_edgegap_allocation_audit
+                  (match_id, operator_id, resolution, provider_request_id, evidence_reference, created_at_utc)
+                VALUES (@m,'operator-test','no-deployment-confirmed',NULL,'edgegap-dashboard-no-deployment',now())
+                """, connection))
+            {
+                auditNone.Parameters.AddWithValue("m", noneMatch);
+                Assert.Equal(1, await auditNone.ExecuteNonQueryAsync());
+            }
+
+            await using (var mutation = new NpgsqlCommand("""
+                UPDATE recon_edgegap_allocation_audit SET evidence_reference='tampered'
+                WHERE match_id=@m
+                """, connection))
+            {
+                mutation.Parameters.AddWithValue("m", foundMatch);
+                await Assert.ThrowsAsync<PostgresException>(async () => await mutation.ExecuteNonQueryAsync());
+            }
+
+            await using (var verify = new NpgsqlCommand("""
+                SELECT
+                  (SELECT status FROM recon_edgegap_allocations WHERE match_id=@found),
+                  (SELECT status FROM recon_edgegap_allocations WHERE match_id=@none),
+                  (SELECT count(*) FROM recon_edgegap_allocation_audit WHERE match_id IN (@found,@none))
+                """, connection))
+            {
+                verify.Parameters.AddWithValue("found", foundMatch);
+                verify.Parameters.AddWithValue("none", noneMatch);
+                await using var reader = await verify.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("created", reader.GetString(0));
+                Assert.Equal("rejected", reader.GetString(1));
+                Assert.Equal(2L, reader.GetInt64(2));
+            }
+        }
+        finally
+        {
+            await using var cleanup = new NpgsqlCommand("""
+                DELETE FROM recon_edgegap_allocation_audit WHERE match_id IN (@found,@none);
+                DELETE FROM recon_edgegap_allocations WHERE match_id IN (@found,@none);
+                """, connection);
+            cleanup.Parameters.AddWithValue("found", foundMatch);
+            cleanup.Parameters.AddWithValue("none", noneMatch);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+    }
 }
