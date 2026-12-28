@@ -60,4 +60,16 @@ assert.match(cloudCode, /client-controlled and spoofable/,
   "Placement hints must remain explicitly documented as untrusted");
 
 
+
+const placementProvider = readFileSync(
+  "Assets/Scripts/RECON/Networking/RECONPlacementHintProvider.cs", "utf8");
+assert.match(placementProvider, /GetPlacementIPv4Async\(bool playerConsented\)/,
+  "Placement hint collection must require explicit player consent");
+assert.match(placementProvider, /uri\.Scheme != Uri\.UriSchemeHttps/,
+  "Placement hint endpoint must require HTTPS");
+assert.match(placementProvider, /TryParsePublicIPv4/,
+  "Placement hint provider must validate public IPv4 syntax");
+assert.match(placementProvider, /client-controlled and spoofable/,
+  "Placement hint provider must prohibit identity/admission use");
+
 console.log("RECON Cloud Code syntax/contract checks passed.");
