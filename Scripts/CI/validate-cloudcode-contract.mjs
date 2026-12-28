@@ -680,9 +680,9 @@ assert.match(cosmeticPresentationSystem, /SelectedWeaponType[\s\S]*cosmetics\.We
   "Equipped weapon and parachute cosmetics must be routed from replicated Ghost state");
 assert.match(cosmeticPresentationRegistry, /SyncAnimator[\s\S]*SetFloat[\s\S]*SetBool[\s\S]*SetInteger/,
   "Operator animation parameters must be driven from replicated movement and weapon state");
-assert.match(cosmeticPresentationRegistry, /SyncWeapon[\s\S]*weaponSocketPath[\s\S]*defaultWeaponPrefab/,
+assert.match(cosmeticPresentationRegistry, /weaponSocketPath[\s\S]*defaultWeaponPrefab[\s\S]*SyncWeapon/,
   "Selected weapon visual must attach to the configured hand socket");
-assert.match(cosmeticPresentationRegistry, /SyncParachute[\s\S]*parachuteSocketPath[\s\S]*defaultParachutePrefab/,
+assert.match(cosmeticPresentationRegistry, /parachuteSocketPath[\s\S]*defaultParachutePrefab[\s\S]*SyncParachute/,
   "Parachute visual must attach only while the replicated parachute state is active");
 assert.match(cosmeticPresentationRegistry, /Animator\.StringToHash[\s\S]*FindSocket/,
   "Animator parameter hashes and explicit rig attachment sockets must be configurable");
