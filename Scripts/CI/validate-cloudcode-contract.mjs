@@ -686,3 +686,41 @@ assert.match(cosmeticPresentationRegistry, /parachuteSocketPath[\s\S]*defaultPar
   "Parachute visual must attach only while the replicated parachute state is active");
 assert.match(cosmeticPresentationRegistry, /FindSocket[\s\S]*Animator\.StringToHash/,
   "Animator parameter hashes and explicit rig attachment sockets must be configurable");
+
+
+const combatVisualRegistry = readFileSync(
+  "Assets/Scripts/RECON/RECONCombatVisualPresentationRegistry.cs", "utf8");
+const combatVisualSystem = readFileSync(
+  "Assets/RECON/Entities/RECONCombatVisualPresentationSystem.cs", "utf8");
+const cosmeticGhostRegistrySource = readFileSync(
+  "Assets/Scripts/RECON/RECONCosmeticGhostPresentationRegistry.cs", "utf8");
+const weaponComponents = readFileSync(
+  "Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const serverWeaponSystem = readFileSync(
+  "Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+assert.match(weaponComponents, /ShotSequence[\\s\\S]*ImpactSequence[\\s\\S]*ImpactKind[\\s\\S]*ImpactX[\\s\\S]*ImpactY[\\s\\S]*ImpactZ/,
+  "Combat presentation must consume the replicated authoritative shot and impact event fields");
+assert.match(serverWeaponSystem, /weaponState\\.ShotSequence\\+\\+/,
+  "Only a server-confirmed shot may increment the replicated shot sequence");
+assert.match(serverWeaponSystem, /weaponState\\.ImpactSequence\\+\\+/,
+  "Only a server ray hit may increment the replicated impact sequence");
+assert.match(combatVisualSystem, /WorldSystemFilterFlags\\.ClientSimulation[\\s\\S]*PresentationSystemGroup/,
+  "Combat effects must run only in client presentation");
+assert.match(combatVisualSystem, /GhostOwnerIsLocal/,
+  "First-person weapon presentation must be restricted to the locally owned Ghost");
+assert.match(combatVisualSystem, /ShotSequence[\\s\\S]*ImpactSequence[\\s\\S]*DamageFeedbackSequence/,
+  "Shot, impact and damage visuals must be driven by replicated event counters");
+assert.match(combatVisualRegistry, /ProcessShot[\\s\\S]*SpawnAttached[\\s\\S]*muzzleFlashPrefab/,
+  "Confirmed shots must trigger optional muzzle-flash and shell-ejection effects");
+assert.match(combatVisualRegistry, /ProcessImpact[\\s\\S]*ImpactKind[\\s\\S]*worldImpactPrefab/,
+  "Impact effects must use the server-reported impact location and kind");
+assert.match(combatVisualRegistry, /ProcessDamage[\\s\\S]*hitReactionTrigger/,
+  "Damage feedback must trigger client-only hit-reaction animation");
+assert.match(combatVisualRegistry, /CurrentView==CameraPerspectiveController\\.ViewMode\\.FirstPerson/,
+  "First-person weapon models must only appear for the local first-person camera");
+assert.match(combatVisualRegistry, /firstPersonWeaponBindings[\\s\\S]*ResolveWeaponPrefab/,
+  "First-person weapon models must support per-weapon prefab bindings with cosmetic fallback");
+assert.match(cosmeticGhostRegistrySource, /SetPlayerVisualVisible[\\s\\S]*TriggerAnimator[\\s\\S]*ResolveWeaponPrefab/,
+  "Combat visuals must reuse the existing cosmetic Ghost proxy and weapon attachments");
+assert.match(combatVisualSystem, /if\\(!eventStates\\.TryGetValue[\\s\\S]*ShotSequence=weapon\\.ShotSequence/,
+  "Newly observed Ghosts must baseline event counters rather than replay historical combat effects");

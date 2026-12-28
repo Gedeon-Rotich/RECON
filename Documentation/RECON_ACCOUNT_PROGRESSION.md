@@ -62,3 +62,14 @@ No XP has been awarded to live accounts by this source change. Cosmetics, premiu
 - Bind weapon-skin catalog item IDs to visual prefabs and compatible weapon types. Bind parachute item IDs to parachute prefabs. Visual prefabs must not contain colliders, Ghost components or gameplay scripts.
 - Banner/emblem display, animation-event reload/fire poses, IK, rig retargeting, LOD, pooling and Android performance optimization remain outstanding.
 - Not compiled in Unity or tested with imported rigs, Animator Controllers, Android hardware or live multiplayer.
+
+
+## Server-confirmed combat presentation
+- Client-only `RECONCombatVisualPresentationSystem` consumes the Ghost-replicated weapon shot/impact sequences and victim damage/armor-break sequences. It does not read the local fire button to decide whether to show a confirmed shot.
+- The server increments `ShotSequence` only after accepting a shot and increments `ImpactSequence` only when the authoritative ray hits a collider. The client renders muzzle flashes, optional shell ejection and positional shot audio from the confirmed shot; impact VFX/audio use the server-reported hit position and impact kind.
+- Reload start/end transitions drive configurable reload trigger/bool parameters. Victim damage feedback drives configurable hit-reaction and armor-break triggers. Imported Animator Controllers must contain the configured parameter names.
+- Add one `RECONCombatVisualPresentationRegistry` to the gameplay scene. Assign the existing cosmetic presentation registry, the local `CameraPerspectiveController`, and a camera-child first-person weapon socket. Bind first-person weapon prefabs by weapon type; if a binding is absent, the registry falls back to the equipped third-person weapon prefab.
+- In first-person view, the local third-person proxy is hidden and a first-person weapon model is shown only for the locally owned Ghost. Remote players remain third-person. Assign optional muzzle-flash, shell-ejection, flesh-impact and world-impact prefabs; use rig-relative `MuzzleSocket` and `ShellSocket` paths where present. Missing effects are safely ignored.
+- Effects and viewmodels are presentation-only. Do not add colliders, Ghost components, damage scripts or gameplay authority to these prefabs. Shot, impact and damage state remains server-authoritative.
+- The presentation bridge baselines event counters when a Ghost first appears, preventing old events from replaying on late join or reconnect. If multiple events arrive between snapshots, the current implementation renders one presentation event for the newest sequence.
+- This is a source-level integration only. It has not been compiled in Unity, tested against imported rigs/Animator Controllers, profiled on Android, or validated in a live multiplayer match. Camera assignment, weapon sockets, clips and VFX prefabs must be configured in the Inspector.

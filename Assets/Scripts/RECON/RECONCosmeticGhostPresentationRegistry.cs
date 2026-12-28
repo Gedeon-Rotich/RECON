@@ -91,6 +91,31 @@ namespace RECON
             SyncParachute(instance,parachuteId,parachuteVisible);
         }
 
+        public GameObject ResolveWeaponPrefab(int skinId,int weaponType)
+            => Resolve(weaponSkins,skinId,weaponType)??defaultWeaponPrefab;
+
+        public Transform GetWeaponVisualRoot(Entity player)
+            => instances.TryGetValue(player,out var instance)&&instance.weapon!=null
+                ? instance.weapon.transform : null;
+
+        public void SetPlayerVisualVisible(Entity player,bool visible)
+        {
+            if(instances.TryGetValue(player,out var instance)&&instance.root!=null&&instance.root.activeSelf!=visible)
+                instance.root.SetActive(visible);
+        }
+
+        public void TriggerAnimator(Entity player,string triggerName)
+        {
+            if(string.IsNullOrWhiteSpace(triggerName)||!instances.TryGetValue(player,out var instance)||instance.animator==null)return;
+            instance.animator.SetTrigger(Animator.StringToHash(triggerName));
+        }
+
+        public void SetAnimatorBool(Entity player,string parameterName,bool value)
+        {
+            if(string.IsNullOrWhiteSpace(parameterName)||!instances.TryGetValue(player,out var instance)||instance.animator==null)return;
+            instance.animator.SetBool(Animator.StringToHash(parameterName),value);
+        }
+
         public void RemoveMissing(HashSet<Entity> livePlayers)
         {
             var stale=new List<Entity>();
@@ -119,7 +144,7 @@ namespace RECON
             if(instance.weapon!=null)Destroy(instance.weapon);
             instance.weapon=null;instance.weaponSkinId=skinId;instance.weaponType=weaponType;
             if(weaponType<=0||instance.model==null)return;
-            var prefab=Resolve(weaponSkins,skinId,weaponType)??defaultWeaponPrefab;
+            var prefab=ResolveWeaponPrefab(skinId,weaponType);
             var socket=FindSocket(instance.model.transform,weaponSocketPath);
             if(prefab!=null&&socket!=null)instance.weapon=Instantiate(prefab,socket,false);
         }
