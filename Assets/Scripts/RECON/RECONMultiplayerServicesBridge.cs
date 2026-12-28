@@ -296,25 +296,20 @@ namespace RECON
         {
             if (currentSession == null)
                 return Complete(false, "Join an online party before changing placement privacy.");
+            if (isBusy)
+                return Complete(false, "Another online party operation is already running.");
 
-            if (!consent)
+            isBusy = true;
+            try
             {
-                localPlacementConsent = false;
-                try
+                if (!consent)
                 {
+                    localPlacementConsent = false;
                     await ClearLocalPlacementHintPropertyAsync(true);
                     PublishPartyRoster();
                     return Complete(true, "Placement sharing withdrawn. You must opt in again before matchmaking.");
                 }
-                catch (Exception exception)
-                {
-                    Debug.LogException(exception, this);
-                    return Complete(false, "Could not clear the placement hint. Stay in the party and retry withdrawal.");
-                }
-            }
 
-            try
-            {
                 if (placementHintProvider == null)
                     placementHintProvider = FindFirstObjectByType<RECONPlacementHintProvider>();
                 if (placementHintProvider == null)
@@ -333,7 +328,11 @@ namespace RECON
             {
                 localPlacementConsent = false;
                 Debug.LogException(exception, this);
-                return Complete(false, "Could not enable placement sharing: " + exception.Message);
+                return Complete(false, "Could not update placement privacy: " + exception.Message);
+            }
+            finally
+            {
+                isBusy = false;
             }
         }
 
