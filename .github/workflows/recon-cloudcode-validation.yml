@@ -12,6 +12,7 @@ on:
       - "Assets/Scripts/RECON/RECONMatchReconnectHUD.cs"
       - "Assets/Scripts/RECON/RECONPostMatchReturnCoordinator.cs"
       - "Assets/RECON/Entities/RECONConnectionApprovalSystems.cs"
+      - "Assets/RECON/Entities/RECONServerRecoveryHeartbeatSystem.cs"
       - "Assets/RECON/Entities/RECONServerAdmissionBootstrapSystem.cs"
       - "Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs"
       - "Assets/RECON/Entities/RECONServerAircraftDeploymentSystem.cs"
