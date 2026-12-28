@@ -295,4 +295,21 @@ assert.match(gameplayHud, /if \(hasEcsSnapshot\)[\s\S]*ALIVE  " \+ Mathf\.Max\(0
 assert.doesNotMatch(gameplayHud, /;\\n\s*(?:if|ammoText\.text)/,
   "Gameplay HUD source must not contain escaped newline tokens outside C# string literals");
 
+const admissionBootstrap = readFileSync(
+  "Assets/RECON/Entities/RECONServerAdmissionBootstrapSystem.cs", "utf8");
+const rosterParser = readFileSync(
+  "Assets/RECON/Entities/RECONMatchmakerRosterParser.cs", "utf8");
+assert.match(rosterParser, /MaximumMatchPlayers = 100/,
+  "The trusted Matchmaker roster parser must enforce the hard 100-player ceiling");
+assert.match(admissionBootstrap, /RECONPlayerSpawner[\s\S]*PlayerPrefab[\s\S]*RECONMatchConfig/,
+  "Dedicated-server startup must load capacity limits from the baked player Ghost");
+assert.match(admissionBootstrap, /matchConfig\.MaximumPlayers[\s\S]*MaximumMatchPlayers/,
+  "Dedicated-server startup must reject baked capacity above the hard 100-player ceiling");
+assert.match(admissionBootstrap, /entries\.Length < matchConfig\.MinimumPlayers/,
+  "Dedicated-server startup must reject rosters too small to start a Battle Royale");
+assert.match(admissionBootstrap, /entries\.Length > matchConfig\.MaximumPlayers/,
+  "Dedicated-server startup must reject rosters larger than the baked match capacity");
+assert.match(admissionBootstrap, /Server player Ghost or its baked RECONMatchConfig is missing/,
+  "Dedicated-server startup must fail closed when authoritative capacity configuration is missing");
+
 console.log("RECON Cloud Code, assignment, and party recovery contract checks passed.");
