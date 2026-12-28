@@ -378,7 +378,11 @@ assert.match(recommissionDuel, /firstFlow\.FlowState = RecommissionActive[\s\S]*
   "Recommission pairing must activate both duelists");
 assert.match(recommissionDuel, /DuelTimeRemaining[\s\S]*ReturnToLobby[\s\S]*ReturnSkyfall/,
   "Recommission must resolve knockout, ring-out and timeout outcomes");
-assert.match(lobbyReturnController, /GhostOwnerIsLocal[\s\S]*FlowState != 6[\s\S]*ReturnToPartyFromReconnect/,
-  "The local client must route server ReturnToLobby state into persistent party return");
+assert.match(lobbyReturnController, /ComponentType\.ReadOnly<GhostOwnerIsLocal>/,
+  "The elimination return controller must monitor only the local owned Ghost");
+assert.match(lobbyReturnController, /FlowState != 6/,
+  "The elimination return controller must wait for the server ReturnToLobby state");
+assert.match(lobbyReturnController, /ReturnToPartyFromReconnect\(\)/,
+  "The elimination return controller must invoke the persistent party-return flow");
 
 console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission arena, duel and elimination-flow contract checks passed.");
