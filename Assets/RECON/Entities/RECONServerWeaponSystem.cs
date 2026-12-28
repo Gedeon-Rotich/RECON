@@ -131,6 +131,17 @@ namespace RECON.Entities
                     continue;
                 }
 
+                // Validate lean continuously, not only when firing, so the replicated camera
+                // state cannot remain leaned when no suitable cover exists.
+                int requestedLean = command.AimHeld
+                    ? math.clamp((int)command.LeanDirection, -1, 1) : 0;
+                float3 bodyRight = math.normalizesafe(math.mul(
+                    transform.ValueRO.Rotation, new float3(1f, 0f, 0f)));
+                bool hasSideCover = requestedLean != 0 && HasNearbyCoverOnLeanSide(
+                    collisionWorld, shooterEntity, transform.ValueRO.Position, bodyRight, requestedLean);
+                int acceptedLean = hasSideCover ? requestedLean : 0;
+                movementState.ValueRW.LeanDirection = (sbyte)acceptedLean;
+
                 // Complete reloads on the server clock. Client timers are never trusted.
                 if (weaponState.IsReloading && now >= weaponState.ReloadEndTime)
                 {
@@ -213,11 +224,6 @@ namespace RECON.Entities
                     // Server derives muzzle origin from authoritative crouch and lean state.
                     float3 bodyRight = math.normalizesafe(math.mul(
                         transform.ValueRO.Rotation, new float3(1f, 0f, 0f)));
-                    int requestedLean = math.clamp((int)movementState.ValueRO.LeanDirection, -1, 1);
-                    bool hasSideCover = requestedLean != 0 && HasNearbyCoverOnLeanSide(
-                        collisionWorld, shooterEntity, transform.ValueRO.Position, bodyRight, requestedLean);
-                    int acceptedLean = hasSideCover ? requestedLean : 0;
-                    movementState.ValueRW.LeanDirection = (sbyte)acceptedLean;
                     float3 origin = transform.ValueRO.Position +
                         new float3(0f, movementState.ValueRO.IsCrouching ? 1.05f : 1.45f, 0f) +
                         bodyRight * (acceptedLean * 0.22f);
