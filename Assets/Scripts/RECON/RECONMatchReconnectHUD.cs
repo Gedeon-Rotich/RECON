@@ -208,6 +208,8 @@ namespace RECON
             }
 
             SetVisible(true);
+            if (retryButton != null)
+                retryButton.gameObject.SetActive(false);
             if (titleText != null)
                 titleText.text = state == RECONServerConnectionState.Failed
                     ? "MATCH CONNECTION LOST"
@@ -352,10 +354,7 @@ namespace RECON
 
         private void HandleReturnToPartyPressed()
         {
-            bool startupRecovery = isStartupRecoveryOverlay && matchmakingClient != null && matchmakingClient.IsRecoveringSavedActiveMatch;
-            if (returnCoordinator == null ||
-                (!startupRecovery && (connectionManager == null || !connectionManager.HasReconnectableMatch)) ||
-                !returnCoordinator.CanReturnToParty)
+            if (returnCoordinator == null || !returnCoordinator.CanReturnToParty)
                 return;
 
             // The coordinator stops local retries, records the party return, and
