@@ -124,6 +124,10 @@ Before enabling recovery, the Edgegap app version must:
 The Edgegap API token uses the provider's `Authorization: token <token>` scheme. The coordinator's server API uses its own `Authorization: Bearer <token>` scheme. These are separate credentials with separate privileges.
 
 
+## Match allocation integration
+
+See [`Documentation/EDGEGAP_MATCH_ALLOCATION.md`](../../Documentation/EDGEGAP_MATCH_ALLOCATION.md) for the verified Edgegap deployment API contract, secure end-to-end sequence, operational safeguards, and the remaining trusted-roster/IP handoff prerequisite. The coordinator's existing Edgegap deployment methods currently support recovery allocations; do not treat them as a completed initial matchmaking allocation pipeline.
+
 ## Container deployment preparation
 
 Starter files are included in `compose.yaml` and `.env.example`. Copy the example to an untracked `.env`, replace every placeholder with fresh secrets, then run `docker compose up --build -d`. Inspect logs with `docker compose logs -f coordinator`.
