@@ -25,11 +25,11 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 - The saved hint is cleared after an authenticated lookup confirms the match is closed, or when the player explicitly returns to the party. Transient lookup failures retain the hint for a later retry.
 - Anonymous Authentication is suitable only for development/device continuity. Before release, link the player's durable account; reinstalling the app or clearing app data can lose anonymous identity and local PlayerPrefs.
 
-## Reconnect overlay
+## Recovery overlays
 
-- Add `RECONMatchReconnectHUD` to an active GameObject in the gameplay scene. It finds the `RECONMatchConnectionManager` and `RECONPostMatchReturnCoordinator` if Inspector references are not assigned.
-- The overlay creates its own screen-space Canvas, dark blocking panel, status message, retry counter and return button. It is shown only after a player has successfully connected to a match and then enters reconnect / failure states.
-- The HUD listens to connection-state, attempt-started and retry-exhausted events. It does not change gameplay state or grant extra retries.
+- Add `RECONMatchReconnectHUD` to an active GameObject in the startup/gameplay scene. It finds the `RECONMatchConnectionManager`, `RECONMatchmakingClient` and `RECONPostMatchReturnCoordinator` if Inspector references are not assigned. Keep the object alive while startup recovery runs.
+- The overlay creates its own screen-space Canvas, dark blocking panel, status message and action buttons. It covers both startup recovery after app restart and unexpected transport loss during an active match.
+- The HUD listens to matchmaking-client and connection-manager state events. During app-start recovery it displays secure lookup progress, offers RETRY RECOVERY after transient failure, and offers RETURN TO PARTY only when party membership is available. During an active match it displays the reconnect attempt counter and exhaustion state.
 - The **RETURN TO PARTY** button appears only after the configured retry limit is exhausted (or automatic retries are disabled). It intentionally disconnects locally, then calls `RECONPostMatchReturnCoordinator.ReturnToPartyFromReconnect()`.
 - The return coordinator records the player's `recon_returned` party property and restores the lobby HUD. It does not shut down the dedicated server or clear the shared assignment until the host confirms all current party members have returned.
 - The overlay creates a legacy UGUI EventSystem only when the scene has none. If the project uses a custom Input System UI module, keep the project's EventSystem and assign it in the scene; the HUD will reuse it.
@@ -48,7 +48,7 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 ## Important limitations
 
 - This is a bounded best-effort reconnect, not a guarantee that every disconnect can be recovered. The dedicated server must still be alive and the player must reconnect before the lease and attempt limits expire.
-- The current automatic retry policy is two attempts, with delays based on the configured 2-second base and 6-second maximum. A future UI should expose the reconnect state and the exhaustion event.
+- The in-match reconnect overlay exposes the reconnect state, attempt counter, retry exhaustion and return-to-party action. The app-start recovery overlay also shows secure lookup progress and offers RETRY RECOVERY or RETURN TO PARTY after a failed lookup when party membership is available.
 - The current snapshot is held in the live dedicated server's admission roster. It survives a client transport interruption, but not a dedicated-server process crash. Server crash recovery remains a separate durable checkpoint / replacement-server flow.
 - The server endpoint and generation are not persisted on the client. The app stores only a non-secret match ID hint and re-resolves the assignment through authenticated Cloud Code after restart. This can recover a client process restart only while the original server remains available and the existing server-side reconnect lease is still valid; it does not extend the lease or restore an eliminated/expired roster entry.
 - If the player is eliminated while disconnected, reconnect is intentionally refused; reconnect must never resurrect an eliminated player.
