@@ -65,7 +65,9 @@ namespace RECON
         public event Action<IReadOnlyList<RECONOnlinePartyMember>, string, string, string> OnPartyRosterChanged;
         public event Action<int, int> OnPartySettingsChanged;
         public event Action<RECONMatchServerAssignment> OnMatchAssignmentReceived;
+        public event Action<string> OnPartyMatchPhaseChanged;
         private string lastPublishedAssignmentKey = string.Empty;
+        private const string MatchPhasePropertyKey = "recon_match_phase";
 
         public bool HasPartySession => currentSession != null;
         public bool IsCurrentPlayerSessionHost => currentSession != null && currentSession.IsHost;
@@ -539,6 +541,7 @@ namespace RECON
         {
             PublishPartySettings();
             PublishPartyRoster();
+            PublishMatchPhase();
             PublishMatchAssignment();
         }
 
@@ -546,6 +549,7 @@ namespace RECON
         {
             PublishPartyRoster();
             PublishPartySettings();
+            PublishMatchPhase();
             PublishMatchAssignment();
             SetStatus("Party host changed. Current party leader: " +
                 (string.IsNullOrWhiteSpace(newHostId) ? "updating..." : newHostId));
@@ -681,6 +685,7 @@ namespace RECON
                 host.SetProperty("recon_match_id", new SessionProperty(string.Empty, VisibilityOptions.Member));
                 host.SetProperty("recon_server_ip", new SessionProperty(string.Empty, VisibilityOptions.Member));
                 host.SetProperty("recon_server_port", new SessionProperty("0", VisibilityOptions.Member));
+                host.SetProperty(MatchPhasePropertyKey, new SessionProperty("idle", VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
                 lastPublishedAssignmentKey = string.Empty;
                 PublishMatchAssignment();
@@ -859,6 +864,7 @@ namespace RECON
                 host.SetProperty("recon_match_id", new SessionProperty(matchId, VisibilityOptions.Member));
                 host.SetProperty("recon_server_ip", new SessionProperty(normalizedIp, VisibilityOptions.Member));
                 host.SetProperty("recon_server_port", new SessionProperty(externalUdpPort.ToString(), VisibilityOptions.Member));
+                host.SetProperty(MatchPhasePropertyKey, new SessionProperty("assigned", VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
                 PublishMatchAssignment();
                 SetStatus("Match server assigned. Joining squad...");
@@ -883,6 +889,7 @@ namespace RECON
                 host.SetProperty("recon_match_id", new SessionProperty(string.Empty, VisibilityOptions.Member));
                 host.SetProperty("recon_server_ip", new SessionProperty(string.Empty, VisibilityOptions.Member));
                 host.SetProperty("recon_server_port", new SessionProperty("0", VisibilityOptions.Member));
+                host.SetProperty(MatchPhasePropertyKey, new SessionProperty("idle", VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
                 lastPublishedAssignmentKey = string.Empty;
                 return true;
@@ -892,6 +899,44 @@ namespace RECON
                 Debug.LogException(exception, this);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Writes a party-visible matchmaking coordination hint. This is display-only:
+        /// Cloud Code verifies tickets and the dedicated server controls gameplay state.
+        /// </summary>
+        public async Task<bool> PublishMatchPhaseAsync(string phase)
+        {
+            if (currentSession == null || !currentSession.IsHost)
+                return false;
+            if (phase != "idle" && phase != "searching" && phase != "assigned" &&
+                phase != "reconciling" && phase != "returning")
+                return false;
+            try
+            {
+                IHostSession host = currentSession.AsHost();
+                host.SetProperty(MatchPhasePropertyKey, new SessionProperty(phase, VisibilityOptions.Member));
+                await host.SavePropertiesAsync();
+                PublishMatchPhase();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                SetStatus("Could not synchronize party matchmaking status: " + exception.Message);
+                return false;
+            }
+        }
+
+        private void PublishMatchPhase()
+        {
+            if (currentSession == null)
+                return;
+            string phase = "idle";
+            if (currentSession.Properties.TryGetValue(MatchPhasePropertyKey, out var phaseProperty) &&
+                !string.IsNullOrWhiteSpace(phaseProperty.Value))
+                phase = phaseProperty.Value;
+            OnPartyMatchPhaseChanged?.Invoke(phase);
         }
 
         private void PublishMatchAssignment()
@@ -923,7 +968,8 @@ namespace RECON
             {
                 MatchId = matchId,
                 ServerIp = normalizedIp,
-                ExternalUdpPort = port
+                ExternalUdpPort = port,
+                Generation = 1
             });
         }
 
@@ -1016,6 +1062,7 @@ namespace RECON
             OnOperationCompleted = null;
             OnPartyRosterChanged = null;
             OnPartySettingsChanged = null;
+            OnPartyMatchPhaseChanged = null;
             localPlacementConsent = false;
             UnsubscribeFromSession();
         }
