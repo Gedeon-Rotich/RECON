@@ -93,6 +93,27 @@ namespace RECON.Entities
             runtime.ExpectedPlayers = expectedPlayers;
             runtime.RosterReady = expectedPlayers > 0 && registered == expectedPlayers;
 
+            // Defence in depth: never let an unexpected Ghost or admission-roster entry
+            // push a running server beyond the baked player cap.
+            if (registered > config.MaximumPlayers || expectedPlayers > config.MaximumPlayers)
+            {
+                runtime.State = Completed;
+                runtime.WinnerNetworkId = 0;
+                runtime.ParticipantsAtStart = 0;
+                runtime.RosterReady = false;
+                if (SystemAPI.TryGetSingletonEntity<RECONMatchAdmissionConfig>(out var invalidRosterEntity) &&
+                    state.EntityManager.HasComponent<RECONAdmissionRosterStatus>(invalidRosterEntity))
+                {
+                    var invalidRosterStatus = state.EntityManager.GetComponentData<RECONAdmissionRosterStatus>(invalidRosterEntity);
+                    invalidRosterStatus.State = 3;
+                    state.EntityManager.SetComponentData(invalidRosterEntity, invalidRosterStatus);
+                }
+
+                for (int i = 0; i < entities.Length; i++)
+                    runtimeLookup[entities[i]] = runtime;
+                return;
+            }
+
             float deltaTime = SystemAPI.Time.DeltaTime;
             runtime.AlivePlayers = alive;
 
