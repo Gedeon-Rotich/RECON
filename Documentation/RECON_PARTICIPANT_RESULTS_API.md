@@ -26,6 +26,10 @@ The API requires the number of rows to equal participantsAtStart, rejects duplic
 
 This route requires the recovery lookup service token. Cloud Code must authenticate the requesting Unity player and only query that caller's own player ID. The token must never be shipped in the Android client. History includes completed matches only and returns the player's squad, combat statistics, elimination data, winner flag, placement field, match sequence and aggregate survivor counts.
 
+## Unity client access
+
+`Assets/Scripts/RECON/RECONMatchHistoryClient.cs` calls the `GetMyMatchHistory` Cloud Code module endpoint without sending a player ID. It checks the returned identity against the locally authenticated Unity Player ID and exposes `OnHistoryLoaded` / `OnHistoryError` events for the lobby or profile UI. It currently retrieves the 20 most recent completed matches; a dedicated history screen and pagination remain separate UI work.
+
 ## Current integration boundary
 
 The dedicated-server publisher now serializes the server-captured `RECONMatchParticipantResult` buffer and submits it before calling the match-completion endpoint. It retries the exact participant batch idempotently if completion reporting must be retried. A started match will not be closed if the captured participant count does not equal the match-start roster count. The Cloud Code authenticated history wrapper remains to be wired and deployed. Placement is deliberately stored as zero until deterministic ranking/tie-break rules are implemented.

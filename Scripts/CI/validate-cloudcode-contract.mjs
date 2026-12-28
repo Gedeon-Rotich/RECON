@@ -567,4 +567,11 @@ assert.match(historyModuleSource, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_C
 const historyFunction = historyModuleSource.slice(historyModuleSource.indexOf('[CloudCodeFunction("GetMyMatchHistory")'), historyModuleSource.indexOf("private static bool IsSafePlayerId"));
 assert.doesNotMatch(historyFunction, /string playerId|playerId\s*,/,
   "History function must not accept a caller-selected player ID");
-console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, and authenticated history checks passed.");
+const historyClient = readFileSync("Assets/Scripts/RECON/RECONMatchHistoryClient.cs", "utf8");
+assert.match(historyClient, /CallModuleEndpointAsync<RECONPlayerMatchHistoryResponse>[\s\S]*moduleName, endpointName, args/,
+  "The Unity client must call the authenticated Cloud Code history module");
+assert.match(historyClient, /No player ID is sent[\s\S]*AuthenticationService\.Instance\.PlayerId/,
+  "The client must not choose a player ID for history queries");
+assert.match(historyClient, /response\.playerId, authenticatedPlayerId/,
+  "The client must reject history belonging to another authenticated player");
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, and authenticated history client checks passed.");
