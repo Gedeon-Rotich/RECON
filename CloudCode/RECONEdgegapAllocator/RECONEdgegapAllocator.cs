@@ -169,8 +169,10 @@ public sealed class RECONEdgegapAllocator(
                 }
 
                 var requestId = idElement.GetString()!;
-                await CallJournalAsync(journalUri, journalToken, "complete",
+                var completed = await CallJournalAsync(journalUri, journalToken, "complete",
                     new { matchId = request.MatchId, rosterHash, providerRequestId = requestId });
+                if (completed.Status != "created" || completed.RequestId != requestId)
+                    throw new InvalidOperationException("The Edgegap request ID could not be durably committed to the allocation journal.");
                 logger.LogInformation("Edgegap deployment request journaled for match {MatchId}", request.MatchId);
                 return CreatedResponse(requestId, request.MatchId, portName);
             }
@@ -304,7 +306,7 @@ public sealed class RECONEdgegapAllocator(
         var status = root.TryGetProperty("status", out var state) ? state.GetString() ?? "unknown" : "unknown";
         var requestId = root.TryGetProperty("requestId", out var id) ? id.GetString() : null;
         var started = root.TryGetProperty("started", out var began) && began.ValueKind == JsonValueKind.True;
-        if (!response.IsSuccessStatusCode)
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Conflict)
             throw new InvalidOperationException("Trusted allocation journal rejected the " + action +
                 " transition (HTTP " + (int)response.StatusCode + ", state " + status + ").");
         return new JournalResult(status, requestId, started);
