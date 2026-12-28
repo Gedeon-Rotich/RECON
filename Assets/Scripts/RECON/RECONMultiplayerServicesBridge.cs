@@ -49,6 +49,8 @@ namespace RECON
         private bool isBusy;
         private bool servicesReady;
         private string lastStatusMessage = string.Empty;
+        private NetworkReachability lastInternetReachability;
+        private float lastAutomaticReconnectAttempt = -100f;
 
         public bool IsBusy => isBusy;
         public bool IsServicesReady => servicesReady;
@@ -72,8 +74,44 @@ namespace RECON
 
         private async void Start()
         {
+            lastInternetReachability = Application.internetReachability;
             if (await InitializeAsync())
                 await TryReconnectToSavedPartyAsync();
+        }
+
+        private void Update()
+        {
+            NetworkReachability currentReachability = Application.internetReachability;
+            if (lastInternetReachability == NetworkReachability.NotReachable &&
+                currentReachability != NetworkReachability.NotReachable)
+                TryStartAutomaticCurrentSessionReconnect();
+
+            lastInternetReachability = currentReachability;
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (hasFocus)
+                TryStartAutomaticCurrentSessionReconnect();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (!paused)
+                TryStartAutomaticCurrentSessionReconnect();
+        }
+
+        private void TryStartAutomaticCurrentSessionReconnect()
+        {
+            if (currentSession == null || isBusy)
+                return;
+
+            float now = Time.realtimeSinceStartup;
+            if (now - lastAutomaticReconnectAttempt < 8f)
+                return;
+
+            lastAutomaticReconnectAttempt = now;
+            _ = TryReconnectCurrentPartyAsync();
         }
 
         private string CurrentPartySessionPreferenceKey
@@ -237,6 +275,84 @@ namespace RECON
                 isBusy = false;
                 OnStatusChanged?.Invoke(lastStatusMessage);
             }
+        }
+
+        /// <summary>
+        /// Re-establishes the existing session transport after a temporary
+        /// network interruption while this app process is still running.
+        /// </summary>
+        public async Task<bool> TryReconnectCurrentPartyAsync()
+        {
+            if (currentSession == null)
+                return await TryReconnectToSavedPartyAsync();
+            if (isBusy)
+                return Complete(false, "Another online party operation is already running.");
+
+            isBusy = true;
+            SetStatus("Restoring your online party connection...");
+            try
+            {
+                await currentSession.ReconnectAsync();
+                PublishPartyRoster();
+                PublishPartySettings();
+                PublishMatchAssignment();
+                string message = "Your online party connection is restored.";
+                SetStatus(message);
+                OnJoinCodeAvailable?.Invoke(currentSession.Code);
+                OnOperationCompleted?.Invoke(true, message);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                try
+                {
+                    var joinedSessionIds = await MultiplayerService.Instance.GetJoinedSessionIdsAsync();
+                    bool isStillMember = false;
+                    foreach (string joinedSessionId in joinedSessionIds)
+                    {
+                        if (string.Equals(joinedSessionId, currentSession.Id, StringComparison.Ordinal))
+                        {
+                            isStillMember = true;
+                            break;
+                        }
+                    }
+
+                    if (!isStillMember)
+                    {
+                        UnsubscribeFromSession();
+                        currentSession = null;
+                        localPlacementConsent = false;
+                        ClearSavedPartySessionIdentity();
+                        lastPublishedAssignmentKey = string.Empty;
+                        PublishEmptyPartyRoster();
+                        OnJoinCodeAvailable?.Invoke(string.Empty);
+                        return Complete(false,
+                            "Your party membership ended while disconnected. Ask a member for a fresh invite code.");
+                    }
+                }
+                catch (Exception membershipException)
+                {
+                    Debug.LogWarning("[RECON Online] Could not confirm party membership after reconnect failure: " +
+                        membershipException.Message, this);
+                }
+
+                return Complete(false,
+                    "Party reconnection failed. Your membership reference was kept; retry when your connection is stable.");
+            }
+            finally
+            {
+                isBusy = false;
+                OnStatusChanged?.Invoke(lastStatusMessage);
+            }
+        }
+
+        /// <summary>Uses the live session handle when possible, otherwise the saved startup reference.</summary>
+        public async Task<bool> TryReconnectPartyAsync()
+        {
+            if (currentSession != null)
+                return await TryReconnectCurrentPartyAsync();
+            return await TryReconnectToSavedPartyAsync();
         }
 
         /// <summary>
