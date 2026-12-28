@@ -363,4 +363,18 @@ assert.match(eliminationFlow, /squadSize <= 1[\s\S]*continue;[\s\S]*anyAlive[\s\
 assert.match(eliminationFlow, /RecommissionResult == 1[\s\S]*ReturnSkyfall[\s\S]*RecommissionResult == 2[\s\S]*ReturnToLobby/,
   "Recommission wins and losses must produce distinct authoritative outcomes");
 
-console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission arena, and elimination-flow contract checks passed.");
+
+const recommissionDuel = readFileSync("Assets/RECON/Entities/RECONServerRecommissionDuelSystem.cs", "utf8");
+const lobbyReturnController = readFileSync("Assets/Scripts/RECON/RECONEliminationReturnController.cs", "utf8");
+assert.match(recommissionDuel, /WorldSystemFilterFlags\.ServerSimulation/,
+  "Recommission pairing and duel resolution must be server authoritative");
+assert.match(recommissionDuel, /squadLookup\[candidate\]\.SquadId == squadLookup\[first\]\.SquadId/,
+  "Recommission must never pair players from the same squad");
+assert.match(recommissionDuel, /PlayerOneSpawn[\s\S]*PlayerTwoSpawn[\s\S]*RecommissionActive/,
+  "Recommission pairing must place both duelists at the baked arena spawns");
+assert.match(recommissionDuel, /DuelTimeRemaining[\s\S]*ReturnToLobby[\s\S]*ReturnSkyfall/,
+  "Recommission must resolve knockout, ring-out and timeout outcomes");
+assert.match(lobbyReturnController, /GhostOwnerIsLocal[\s\S]*FlowState != 6[\s\S]*ReturnToPartyFromReconnect/,
+  "The local client must route server ReturnToLobby state into persistent party return");
+
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission arena, duel and elimination-flow contract checks passed.");
