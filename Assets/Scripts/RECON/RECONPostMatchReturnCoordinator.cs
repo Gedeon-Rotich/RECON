@@ -98,6 +98,8 @@ namespace RECON
 
                 if (resultsHud != null)
                     resultsHud.HideResults();
+                if (reconnectHud != null)
+                    reconnectHud.HideOverlay();
                 lobbyHud.ShowAfterMatchReturn();
                 OnReturnToPartyPrepared?.Invoke();
                 Debug.Log("[RECON] Returned to the persistent party session. Waiting for any remaining squad members to return.", this);
