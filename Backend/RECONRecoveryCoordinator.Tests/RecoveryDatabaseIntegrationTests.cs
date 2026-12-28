@@ -1,8 +1,8 @@
-[CollectionDefinition("RECON PostgreSQL", DisableParallelization = true)]
-public sealed class RECONPostgreSqlCollection { }
-
 using Npgsql;
 using Xunit;
+
+[CollectionDefinition("RECON PostgreSQL", DisableParallelization = true)]
+public sealed class RECONPostgreSqlCollection { }
 
 [Collection("RECON PostgreSQL")]
 public sealed class RecoveryDatabaseIntegrationTests
