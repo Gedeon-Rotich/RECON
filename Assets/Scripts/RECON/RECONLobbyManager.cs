@@ -418,6 +418,29 @@ namespace RECON
             return true;
         }
 
+        /// <summary>
+        /// Applies the party host's member-visible matchmaking hint to this local
+        /// lobby presentation. This is coordination only, never admission authority.
+        /// </summary>
+        public void ApplySynchronizedMatchPhase(string phase)
+        {
+            if (string.Equals(phase, "searching", StringComparison.OrdinalIgnoreCase))
+            {
+                if (lobbyState == RECONLobbyState.InParty)
+                    SetState(RECONLobbyState.Searching);
+            }
+            else if (string.Equals(phase, "assigned", StringComparison.OrdinalIgnoreCase))
+            {
+                if (lobbyState == RECONLobbyState.InParty || lobbyState == RECONLobbyState.Searching)
+                    SetState(RECONLobbyState.MatchFound);
+            }
+            else if (string.Equals(phase, "idle", StringComparison.OrdinalIgnoreCase))
+            {
+                if (lobbyState == RECONLobbyState.Searching || lobbyState == RECONLobbyState.MatchFound)
+                    SetState(RECONLobbyState.InParty);
+            }
+        }
+
         public bool SetMatchFound()
         {
             if (lobbyState != RECONLobbyState.Searching && lobbyState != RECONLobbyState.InParty)
