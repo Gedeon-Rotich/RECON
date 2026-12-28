@@ -1163,7 +1163,6 @@ sealed class MatchParticipantResultInput
 }
 
 sealed class MatchCompletionRequest
-sealed class MatchCompletionRequest
 {
     public string matchId { get; set; } = "";
     public string environmentId { get; set; } = "";
