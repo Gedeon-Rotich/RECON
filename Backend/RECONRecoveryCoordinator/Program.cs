@@ -17,6 +17,22 @@ var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
+app.MapGet("/readyz", async (NpgsqlDataSource db, CancellationToken ct) =>
+{
+    try
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var command = new NpgsqlCommand("SELECT 1", connection);
+        await command.ExecuteScalarAsync(ct);
+        return Results.Ok(new { status = "ready", database = "reachable" });
+    }
+    catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+    {
+        return Results.Json(new { status = "not_ready", database = "unavailable" },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
 app.MapPost("/v1/matchmaking/reservations/{action}", async (
     string action, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
