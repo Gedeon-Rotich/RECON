@@ -102,6 +102,16 @@ assert.match(partyBridge, /TryParsePublicIPv4\(serverIp/,
   "Only public IPv4 addresses may be published as party server endpoints");
 assert.match(partyBridge, /TryParsePublicIPv4\(ip/,
   "Party session endpoints must be validated before notifying clients");
+assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
+  /case "verifyAssignment":[\s\S]*verifyPartyAssignment/ ,
+  "Cloud Code must expose authenticated party assignment verification");
+assert.match(readFileSync("Assets/Scripts/RECON/RECONPartyMatchmaking.js", "utf8"),
+  /ticketsApi\.getTicketStatus\(reservation\.ticketId, hostPlayerId\)/,
+  "Assignment verification must read the host-owned group ticket from trusted Matchmaker status");
+assert.match(matchmakingClient, /action", "verifyAssignment"/,
+  "Client must verify a party endpoint against Matchmaker before connecting");
+assert.match(matchmakingClient, /verifiedStatus\.matchId, assignment\.MatchId/,
+  "Verified Matchmaker match ID must match the party assignment event");
 const connectionManager = readFileSync("Assets/Scripts/RECON/RECONMatchConnectionManager.cs", "utf8");
 assert.match(connectionManager, /TryParsePublicIPv4\(assignment\.ServerIp/,
   "Netcode connection manager must reject non-public IPv4 endpoints");
