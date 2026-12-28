@@ -88,3 +88,26 @@ Party session membership and ready properties remain the source for the trusted 
 The member-visible player property `recon_returned` is read into the live roster as `HasReturnedFromMatch`. The lobby HUD displays whether each member has recorded their return. A player clears their own marker when creating or joining a party session, and readiness-up also clears that player's marker. The current session host is read from the Multiplayer Services session snapshot; host-change events refresh roster, settings, and any valid match assignment, then the new host rechecks whether all current members have returned. The bridge clears its local assignment de-duplication key when leaving or being removed from a session so a later session can publish the same assignment again.
 
 This is a coordination display, not a heartbeat or proof that a disconnected player is online. A player who is absent from the current session roster is not counted by the host's all-current-members-returned check. Validate the intended behavior during temporary disconnects and host migration with multiple live clients before release.
+
+
+## Party recovery after app restart or network interruption
+
+The bridge stores the authenticated player's current party session ID and the client-side session type `recon-party` in PlayerPrefs, namespaced by Unity Authentication Player ID. It saves this mapping immediately after creating or joining a party. On app startup it initializes Unity services, asks Multiplayer Services for the player's joined session IDs, and calls `ReconnectToSessionAsync` only when the saved party ID is still an active membership. The reconnect call uses the saved session type, preserving the existing membership and player properties.
+
+The lobby also exposes **RECONNECT SAVED PARTY** as a manual retry. A transient request failure keeps the saved reference so the player can retry. If the service no longer lists the saved session as a membership, RECON clears the stale local reference and asks the player to obtain a fresh invite code. It does not automatically join by ID or create a replacement party; this avoids bypassing a host removal and avoids duplicate party creation. Explicitly leaving or being removed from the session clears the saved reference.
+
+The reconnect path restores the member roster, host-controlled settings, match assignment, join code, and the player's placement-consent state from their own private placement property. Existing ready and post-match-return properties are preserved by the SDK reconnect flow. The player can still withdraw placement consent through the existing lobby control.
+
+PlayerPrefs is local-device recovery metadata, not an authoritative identity or entitlement store. It is namespaced by authenticated player ID, but clearing app data or changing devices loses the mapping; in that case the player must use a current party invite code. A future cross-device recovery feature should use a trusted account-linked Cloud Save record and still validate membership with Multiplayer Services.
+
+### Recovery test plan
+
+1. Create a party, confirm the session ID/type are stored, then force-close the app.
+2. Relaunch while still a member; confirm the bridge reconnects to the same session ID and does not create a new session.
+3. Repeat after disabling and restoring network access; retry manually if the first request fails.
+4. Leave the party from another client or have the host remove this player; relaunch and confirm the stale local reference is cleared and no automatic rejoin occurs.
+5. Change accounts on the same device and confirm one account cannot restore the other account's party.
+6. Confirm ready state, operator selection, return marker, host identity, and placement-consent property are read correctly after reconnect.
+7. Test the flow on Android with process death and app-data clearing.
+
+The implementation is based on the Unity Multiplayer Services SDK reconnect contract: persist the session ID-to-type mapping, retrieve joined session IDs, and reconnect with `ReconnectSessionOptions`. It has not yet been compiled or exercised in the Unity Editor or on Android.
