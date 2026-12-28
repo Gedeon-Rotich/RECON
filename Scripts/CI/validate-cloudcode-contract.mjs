@@ -898,10 +898,15 @@ assert.ok(destructibleVisualRegistry.includes("damageStageVisualPrefabs") &&
   "Destructible visual registry must support intact, staged replacement meshes, destroyed variants and a bounded visual budget");
 assert.ok(destructibleVisualRegistry.includes("collider.enabled = false") &&
   destructibleVisualRegistry.includes("private void Update()") &&
-  destructibleVisualRegistry.includes("using System.Collections.Generic;"),
+  destructibleVisualRegistry.includes("using System.Collections.Generic;") &&
+  destructibleVisualRegistry.includes("BeginFrame()") &&
+  destructibleVisualRegistry.includes("EndFrame()"),
   "Destructible mesh proxies must be non-blocking and prune missing Unity objects");
 assert.ok(destructibleVisualSystem.includes("WithEntityAccess()") &&
   destructibleVisualSystem.includes("PresentInitial(entity, prop.Kind") &&
+  destructibleVisualSystem.includes("BeginFrame()") &&
+  destructibleVisualSystem.includes("MarkSeen(entity)") &&
+  destructibleVisualSystem.includes("EndFrame()") &&
   destructibleVisualSystem.includes("PresentDamage(entity, prop.Kind") &&
   destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind"),
   "Client destruction presentation must initialize late-join visuals and drive mesh states from replicated damage and destruction events");

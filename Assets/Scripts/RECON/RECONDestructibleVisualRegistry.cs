@@ -36,6 +36,8 @@ namespace RECON
             new Dictionary<Entity, GameObject>();
         private readonly Dictionary<Entity, int> activeStages =
             new Dictionary<Entity, int>();
+        private readonly HashSet<Entity> seenEntities = new HashSet<Entity>();
+        private readonly List<Entity> staleEntities = new List<Entity>();
         private static RECONDestructibleVisualRegistry instance;
 
         private void Awake()
@@ -64,6 +66,8 @@ namespace RECON
                 if (pair.Value != null) Destroy(pair.Value);
             activeVisuals.Clear();
             activeStages.Clear();
+            seenEntities.Clear();
+            staleEntities.Clear();
         }
 
         public static void PresentInitial(Entity entity, int kind, int damageStage,
@@ -89,14 +93,24 @@ namespace RECON
             instance.PresentState(entity, kind, 4, position, rotation, scale);
         }
 
-        public static void RemoveMissing(HashSet<Entity> visibleEntities)
+        public static void BeginFrame()
+        {
+            if (instance != null) instance.seenEntities.Clear();
+        }
+
+        public static void MarkSeen(Entity entity)
+        {
+            if (instance != null) instance.seenEntities.Add(entity);
+        }
+
+        public static void EndFrame()
         {
             if (instance == null) return;
             var owner = instance;
-            var remove = new List<Entity>();
+            owner.staleEntities.Clear();
             foreach (var pair in owner.activeVisuals)
-                if (!visibleEntities.Contains(pair.Key)) remove.Add(pair.Key);
-            foreach (var entity in remove) owner.RemoveVisual(entity);
+                if (!owner.seenEntities.Contains(pair.Key)) owner.staleEntities.Add(pair.Key);
+            foreach (var entity in owner.staleEntities) owner.RemoveVisual(entity);
         }
 
         private void PresentState(Entity entity, int kind, int stage,
@@ -151,10 +165,10 @@ namespace RECON
 
         private void Update()
         {
-            var remove = new List<Entity>();
+            staleEntities.Clear();
             foreach (var pair in activeVisuals)
-                if (pair.Value == null) remove.Add(pair.Key);
-            foreach (var entity in remove) RemoveVisual(entity);
+                if (pair.Value == null) staleEntities.Add(pair.Key);
+            foreach (var entity in staleEntities) RemoveVisual(entity);
         }
 
         private void RemoveVisual(Entity entity)
