@@ -32,6 +32,7 @@ namespace RECON
         private Text zoneText;
         private Text aircraftText;
         private Text combatText;
+        private Button aircraftJumpButton;
         private Text supplyDropText;
         private Text supplyDropOpenButtonText;
         private Button supplyDropOpenButton;
@@ -358,6 +359,25 @@ namespace RECON
             aircraftText = CreateText("AircraftStatusText", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -190f), new Vector2(520f, 36f), TextAnchor.MiddleCenter);
             aircraftText.color = new Color(0.55f, 0.85f, 1f, 1f);
+            GameObject aircraftJumpObject = new GameObject("AircraftJumpButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            aircraftJumpObject.transform.SetParent(root, false);
+            RectTransform aircraftJumpRect = aircraftJumpObject.GetComponent<RectTransform>();
+            aircraftJumpRect.anchorMin = new Vector2(0.5f, 0f);
+            aircraftJumpRect.anchorMax = new Vector2(0.5f, 0f);
+            aircraftJumpRect.pivot = new Vector2(0.5f, 0f);
+            aircraftJumpRect.anchoredPosition = new Vector2(0f, 390f);
+            aircraftJumpRect.sizeDelta = new Vector2(230f, 64f);
+            Image aircraftJumpImage = aircraftJumpObject.GetComponent<Image>();
+            aircraftJumpImage.color = new Color(0.05f, 0.34f, 0.48f, 0.96f);
+            aircraftJumpButton = aircraftJumpObject.GetComponent<Button>();
+            aircraftJumpButton.targetGraphic = aircraftJumpImage;
+            aircraftJumpButton.onClick.AddListener(() => MobileInput.PressAircraftJump());
+            Text aircraftJumpLabel = CreateText("AircraftJumpButtonLabel", aircraftJumpRect,
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220f, 54f), TextAnchor.MiddleCenter);
+            aircraftJumpLabel.text = "JUMP FROM AIRCRAFT";
+            aircraftJumpLabel.fontSize = Mathf.Max(18, textSize - 2);
+            aircraftJumpLabel.raycastTarget = false;
+            aircraftJumpObject.SetActive(false);
             supplyDropText = CreateText("SupplyDropMarker", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -150f), new Vector2(520f, 38f), TextAnchor.MiddleCenter);
             supplyDropText.color = new Color(1f, 0.78f, 0.28f, 1f);
@@ -803,6 +823,27 @@ namespace RECON
             if (!hasEcsSnapshot)
             {
                 aircraftText.text = string.Empty;
+                return;
+            }
+
+            if (aircraftJumpButton != null)
+                aircraftJumpButton.gameObject.SetActive(ecsSnapshot.AircraftPlayerState == 1 &&
+                    (ecsSnapshot.AircraftPhase == 1 || ecsSnapshot.AircraftPhase == 3) &&
+                    ecsSnapshot.AircraftJumpWindowRemaining > 0f);
+
+            if (ecsSnapshot.AircraftPlayerState == 2)
+            {
+                aircraftText.text = "FREEFALL  ·  PREPARE PARACHUTE";
+                return;
+            }
+            if (ecsSnapshot.AircraftPlayerState == 3)
+            {
+                aircraftText.text = "PARACHUTE OPEN  ·  STEER TO LAND";
+                return;
+            }
+            if (ecsSnapshot.AircraftPlayerState == 4)
+            {
+                aircraftText.text = "TOUCHDOWN";
                 return;
             }
 
