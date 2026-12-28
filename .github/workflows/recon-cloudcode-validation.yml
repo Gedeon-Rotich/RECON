@@ -1,5 +1,6 @@
 name: RECON Cloud Code Validation
 # Syntax and static contract checks; Unity Editor/runtime tests remain separate.
+# Teammate sponsorship, match-wallet, and immediate skyfall source changes are CI-gated.
 
 on:
   push:
