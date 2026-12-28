@@ -54,6 +54,7 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/003_edgegap_allocation_journal.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/004_match_completion_and_edgegap_cleanup.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/005_match_participant_results.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/005_match_participant_results.sql
 ```
 These commands are intentionally explicit and ordered; do not blindly apply them to a fresh volume already initialized from the current full `schema.sql`.
 
