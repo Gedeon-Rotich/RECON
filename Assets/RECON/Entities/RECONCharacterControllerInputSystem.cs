@@ -1,7 +1,9 @@
+using Unity.Collections;
 using Unity.Entities;
 using Unity.CharacterController;
 using Unity.Mathematics;
 using Unity.Netcode;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace RECON.Entities
@@ -14,6 +16,62 @@ namespace RECON.Entities
     [UpdateInGroup(typeof(PredictedFixedStepSimulationSystemGroup), OrderFirst = true)]
     public partial struct RECONCharacterControllerInputSystem : ISystem
     {
+        private static float3 ProjectMovementAlongCover(
+            CollisionWorld collisionWorld, Entity playerEntity, float3 playerPosition, float3 desiredMove)
+        {
+            float3 planarMove = new float3(desiredMove.x, 0f, desiredMove.z);
+            float moveLength = math.length(planarMove);
+            if (moveLength < 0.001f)
+                return desiredMove;
+
+            float3 direction = planarMove / moveLength;
+            float3 chest = playerPosition + new float3(0f, 0.95f, 0f);
+            var probe = new RaycastInput
+            {
+                Start = chest,
+                End = chest + direction * 0.65f,
+                Filter = new CollisionFilter
+                {
+                    BelongsTo = uint.MaxValue,
+                    CollidesWith = uint.MaxValue,
+                    GroupIndex = 0
+                }
+            };
+
+            using (var hits = new NativeList<RaycastHit>(4, Allocator.Temp))
+            {
+                if (!collisionWorld.CastRay(probe, ref hits))
+                    return desiredMove;
+
+                int nearestIndex = -1;
+                float nearestFraction = float.MaxValue;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var candidate = hits[i];
+                    if (candidate.Entity == playerEntity || candidate.Fraction >= nearestFraction)
+                        continue;
+
+                    nearestIndex = i;
+                    nearestFraction = candidate.Fraction;
+                }
+
+                if (nearestIndex < 0)
+                    return desiredMove;
+
+                float3 wallNormal = hits[nearestIndex].SurfaceNormal;
+                wallNormal.y = 0f;
+                wallNormal = math.normalizesafe(wallNormal);
+                if (math.lengthsq(wallNormal) < 0.25f)
+                    return desiredMove;
+
+                float intoWall = math.dot(planarMove, wallNormal);
+                if (intoWall < 0f)
+                    planarMove -= wallNormal * intoWall;
+
+                return new float3(planarMove.x, desiredMove.y, planarMove.z);
+            }
+        }
+
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<RECONPlayerInput>();
@@ -22,11 +80,13 @@ namespace RECON.Entities
         public void OnUpdate(ref SystemState state)
         {
             bool hasAircraftConfig = SystemAPI.TryGetSingleton<RECONAircraftDeploymentConfig>(out var aircraftConfig);
+            bool hasPhysicsWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
             float parachuteOpenHeight = hasAircraftConfig ? aircraftConfig.ParachuteOpenHeight : 120f;
-            foreach (var (input, control, transform, deployment, settings, characterBody, movement) in
+            foreach (var (input, control, transform, deployment, settings, characterBody, movement, playerEntity) in
                      SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONCharacterControllerControl>, RefRW<LocalTransform>,
                          RefRW<RECONAircraftPlayerState>, RefRW<RECONCharacterControllerSettings>, RefRW<KinematicCharacterBody>, RefRW<RECONPlayerMovementState>>()
-                         .WithAll<Simulate, RECONCharacterControllerTag>())
+                         .WithAll<Simulate, RECONCharacterControllerTag>()
+                         .WithEntityAccess())
             {
                 var command = input.ValueRO;
                 var aircraft = deployment.ValueRW;
@@ -152,7 +212,11 @@ namespace RECON.Entities
                     float3 forward = math.mul(rotation, new float3(0f, 0f, 1f));
                     float3 right = math.mul(rotation, new float3(1f, 0f, 0f));
                     float3 move = forward * command.Move.y + right * command.Move.x;
-                    control.ValueRW.MoveVector = math.normalizesafe(math.clamp(move, -1f, 1f));
+                    float3 desiredMove = math.normalizesafe(math.clamp(move, -1f, 1f));
+                    if (hasPhysicsWorld)
+                        desiredMove = ProjectMovementAlongCover(
+                            physicsWorld.CollisionWorld, playerEntity, transform.ValueRO.Position, desiredMove);
+                    control.ValueRW.MoveVector = desiredMove;
                     control.ValueRW.Jump = command.Jump.IsSet;
                     control.ValueRW.Sprint = command.Sprint;
                     control.ValueRW.Crouch = command.Crouch;

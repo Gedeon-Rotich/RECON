@@ -982,8 +982,8 @@ const serverPeekWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSy
 const serverPeekCamera = readFileSync("Assets/Scripts/RECON/RECONEntityThirdPersonCamera.cs", "utf8");
 assert.ok(serverPeekComponents.includes("public sbyte LeanDirection;") && serverPeekComponents.includes("[GhostField] public sbyte LeanDirection;"), "Lean input and replicated server movement state must exist");
 assert.ok(serverPeekMovement.includes("input.ValueRW.LeanDirection") && serverPeekMovement.includes("movementState.LeanDirection = command.AimHeld"), "Server must clamp lean and require aim before accepting it");
-assert.ok(serverPeekWeapon.includes("RefRO<RECONPlayerMovementState>") && serverPeekWeapon.includes("movementState.ValueRO.LeanDirection") && serverPeekWeapon.includes("bodyRight *"), "Weapon muzzle origin must use server-owned crouch and lean state");
-assert.ok(serverPeekCamera.includes("aiming ? MobileInput.LeanDirection : 0f"), "Client camera lean must be gated by aim to match weapon state");
+assert.ok(serverPeekWeapon.includes("RefRW<RECONPlayerMovementState>") && serverPeekWeapon.includes("movementState.ValueRO.IsCrouching") && serverPeekWeapon.includes("acceptedLean") && serverPeekWeapon.includes("bodyRight *"), "Weapon muzzle origin must use server-approved lean and server-owned crouch state");
+assert.ok(serverPeekCamera.includes("float targetLean = aiming ? validatedLean : 0f"), "Client camera lean must follow server-validated stance state");
 
 const coverProbeWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
 const coverProbeCamera = readFileSync("Assets/Scripts/RECON/RECONEntityThirdPersonCamera.cs", "utf8");
@@ -991,3 +991,8 @@ assert.ok(coverProbeWeapon.includes("HasNearbyCoverOnLeanSide") && coverProbeWea
 assert.ok(coverProbeWeapon.includes("distance >= 0.28f && distance <= 0.70f") && coverProbeWeapon.includes("acceptedLean = hasSideCover ? requestedLean : 0"), "Lean must be rejected when cover is absent or too close");
 assert.ok(coverProbeWeapon.includes("movementState.ValueRW.LeanDirection = (sbyte)acceptedLean"), "Server must replicate the accepted lean state, not the raw client request");
 assert.ok(coverProbeCamera.includes("validatedLean") && coverProbeCamera.includes("float targetLean = aiming ? validatedLean : 0f"), "Camera lean must follow server-validated lean state");
+
+const coverSlideInput = readFileSync("Assets/RECON/Entities/RECONCharacterControllerInputSystem.cs", "utf8");
+assert.ok(coverSlideInput.includes("ProjectMovementAlongCover") && coverSlideInput.includes("physicsWorld.CollisionWorld"), "Character-controller movement must query the physics world for nearby cover");
+assert.ok(coverSlideInput.includes("candidate.Entity == playerEntity") && coverSlideInput.includes("candidate.SurfaceNormal"), "Cover movement must ignore the owning player and use the nearest surface normal");
+assert.ok(coverSlideInput.includes("if (intoWall < 0f)") && coverSlideInput.includes("planarMove -= wallNormal * intoWall"), "Movement into a wall must be projected away while preserving movement along the surface");
