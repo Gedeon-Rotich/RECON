@@ -85,6 +85,7 @@ namespace RECON
         public float SafeZoneCenterY;
         public byte AircraftPhase;
         public byte AircraftPlayerState;
+        public byte RedeploymentFlowState;
         public int AircraftPassSequence;
         public float AircraftAltitude;
         public float AircraftPassRemaining;
@@ -149,7 +150,7 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (vitals, weapon, inventory, combat, match, deployment, transform) in
+            foreach (var (vitals, weapon, inventory, combat, match, deployment, redeployment, transform) in
                      SystemAPI.Query<
                          RefRO<RECONPlayerVitals>,
                          RefRO<RECONWeaponState>,
@@ -157,6 +158,7 @@ namespace RECON.Entities
                          RefRO<RECONCombatStats>,
                          RefRO<RECONMatchRuntime>,
                          RefRO<RECONAircraftPlayerState>,
+                         RefRO<RECONPlayerRedeploymentState>,
                          RefRO<LocalTransform>>()
                          .WithAll<RECONPlayerTag, GhostOwnerIsLocal>())
             {
@@ -325,6 +327,7 @@ namespace RECON.Entities
                     SafeZoneCenterY = matchState.SafeZoneCenter.y,
                     AircraftPhase = matchState.AircraftPhase,
                     AircraftPlayerState = deployment.ValueRO.State,
+                    RedeploymentFlowState = redeployment.ValueRO.FlowState,
                     AircraftPassSequence = matchState.AircraftPassSequence,
                     AircraftAltitude = matchState.AircraftAltitude,
                     AircraftPassRemaining = matchState.AircraftPassRemaining,
