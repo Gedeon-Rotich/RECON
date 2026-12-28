@@ -64,6 +64,10 @@ namespace RECON
         public int HealSequence;
         public int LastHealAmount;
         public int AlivePlayers;
+        public int ConnectedPlayers;
+        public int ExpectedPlayers;
+        public bool RosterReady;
+        public int ParticipantsAtStart;
         public float MatchRemainingTime;
         public float WarmupRemaining;
         public int MatchState;
@@ -71,7 +75,9 @@ namespace RECON
         public bool SafeZoneActive;
         public bool SafeZoneShrinking;
         public int SafeZonePhase;
+        public int SafeZoneTotalPhases;
         public float SafeZoneRadius;
+        public float SafeZoneTargetRadius;
         public float SafeZoneWaitRemaining;
         public float SafeZoneShrinkRemaining;
         public float SafeZoneCenterX;
@@ -287,6 +293,10 @@ namespace RECON.Entities
                     HealSequence = health.HealSequence,
                     LastHealAmount = health.LastHealAmount,
                     AlivePlayers = matchState.AlivePlayers,
+                    ConnectedPlayers = matchState.ConnectedPlayers,
+                    ExpectedPlayers = matchState.ExpectedPlayers,
+                    RosterReady = matchState.RosterReady,
+                    ParticipantsAtStart = matchState.ParticipantsAtStart,
                     MatchRemainingTime = matchState.RemainingTime,
                     WarmupRemaining = matchState.WarmupRemaining,
                     MatchState = matchState.State,
@@ -294,7 +304,9 @@ namespace RECON.Entities
                     SafeZoneActive = matchState.SafeZoneActive,
                     SafeZoneShrinking = matchState.SafeZoneShrinking,
                     SafeZonePhase = matchState.SafeZonePhase,
+                    SafeZoneTotalPhases = matchState.SafeZoneTotalPhases,
                     SafeZoneRadius = matchState.SafeZoneRadius,
+                    SafeZoneTargetRadius = matchState.SafeZoneTargetRadius,
                     SafeZoneWaitRemaining = matchState.SafeZoneWaitRemaining,
                     SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining,
                     SafeZoneCenterX = matchState.SafeZoneCenter.x,
