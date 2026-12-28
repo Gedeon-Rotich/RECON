@@ -170,6 +170,7 @@ namespace RECON.Entities
                 ecb.AddComponent<NetworkStreamInGame>(connection);
                 var player = ecb.Instantiate(prefab);
                 ecb.SetComponent(player, new GhostOwner { NetworkId = networkId });
+                ecb.SetComponent(player, approved.Cosmetics);
                 ecb.AddComponent(player, new RECONSquadMembership { SquadId = approved.SquadId });
 
                 if (approved.RestoreRecovery)

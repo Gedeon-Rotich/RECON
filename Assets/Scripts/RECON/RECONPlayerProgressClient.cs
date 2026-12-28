@@ -22,6 +22,7 @@ namespace RECON
  {
   [SerializeField] private string moduleName="RECONPlayerProfileModule";
   public bool IsBusy{get;private set;}
+  public event Action OnCosmeticEquipped;
   public async Task<RECONPlayerAchievementsResponse> LoadAchievementsAsync()
   {
    EnsureSignedIn();var r=await Call<RECONPlayerAchievementsResponse>("GetMyAchievements",new Dictionary<string,object>());
@@ -38,7 +39,7 @@ namespace RECON
   {
    EnsureSignedIn();var r=await Call<RECONEquipCosmeticResponse>("EquipMyCosmetic",new Dictionary<string,object>{{"itemId",itemId}});
    if(r==null||!r.equipped||r.playerId!=AuthenticationService.Instance.PlayerId||r.itemId!=itemId)
-    throw new InvalidOperationException("Cosmetic equip was not confirmed for this account.");return r;
+    throw new InvalidOperationException("Cosmetic equip was not confirmed for this account.");OnCosmeticEquipped?.Invoke();return r;
   }
   private async Task<T> Call<T>(string endpoint,Dictionary<string,object> args)
   {

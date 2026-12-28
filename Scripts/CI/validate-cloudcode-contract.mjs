@@ -642,3 +642,10 @@ assert.ok(accountHud.includes("CALLSIGN: NOT CLAIMED") &&
 const lobbyAccount = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 assert.match(lobbyAccount, /ACCOUNT \/ CALLSIGN[\s\S]*OnOpenAccountIdentity[\s\S]*accountIdentityHUD\.Toggle/,
   "Lobby must expose the account identity screen");
+
+const cosmeticVisualRegistry = readFileSync("Assets/Scripts/RECON/RECONCosmeticVisualRegistry.cs", "utf8");
+const cosmeticSelectionSource = readFileSync("Assets/Scripts/RECON/CharacterSelectionManager.cs", "utf8");
+const cosmeticGhostSource = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+assert.match(cosmeticVisualRegistry, /ApplyEquipped/);
+assert.match(cosmeticSelectionSource, /RefreshPreviewCosmetics/);
+assert.match(cosmeticGhostSource, /RECONPlayerCosmeticState[\s\S]*OperatorSkinId[\s\S]*WeaponSkinId[\s\S]*ParachuteId/);

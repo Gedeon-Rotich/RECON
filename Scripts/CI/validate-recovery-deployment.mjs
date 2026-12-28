@@ -142,3 +142,11 @@ assert.ok(program.includes('app.MapGet("/v1/profiles/{playerId}/cosmetics"') &&
 assert.ok(program.includes("INSERT INTO recon_player_cosmetics") && program.includes("required_level<=@l") &&
  schema.includes("recon_player_achievements") && schema.includes("recon_cosmetic_catalog"),
  "Level grants and achievement/cosmetic tables must exist");
+
+const cosmeticRouteAt = program.indexOf('/v1/matches/{matchId}/cosmetic-loadouts');
+assert.ok(cosmeticRouteAt >= 0, "Trusted match cosmetic loadout endpoint must exist");
+const cosmeticRoute = program.slice(cosmeticRouteAt, cosmeticRouteAt + 4200);
+assert.match(cosmeticRoute, /Auth\(request, config\.ServerToken\)/);
+assert.match(cosmeticRoute, /ActiveGeneration != generation/);
+assert.match(cosmeticRoute, /ActiveInstanceId, instanceId/);
+assert.match(cosmeticRoute, /recon_player_equipped_cosmetics/);

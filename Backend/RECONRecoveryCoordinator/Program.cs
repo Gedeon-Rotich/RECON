@@ -985,6 +985,35 @@ app.MapPost("/v1/profiles/{playerId}/cosmetics/{itemId}/equip",async(string play
  return Results.Ok(new{equipped=true,playerId,slot=r.GetString(0),itemId=r.GetString(1)});
 });
 
+app.MapPost("/v1/matches/{matchId}/cosmetic-loadouts", async (
+ string matchId,HttpRequest request,NpgsqlDataSource db,CoordinatorConfig config,CancellationToken ct)=>{
+ if(!Auth(request,config.ServerToken))return Results.Unauthorized();
+ var body=await JsonSerializer.DeserializeAsync<CosmeticLoadoutRequest>(request.Body,jsonOptions,ct);
+ string environmentId=request.Query["environmentId"].ToString();
+ if(!SafeId(matchId)||!SafeId(environmentId)||body?.playerIds is null||body.playerIds.Length<1||body.playerIds.Length>100||
+ body.playerIds.Any(id=>!SafeId(id))||body.playerIds.Distinct(StringComparer.Ordinal).Count()!=body.playerIds.Length||
+ !TryServerIdentity(request,out var instanceId,out var generation))return Results.BadRequest(new{error="Invalid match, server or roster identity."});
+ await using var conn=await db.OpenConnectionAsync(ct);
+ var match=await ReadMatchAsync(conn,null,matchId,environmentId,ct);
+ if(match is null||match.State!="active"||match.ActiveGeneration!=generation||!string.Equals(match.ActiveInstanceId,instanceId,StringComparison.Ordinal))
+  return Results.Conflict(new{error="This server generation is not the active match owner."});
+ var loadouts=new Dictionary<string,Dictionary<string,string>>(StringComparer.Ordinal);
+ foreach(var id in body.playerIds)loadouts[id]=new Dictionary<string,string>(StringComparer.Ordinal);
+ await using(var q=new NpgsqlCommand("""
+ SELECT e.player_id,c.slot,c.item_id FROM recon_player_equipped_cosmetics e
+ JOIN recon_cosmetic_catalog c ON c.item_id=e.item_id AND c.enabled
+ JOIN recon_player_cosmetics o ON o.player_id=e.player_id AND o.item_id=e.item_id
+ WHERE e.player_id=ANY(@players)
+ """,conn)){
+ q.Parameters.AddWithValue("players",body.playerIds);
+ await using var r=await q.ExecuteReaderAsync(ct);
+ while(await r.ReadAsync(ct)){if(loadouts.TryGetValue(r.GetString(0),out var slots))slots[r.GetString(1)]=r.GetString(2);}
+ }
+ return Results.Ok(new{matchId,generation,loadouts=loadouts.Select(x=>new{
+ playerId=x.Key,operatorSkinId=x.Value.GetValueOrDefault("operator_skin"),weaponSkinId=x.Value.GetValueOrDefault("weapon_skin"),
+ parachuteId=x.Value.GetValueOrDefault("parachute"),bannerId=x.Value.GetValueOrDefault("banner"),emblemId=x.Value.GetValueOrDefault("emblem")}).ToArray()});
+});
+
 app.MapGet("/v1/usernames/{username}/availability", async (
     string username, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
@@ -1445,6 +1474,7 @@ static async Task<MatchRow?> ReadMatchAsync(NpgsqlConnection conn, NpgsqlTransac
         reader.IsDBNull(9) ? null : reader.GetDouble(9), reader.IsDBNull(10) ? null : reader.GetDouble(10));
 }
 
+sealed class CosmeticLoadoutRequest { public string[] playerIds { get; set; } = Array.Empty<string>(); }
 sealed record MatchRow(string State, int ActiveGeneration, string ActiveInstanceId,
     int? PendingGeneration, string? PendingInstanceId, string? PublicIp, int? ExternalPort,
     DateTimeOffset LastHeartbeatUtc, DateTimeOffset UpdatedAtUtc, double? Latitude, double? Longitude);

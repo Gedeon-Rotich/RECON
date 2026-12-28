@@ -69,6 +69,8 @@ on:
       - "Documentation/ONLINE_PARTY_ROSTER.md"
       - "Packages/manifest.json"
       - "Scripts/CI/**"
+      - "Assets/Scripts/RECON/RECONCosmeticVisualRegistry.cs"
+      - "Assets/Scripts/RECON/CharacterSelectionManager.cs"
       - ".github/workflows/recon-cloudcode-validation.yml"
   pull_request:
     paths:

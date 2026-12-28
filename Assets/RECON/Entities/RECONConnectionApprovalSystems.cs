@@ -20,6 +20,7 @@ namespace RECON.Entities
         public int SquadId;
         public bool RestoreRecovery;
         public RECONPlayerRecoverySnapshot RecoverySnapshot;
+        public RECONPlayerCosmeticState Cosmetics;
     }
 
     public static class RECONConnectionCredentials
@@ -145,7 +146,8 @@ namespace RECON.Entities
                         identity = new RECONApprovedConnection
                         {
                             UnityPlayerId = entry.UnityPlayerId, SquadId = entry.SquadId,
-                            RestoreRecovery = reconnect, RecoverySnapshot = entry.RecoverySnapshot
+                            RestoreRecovery = reconnect, RecoverySnapshot = entry.RecoverySnapshot,
+                            Cosmetics = new RECONPlayerCosmeticState { OperatorSkinId=entry.OperatorSkinId, WeaponSkinId=entry.WeaponSkinId, ParachuteId=entry.ParachuteId, BannerId=entry.BannerId, EmblemId=entry.EmblemId }
                         };
                         entry.CredentialConsumed = true;
                         entry.PendingConnectionEntity = connection;

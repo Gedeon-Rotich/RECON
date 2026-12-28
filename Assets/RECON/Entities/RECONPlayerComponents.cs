@@ -20,6 +20,25 @@ namespace RECON.Entities
         public float DamageMultiplier;
     }
 
+    [System.Serializable]
+    public struct RECONPlayerCosmeticState : IComponentData
+    {
+        [GhostField] public int OperatorSkinId;
+        [GhostField] public int WeaponSkinId;
+        [GhostField] public int ParachuteId;
+        [GhostField] public int BannerId;
+        [GhostField] public int EmblemId;
+    }
+    public static class RECONCosmeticId
+    {
+        public static int Hash(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return 0;
+            unchecked { uint hash=2166136261; for(int i=0;i<value.Length;i++){hash^=char.ToLowerInvariant(value[i]);hash*=16777619;}
+                int result=(int)(hash&0x7fffffff);return result==0?1:result; }
+        }
+    }
+
     /// <summary>
     /// Replicated vitals. Only server gameplay systems should modify these values.
     /// </summary>

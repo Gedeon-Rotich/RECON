@@ -22,6 +22,13 @@ namespace RECON
 
         private GameObject currentPreview;
         private int selectedIndex = -1;
+        private RECONPlayerProgressClient progressClient;
+
+        private void Awake()
+        {
+            progressClient = FindObjectOfType<RECONPlayerProgressClient>();
+            if (progressClient != null) progressClient.OnCosmeticEquipped += RefreshPreviewCosmetics;
+        }
 
         public int SelectedIndex => selectedIndex;
         public int OperatorCount => operators != null ? operators.Length : 0;
@@ -66,6 +73,7 @@ namespace RECON
             }
 
             OnOperatorSelected?.Invoke(selectedIndex);
+            RefreshPreviewCosmetics();
         }
 
         public string GetOperatorName(int index)
@@ -101,6 +109,29 @@ namespace RECON
                 previewRotationSpeed * Time.deltaTime,
                 Space.World
             );
+        }
+
+        private async void RefreshPreviewCosmetics()
+        {
+            if (currentPreview == null) return;
+            try
+            {
+                if (progressClient == null) progressClient = FindObjectOfType<RECONPlayerProgressClient>();
+                if (progressClient == null) return;
+                var inventory = await progressClient.LoadCosmeticsAsync();
+                if (currentPreview == null || inventory == null) return;
+                var registry = currentPreview.GetComponentInChildren<RECONCosmeticVisualRegistry>(true);
+                if (registry != null) registry.ApplyEquipped(inventory.items);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("RECON preview cosmetics could not be refreshed: " + exception.Message);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (progressClient != null) progressClient.OnCosmeticEquipped -= RefreshPreviewCosmetics;
         }
 
         public void ClearPreview()

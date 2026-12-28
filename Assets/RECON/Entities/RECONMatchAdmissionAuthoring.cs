@@ -42,6 +42,11 @@ namespace RECON.Entities
     {
         public int NetworkId;
         public int SquadId;
+        public int OperatorSkinId;
+        public int WeaponSkinId;
+        public int ParachuteId;
+        public int BannerId;
+        public int EmblemId;
         public bool IsAdmitted;
         public bool CredentialConsumed;
         public Entity PendingConnectionEntity;

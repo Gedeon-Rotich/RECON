@@ -31,6 +31,7 @@ namespace RECON.Entities
                 var prefabEntity = GetEntity(authoring.playerGhostPrefab, TransformUsageFlags.Dynamic);
                 AddComponent(prefabEntity, new RECONPlayerRedeploymentState());
                 AddComponent(prefabEntity, new RECONAircraftPlayerState());
+                AddComponent(prefabEntity, new RECONPlayerCosmeticState());
 
                 AddComponent(entity, new RECONPlayerSpawner
                 {

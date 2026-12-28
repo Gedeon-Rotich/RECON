@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Unity.Entities;
 using Unity.NetCode;
@@ -21,6 +23,8 @@ namespace RECON.Entities
     {
         private Task<string> loadTask;
         private Task<string> remoteCheckpointLoadTask;
+        private Task<string> cosmeticLoadoutTask;
+        private bool cosmeticLoadoutsApplied;
         private string matchId;
         private string environmentId;
         private bool finished;
@@ -126,6 +130,17 @@ namespace RECON.Entities
                 if (!string.Equals(roster.EnvironmentId, environmentId, StringComparison.Ordinal))
                     throw new InvalidOperationException("Matchmaker response environment does not match the dedicated-server environment.");
 
+                if (!cosmeticLoadoutsApplied)
+                {
+                    if (cosmeticLoadoutTask == null) { cosmeticLoadoutTask = FetchCosmeticLoadoutsAsync(roster); return; }
+                    if (!cosmeticLoadoutTask.IsCompleted) return;
+                    if (cosmeticLoadoutTask.IsFaulted || cosmeticLoadoutTask.IsCanceled)
+                        throw new InvalidOperationException("Trusted cosmetic loadout lookup failed: " +
+                            (cosmeticLoadoutTask.Exception?.GetBaseException().Message ?? "request cancelled"));
+                    ApplyCosmeticLoadouts(roster, cosmeticLoadoutTask.Result);
+                    cosmeticLoadoutsApplied = true;
+                }
+
                 var entries = EntityManager.GetBuffer<RECONMatchAdmissionEntry>(admissionEntity);
                 entries.Clear();
                 foreach (var player in roster.Players)
@@ -139,7 +154,12 @@ namespace RECON.Entities
                         SquadId = player.SquadId,
                         IsAdmitted = true,
                         CredentialConsumed = false,
-                        UnityPlayerId = new Unity.Collections.FixedString64Bytes(player.UnityPlayerId)
+                        UnityPlayerId = new Unity.Collections.FixedString64Bytes(player.UnityPlayerId),
+                        OperatorSkinId = GetCosmeticHash(player.UnityPlayerId,"operator_skin"),
+                        WeaponSkinId = GetCosmeticHash(player.UnityPlayerId,"weapon_skin"),
+                        ParachuteId = GetCosmeticHash(player.UnityPlayerId,"parachute"),
+                        BannerId = GetCosmeticHash(player.UnityPlayerId,"banner"),
+                        EmblemId = GetCosmeticHash(player.UnityPlayerId,"emblem")
                     });
                 }
 
@@ -321,6 +341,47 @@ namespace RECON.Entities
             Debug.LogError("RECON dedicated server remains offline: " + reason);
         }
 
+        private static readonly HttpClient CosmeticHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        private static readonly Dictionary<string,Dictionary<string,int>> CosmeticByPlayer = new Dictionary<string,Dictionary<string,int>>(StringComparer.Ordinal);
+        private static async Task<string> FetchCosmeticLoadoutsAsync(RECONVerifiedMatchRoster roster)
+        {
+            string root=RequiredEnvironment("RECON_CHECKPOINT_API_URL").TrimEnd('/');
+            string token=RequiredEnvironment("RECON_CHECKPOINT_API_TOKEN");
+            string instance=Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
+            if(string.IsNullOrWhiteSpace(instance))instance=RequiredEnvironment("ARBITRIUM_REQUEST_ID");
+            if(!int.TryParse(RequiredEnvironment("RECON_SERVER_GENERATION"),out int generation)||generation<1)
+                throw new InvalidOperationException("RECON_SERVER_GENERATION is required for cosmetic lookup.");
+            string url=root+"/v1/matches/"+Uri.EscapeDataString(roster.MatchId)+"/cosmetic-loadouts?environmentId="+Uri.EscapeDataString(roster.EnvironmentId);
+            string payload=JsonSerializer.Serialize(new{playerIds=roster.Players.ConvertAll(p=>p.UnityPlayerId).ToArray()});
+            using(var req=new HttpRequestMessage(HttpMethod.Post,url)){
+                req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+                req.Headers.Add("X-RECON-Server-Instance",instance);
+                req.Headers.Add("X-RECON-Server-Generation",generation.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                req.Content=new StringContent(payload,Encoding.UTF8,"application/json");
+                using(var response=await CosmeticHttp.SendAsync(req).ConfigureAwait(false)){
+                    if(!response.IsSuccessStatusCode)throw new InvalidOperationException("Active server cosmetic lookup rejected (HTTP "+(int)response.StatusCode+").");
+                    string json=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    if(Encoding.UTF8.GetByteCount(json)>131072)throw new InvalidOperationException("Cosmetic roster response exceeded size limit.");
+                    return json;
+                }
+            }
+        }
+        private static void ApplyCosmeticLoadouts(RECONVerifiedMatchRoster roster,string json)
+        {
+            var response=JsonUtility.FromJson<RECONServerCosmeticLoadoutResponse>(json);
+            if(response==null||response.loadouts==null||response.loadouts.Length!=roster.Players.Count||response.matchId!=roster.MatchId||response.generation<1)
+                throw new InvalidOperationException("Coordinator returned an incomplete or mismatched cosmetic roster.");
+            CosmeticByPlayer.Clear();var seen=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var item in response.loadouts){
+                if(item==null||string.IsNullOrWhiteSpace(item.playerId)||!seen.Add(item.playerId)||!roster.Players.Exists(p=>p.UnityPlayerId==item.playerId))
+                    throw new InvalidOperationException("Cosmetic roster contains an unknown or duplicate player.");
+                CosmeticByPlayer[item.playerId]=new Dictionary<string,int>(StringComparer.Ordinal){
+                    ["operator_skin"]=RECONCosmeticId.Hash(item.operatorSkinId),["weapon_skin"]=RECONCosmeticId.Hash(item.weaponSkinId),
+                    ["parachute"]=RECONCosmeticId.Hash(item.parachuteId),["banner"]=RECONCosmeticId.Hash(item.bannerId),["emblem"]=RECONCosmeticId.Hash(item.emblemId)};
+            }
+        }
+        private static int GetCosmeticHash(string playerId,string slot)=>CosmeticByPlayer.TryGetValue(playerId,out var values)&&values.TryGetValue(slot,out int id)?id:0;
+
         private static string RequiredEnvironment(string name)
         {
             string value = Environment.GetEnvironmentVariable(name);
@@ -382,4 +443,7 @@ namespace RECON.Entities
     {
         public string accessToken;
     }
+    [Serializable] internal sealed class RECONServerCosmeticLoadoutResponse { public string matchId; public int generation; public RECONServerCosmeticLoadout[] loadouts; }
+    [Serializable] internal sealed class RECONServerCosmeticLoadout { public string playerId; public string operatorSkinId; public string weaponSkinId; public string parachuteId; public string bannerId; public string emblemId; }
+
 }
