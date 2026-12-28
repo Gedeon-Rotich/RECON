@@ -28,7 +28,7 @@ namespace RECON.Entities
         [SerializeField, Min(30f)] private float redeploymentIntervalSeconds = 180f;
         [SerializeField, Min(0f)] private float finalRedeploymentCutoffSeconds = 120f;
 
-        private sealed class Baker : Baker<RECONAircraftDeploymentAuthoring>
+        private sealed class Baker : Unity.Entities.Baker<RECONAircraftDeploymentAuthoring>
         {
             public override void Bake(RECONAircraftDeploymentAuthoring authoring)
             {
