@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS recon_match_results (
   environment_id text NOT NULL,
   server_instance_id text NOT NULL,
   server_generation integer NOT NULL CHECK (server_generation > 0),
-  match_sequence integer NOT NULL CHECK (match_sequence > 0),
+  match_sequence integer NOT NULL CHECK (match_sequence >= 0),
   winner_network_id integer NOT NULL CHECK (winner_network_id >= 0),
   alive_players integer NOT NULL CHECK (alive_players BETWEEN 0 AND 100),
   participants_at_start integer NOT NULL CHECK (participants_at_start BETWEEN 0 AND 100),
