@@ -368,7 +368,7 @@ assert.match(aircraftEliminationFlow, /flow\.FlowState == EliminatedAwaitingSpon
   "An alive Recommission winner must retain ReturnSkyfall until the aircraft system consumes it");
 assert.match(aircraftSystem, /soloRedeploymentEligible[\s\S]*flow\.FlowState == 2[\s\S]*vitals\.IsEliminated[\s\S]*flow\.FlowState = 0/,
   "Only eliminated Solo players awaiting their first redeployment may board a later aircraft");
-assert.match(aircraftSystem, /flow\.FlowState == 5[\s\S]*ReturnAboveAircraftMeters[\s\S]*ReturnAboveEliminationMeters[\s\S]*vitals\.IsEliminated = false/,
+assert.match(aircraftSystem, /runtime\.State == 2 && flow\.FlowState == 5[\s\S]*ReturnAboveAircraftMeters[\s\S]*ReturnAboveEliminationMeters[\s\S]*vitals\.IsEliminated = false/,
   "Recommission winners must immediately skyfall above both required altitude references");
 assert.match(aircraftHud, /SOLO REDEPLOYMENT[\s\S]*NEXT AIRCRAFT/,
   "The HUD must tell Solo players when their free aircraft redeployment is pending");
