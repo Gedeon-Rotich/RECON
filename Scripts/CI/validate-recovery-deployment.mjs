@@ -62,7 +62,8 @@ for (const migration of [
   "003_edgegap_allocation_journal.sql",
   "004_match_completion_and_edgegap_cleanup.sql",
   "005_match_participant_results.sql",
-  "006_persistent_leaderboards.sql"
+  "006_persistent_leaderboards.sql",
+  "007_player_profiles.sql"
 ]) {
   assert.ok(readme.includes(migration), "Deployment runbook must document " + migration);
   assert.ok(schema.length > 0, "Current schema must be present");
@@ -107,3 +108,12 @@ assert.ok(schema.includes("recon_match_participant_batches") &&
   "Fresh database schema must include idempotent participant batches and unique player/network identities");
 
 console.log("RECON recovery deployment configuration contract checks passed.");
+
+assert.ok(program.includes('app.MapGet("/v1/profiles/{playerId}"') &&
+  program.includes('app.MapGet("/v1/usernames/{username}/availability"') &&
+  program.includes('app.MapPost("/v1/profiles/{playerId}/username"') &&
+  program.includes("ValidUsername") && program.includes("config.LookupToken"),
+  "Profile read, callsign availability and claim routes must be service-authenticated and validated");
+assert.ok(schema.includes("recon_player_profiles") &&
+  schema.includes("username_normalized varchar(16) NOT NULL UNIQUE"),
+  "Fresh schema must enforce case-insensitive unique account callsigns");

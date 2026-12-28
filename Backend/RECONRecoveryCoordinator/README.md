@@ -31,7 +31,7 @@ The coordinator's Edgegap management token and Unity service-account secret stay
 
 ## Run locally
 
-1. For a new database, create an empty PostgreSQL database; the Compose initialization mounts the current `schema.sql` and creates the complete current schema on the first volume initialization. For an existing database, take and verify a backup, then apply migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql`, and `005_match_participant_results.sql` in order before deploying this coordinator version. Migration 002 assumes the matchmaking reservation table from the earlier schema already exists.
+1. For a new database, create an empty PostgreSQL database; the Compose initialization mounts the current `schema.sql` and creates the complete current schema on the first volume initialization. For an existing database, take and verify a backup, then apply migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql`, and `005_match_participant_results.sql`, `006_persistent_leaderboards.sql`, and `007_player_profiles.sql` in order before deploying this coordinator version. Migration 002 assumes the matchmaking reservation table from the earlier schema already exists.
 2. Set every variable in `.env.example` to a fresh value. The six API tokens must be distinct random values of at least 32 UTF-8 bytes. `RECON_ADMISSION_HMAC_SECRET` is a separate shared 32+ byte secret. Never commit `.env` or paste secrets into GitHub issues or chat.
 3. Run `dotnet restore RECON.RecoveryCoordinator.csproj`, `dotnet publish RECON.RecoveryCoordinator.csproj -c Release -o publish`, then build the Docker image.
 4. Expose the service over HTTPS through a managed TLS load balancer or reverse proxy. Configure its readiness probe to call `/readyz` and remove the instance from traffic on HTTP 503; `/healthz` is only a process liveness check and does not prove PostgreSQL is reachable. Do not expose the container's plain HTTP port directly to the internet. Keep PostgreSQL private and persistent.
@@ -44,7 +44,7 @@ The Compose initialization script runs `schema.sql` only when PostgreSQL initial
 
 1. Stop coordinator writes or place the service in maintenance mode.
 2. Take a PostgreSQL backup and verify that it can be restored.
-3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
+3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`, `migrations/006_persistent_leaderboards.sql`, and `migrations/007_player_profiles.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
 4. Start the new coordinator image and check `/healthz` for process liveness, `/readyz` for database-backed readiness, and the stop/reconciliation queues.
 5. Keep the prior image and backup until a restore drill has succeeded.
 
@@ -54,7 +54,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/003_edgegap_allocation_journal.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/004_match_completion_and_edgegap_cleanup.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/005_match_participant_results.sql
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/005_match_participant_results.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/006_persistent_leaderboards.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/007_player_profiles.sql
 ```
 These commands are intentionally explicit and ordered; do not blindly apply them to a fresh volume already initialized from the current full `schema.sql`.
 
@@ -184,3 +185,12 @@ GET /v1/leaderboards/{category}?environmentId=...&season=YYYY-MM returns the top
 Only participant rows joined to a completed match result are eligible. Category is derived from trusted server roster group size: one player is Solo, two Duo, three or four Squad; larger groups are excluded. Ranking order is victories, average placement (lower is better), total kills, damage dealt, then stable Player ID. No MMR or reward points are invented. Display names are not stored or returned.
 
 Apply migrations/006_persistent_leaderboards.sql after migration 005. The endpoint returns at most 100 entries; display-name resolution, pagination, lifetime standings, season rollover administration and abuse review remain follow-up work.
+
+
+## Authenticated player profiles and callsigns
+
+The coordinator stores one permanent public callsign per authenticated Unity Player ID in `recon_player_profiles`. Cloud Code derives the player ID from `IExecutionContext.PlayerId` and proxies profile reads, availability checks and first-time claims with the private recovery-lookup service token. The game client never sends an arbitrary player ID or receives the service token.
+
+Callsigns are 3-16 ASCII letters, digits or underscores, must begin with a letter or digit, and are unique case-insensitively. Reserved system names are rejected. PostgreSQL's unique normalized-name constraint is the final concurrency guard; simultaneous claims cannot own the same callsign. The first successful claim is permanent in this milestone—rename support is not enabled. XP, levels, cosmetics and season rewards are not granted by this profile service; those require a separate server-authoritative progression ledger.
+
+Apply `migrations/007_player_profiles.sql` after migration 006 on an existing database.
