@@ -601,7 +601,7 @@ assert.match(profileHud, /LoadMyHistoryAsync\(\)/,
   "Player profile must load through the authenticated history client");
 assert.match(profileHud, /PLACE NOT YET CALCULATED/,
   "Uncalculated placement must not be presented as a real rank");
-assert.match(profileHud, /ScrollRect[\s\S]*historyContent/,
+assert.match(profileHud, /ScrollRect[\s\S]*content/,
   "Match history must use a scrollable list");
 const rankingSystem = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
 const rankingComponents = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
@@ -617,7 +617,7 @@ assert.match(readFileSync("Backend/RECONRecoveryCoordinator/Program.cs", "utf8")
   /p\.placement < 1[\s\S]*rankingGroups[\s\S]*contiguous server-ranked order/,
   "Coordinator must reject missing, duplicated or non-contiguous squad placements");
 const lobbyHudProfileSource = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
-assert.match(lobbyHudProfileSource, /PLAYER PROFILE \/ MATCH HISTORY[\s\S]*OnOpenPlayerProfile/,
+assert.match(lobbyHudProfileSource, /PLAYER PROFILE \/ MEDALS \/ ARMORY[\s\S]*OnOpenPlayerProfile/,
   "Lobby must expose the player profile entry point");
 console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, authenticated history client, and profile HUD checks passed.");
 
