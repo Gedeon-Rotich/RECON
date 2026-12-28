@@ -744,3 +744,33 @@ assert.ok(combatVisualSystem.includes("UpdateAfter(typeof(RECONCosmeticGhostPres
   "Combat effects must run after cosmetic proxies and weapon attachments are synchronized");
 assert.ok(combatVisualRegistry.includes("!isLocal||firstPersonWeaponSocket==null||!firstPerson||weaponType<=0"),
   "First-person viewmodels must remain hidden when the selected slot is empty");
+
+
+const graphicsQuality = readFileSync(
+  "Assets/Scripts/RECON/RECONAdaptiveGraphicsQuality.cs", "utf8");
+const environmentProfile = readFileSync(
+  "Assets/Scripts/RECON/RECONVisualEnvironmentProfile.cs", "utf8");
+const realismSetup = readFileSync(
+  "Assets/Editor/RECONRealismSceneSetup.cs", "utf8");
+assert.ok(graphicsQuality.includes("Application.isBatchMode") &&
+  graphicsQuality.includes("QualitySettings.shadowDistance") &&
+  graphicsQuality.includes("QualitySettings.lodBias"),
+  "Adaptive graphics must tune client quality and disable itself for batch servers");
+assert.ok(graphicsQuality.includes("degradeAfterSeconds") &&
+  graphicsQuality.includes("recoverAfterSeconds") &&
+  graphicsQuality.includes("Application.targetFrameRate"),
+  "Mobile quality adaptation must use hysteresis and an explicit frame-rate target");
+assert.ok(graphicsQuality.includes("QualitySettings.streamingMipmapsActive") &&
+  graphicsQuality.includes("QualitySettings.antiAliasing") &&
+  graphicsQuality.includes("QualitySettings.shadowCascades"),
+  "Graphics tiers must tune texture streaming, antialiasing and shadow cost");
+assert.ok(environmentProfile.includes("RenderSettings.ambientMode=AmbientMode.Trilight") &&
+  environmentProfile.includes("RenderSettings.fogDensity") &&
+  environmentProfile.includes("RenderSettings.reflectionIntensity"),
+  "Environment profile must provide configurable ambient light, atmospheric depth and reflections");
+assert.ok(environmentProfile.includes("sun.colorTemperature=5600f") &&
+  environmentProfile.includes("LightShadows.Soft"),
+  "Sunlight baseline must use a physically grounded daylight color and soft shadows");
+assert.ok(realismSetup.includes("RECONVisualEnvironmentProfile") &&
+  realismSetup.includes("RECONAdaptiveGraphicsQuality"),
+  "Editor setup must install both realism and adaptive quality components");

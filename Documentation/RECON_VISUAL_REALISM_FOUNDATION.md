@@ -1,0 +1,34 @@
+# RECON Visual Realism Foundation
+
+## Purpose
+This milestone establishes a configurable scene-lighting baseline and an Android-aware quality governor. It does not claim photorealism by itself: realistic art requires imported, licensed models, physically based textures, animation clips, terrain and environment audio.
+
+## Install
+1. Open the Unity project and run **RECON → Visuals → Install Realism Foundation**.
+2. Assign the gameplay camera and the scene's directional sun to `RECONVisualEnvironmentProfile`.
+3. Keep the scene's intended skybox; the profile intentionally does not replace it.
+4. Tune fog density and ambient colors for the actual map scale and weather.
+5. Add reflection probes to important interiors and reflective surfaces, then bake them for static environments.
+6. Use PBR materials with correctly authored albedo/base-color, normal, metallic/roughness (or smoothness) and ambient-occlusion maps. Avoid using one generic material for every surface.
+7. Configure URP or HDRP in the Unity project only after checking the installed Unity package version and the target Android GPU. Do not mix incompatible pipeline assets.
+
+## Runtime quality governor
+- Device selection uses system RAM, graphics memory and processor count as a coarse initial estimate, not a benchmark.
+- Mobile starts at BatterySaver, Balanced or High. Desktop starts at High.
+- Mobile adaptation observes average frame time with hysteresis; sustained slow frames lower the tier and sustained fast frames may raise it, capped at High on mobile.
+- BatterySaver targets 30 FPS, Balanced 45 FPS, and High/Ultra target the configured 60 FPS ceiling.
+- The tiers tune LOD bias, shadow distance/resolution/cascades, MSAA, anisotropic filtering, reflection probes, streaming texture budget and particle raycast budget.
+- These are built-in Unity quality settings. A URP/HDRP asset may have its own render-scale, renderer-feature and shadow settings that must be configured in the active pipeline asset as well.
+- Do not attach or run this manager on dedicated server scenes. It disables itself in batch mode.
+
+## Realism art checklist
+- Characters: high-quality rigged models, skin/hair/cloth materials, facial and hand detail, correct scale, retargeted locomotion/weapon animation and IK.
+- Weapons: licensed detailed meshes, correct proportions, physically based metal/polymer/wood materials, optic glass, moving reload parts, recoil animation and sound.
+- World: terrain heightmaps, layered ground materials, vegetation density/LOD, roads, buildings, interior props, water and weather.
+- Lighting: HDR sky, sun direction/intensity, baked indirect lighting, local reflection probes, contact shadows and restrained fog.
+- Camera: calibrated FOV, weapon sway/recoil, ADS optics, exposure and restrained post-processing.
+- Audio: distance attenuation, occlusion, indoor/outdoor reverb, material-specific footsteps, weapon tails, wind and ambience.
+- Mobile: LOD groups, occlusion culling, texture streaming, GPU profiling, thermal tests and stable frame pacing.
+
+## Validation status
+Source committed only. No Unity Editor compile, active render-pipeline inspection, scene bake, Android device profiling, or visual comparison has been performed. Realism cannot be judged until actual art assets and the target render pipeline are present.
