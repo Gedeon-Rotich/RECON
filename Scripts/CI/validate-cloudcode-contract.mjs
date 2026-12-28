@@ -88,4 +88,22 @@ assert.match(placementHud, /ALLOW SERVER PLACEMENT/,
 assert.match(placementHud, /WITHDRAW PLACEMENT CONSENT/,
   "Lobby must allow placement consent withdrawal");
 
-console.log("RECON Cloud Code syntax/contract checks passed.");
+const matchmakingClient = readFileSync("Assets/Scripts/RECON/RECONMatchmakingClient.cs", "utf8");
+assert.match(matchmakingClient, /ClearMatchAssignmentAsync\(\)\)[\s\S]*previous party server assignment could not be cleared/,
+  "A stale party assignment must be cleared before a new matchmaking search");
+assert.match(matchmakingClient, /TryParsePublicIPv4\(assignment\.ip/,
+  "Matchmaker assignment must be validated as public IPv4 before publication");
+assert.match(matchmakingClient, /TryParsePublicIPv4\(recovery\.ip/,
+  "Recovery endpoint must be validated as public IPv4 before connection");
+assert.match(matchmakingClient, /Generation = assignment\.Generation/,
+  "Connection handoff must preserve the server generation");
+const partyBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+assert.match(partyBridge, /TryParsePublicIPv4\(serverIp/,
+  "Only public IPv4 addresses may be published as party server endpoints");
+assert.match(partyBridge, /TryParsePublicIPv4\(ip/,
+  "Party session endpoints must be validated before notifying clients");
+const connectionManager = readFileSync("Assets/Scripts/RECON/RECONMatchConnectionManager.cs", "utf8");
+assert.match(connectionManager, /TryParsePublicIPv4\(assignment\.ServerIp/,
+  "Netcode connection manager must reject non-public IPv4 endpoints");
+
+console.log("RECON Cloud Code and match-assignment contract checks passed.");
