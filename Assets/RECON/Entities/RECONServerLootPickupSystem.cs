@@ -154,6 +154,17 @@ namespace RECON.Entities
                     case 12:
                         if (playerVitals.Barricades < 2) { playerVitals.Barricades = math.min(2, playerVitals.Barricades + loot.Amount); accepted = true; }
                         break;
+                    case 14:
+                    {
+                        // Cash is earned only inside this live match. It is stored on the
+                        // authoritative player Ghost and never reads lobby/account currency.
+                        const int maximumMatchCash = 999999;
+                        int before = playerVitals.MatchCash;
+                        playerVitals.MatchCash = math.clamp(
+                            playerVitals.MatchCash + loot.Amount, 0, maximumMatchCash);
+                        accepted = playerVitals.MatchCash > before;
+                        break;
+                    }
                     case 13:
                     {
                         int cardType = loot.KeycardType;
