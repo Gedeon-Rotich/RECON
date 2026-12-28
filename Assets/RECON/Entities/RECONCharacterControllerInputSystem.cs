@@ -59,6 +59,7 @@ namespace RECON.Entities
                     settings.ValueRW = movementSettings;
                     characterBody.ValueRW = body;
                     deployment.ValueRW = aircraft;
+                    movement.ValueRW = movementState;
                     continue;
                 }
 
