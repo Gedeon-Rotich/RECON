@@ -375,7 +375,7 @@ assert.match(aircraftSpawner, /new RECONAircraftPlayerState\(\)/,
   "Player Ghost prefab must include replicated aircraft boarding state");
 assert.match(aircraftSystem, /AircraftJump\.IsSet[\s\S]*deployment\.State = 2[\s\S]*VerticalVelocity = -12f/,
   "The server must accept a jump event only during a valid aircraft pass");
-assert.match(aircraftInput, /deployment\.State == 2[\s\S]*deployment\.State == 3[\s\S]*VerticalVelocity = -8\.5f/,
+assert.match(aircraftInput, /deploymentState\.State == 2[\s\S]*deploymentState\.State == 3[\s\S]*VerticalVelocity = -8\.5f/,
   "Predicted movement must simulate freefall and parachute descent");
 assert.match(aircraftCharacterInput, /aircraft\.State == 1[\s\S]*aircraft\.State == 2[\s\S]*aircraft\.State == 3[\s\S]*AirMaxSpeed = aircraft\.State == 2 \? 7f : 16f/,
   "Kinematic Character Controller players must receive boarding, freefall, and parachute movement settings");
