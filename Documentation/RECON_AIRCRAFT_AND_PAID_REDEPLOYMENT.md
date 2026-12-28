@@ -71,7 +71,7 @@ Redeployed players must not retain an eliminated Ghost as an active combatant, a
 
 ## Recommission jail arena authoring
 
-The first Unity-side arena code is `RECONRecommissionArenaAuthoring.cs`. Place one authoring GameObject in the dedicated-server Entities SubScene and assign:
+The first Unity-side arena code is `RECONRecommissionArenaAuthoring.cs`. The server-side elimination flow is in `RECONServerEliminationFlowSystem.cs`: it records first/second/third Solo eliminations as aircraft pending, Recommission queue, and return-to-lobby; it marks multi-player squads for return together when no member remains alive. The state is attached to the player Ghost prefab by `RECONPlayerSpawnerAuthoring` and replicated for client presentation. Place one authoring GameObject in the dedicated-server Entities SubScene and assign:
 
 - `Arena Center`: center point for the duel area.
 - `Player One Spawn` and `Player Two Spawn`: separate duel start transforms. Baking rejects points that are too close together or outside the configured radius.
@@ -79,7 +79,7 @@ The first Unity-side arena code is `RECONRecommissionArenaAuthoring.cs`. Place o
 - `Duel Time Limit`: initial default 90 seconds; duel timeout resolution still needs implementation.
 - `Return Above Aircraft` and `Return Above Elimination`: minimum vertical offsets used by the future winning skyfall system. The winning player's actual return height must satisfy both constraints, not merely one.
 
-This is the baked arena layout/configuration only. The queue, cross-squad pairing, duel isolation, win/loss adjudication, return skyfall/glide, and lobby exit are not yet implemented. The duel arena must prevent outside players and other active BR combatants from damaging participants.
+The arena layout is baked, and the first elimination-flow state tracker is implemented. The queue, cross-squad pairing, duel isolation, win/loss adjudication, return skyfall/glide, and actual client lobby exit are not yet implemented. The duel result fields are ready for a future authoritative duel resolver; they are not yet set by a working duel. The duel arena must prevent outside players and other active BR combatants from damaging participants.
 
 ## Parachute and landing rules
 
@@ -114,4 +114,4 @@ This is the baked arena layout/configuration only. The queue, cross-squad pairin
 
 ## Current implementation status
 
-Match-only wallet field, server pickup credit, and HUD display are implemented in source. The squad-wipe return, Solo aircraft redeployment, Recommission 1v1 pairing/duel, win skyfall, loss-to-lobby handling, aircraft/parachute ECS, immediate teammate skyfall, and atomic sponsorship debit remain unimplemented. Cash pickup prefabs and loot-table wiring still require Unity Editor setup. The current spawn code still uses a temporary network-ID grid for new players. None of these systems has been validated in Unity runtime.
+Match-only wallet field, server pickup credit, and HUD display are implemented in source. The server-side state tracker now identifies multi-player squad wipes and Solo elimination progression. It does not yet perform network disconnect/lobby navigation. Solo aircraft redeployment, Recommission 1v1 pairing/duel, win skyfall, loss-to-lobby handling, aircraft/parachute ECS, immediate teammate skyfall, and atomic sponsorship debit remain unimplemented. Cash pickup prefabs and loot-table wiring still require Unity Editor setup. The current spawn code still uses a temporary network-ID grid for new players. None of these systems has been validated in Unity runtime.
