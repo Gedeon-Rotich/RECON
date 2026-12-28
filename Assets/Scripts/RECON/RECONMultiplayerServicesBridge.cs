@@ -38,7 +38,12 @@ namespace RECON
         [SerializeField, Min(1)] private int maximumPartyPlayers = 4;
         [SerializeField] private string sessionName = "RECON Party";
 
+        [Header("Placement Privacy")]
+        [SerializeField] private RECONPlacementHintProvider placementHintProvider;
+
         private ISession currentSession;
+        private bool localPlacementConsent;
+        public bool HasLocalPlacementConsent => localPlacementConsent;
         private bool isBusy;
         private bool servicesReady;
 
@@ -125,6 +130,8 @@ namespace RECON
 
                 currentSession = await MultiplayerService.Instance.CreateSessionAsync(options);
                 SubscribeToSession();
+                localPlacementConsent = false;
+                await ClearLocalPlacementHintPropertyAsync(false);
                 await SavePartySettingsAsync(0, 4);
                 PublishPartyRoster();
                 PublishPartySettings();
@@ -170,6 +177,8 @@ namespace RECON
                 currentSession = await MultiplayerService.Instance.JoinSessionByCodeAsync(
                     joinCode.Trim(), options);
                 SubscribeToSession();
+                localPlacementConsent = false;
+                await ClearLocalPlacementHintPropertyAsync(false);
                 PublishPartyRoster();
                 PublishPartySettings();
 
@@ -203,6 +212,8 @@ namespace RECON
             SetStatus("Leaving party session...");
             try
             {
+                await ClearLocalPlacementHintPropertyAsync(false);
+                localPlacementConsent = false;
                 UnsubscribeFromSession();
                 await currentSession.LeaveAsync();
                 currentSession = null;
@@ -275,6 +286,72 @@ namespace RECON
             PublishPartyRoster();
             PublishPartySettings();
             SetStatus("Party host changed.");
+        }
+
+        /// <summary>
+        /// Publishes only this authenticated player's consented placement hint.
+        /// The IP property is private to the player/service, not visible to squad members.
+        /// </summary>
+        public async Task<bool> SetLocalPlacementConsentAsync(bool consent)
+        {
+            if (currentSession == null)
+                return Complete(false, "Join an online party before changing placement privacy.");
+
+            if (!consent)
+            {
+                localPlacementConsent = false;
+                try
+                {
+                    await ClearLocalPlacementHintPropertyAsync(true);
+                    PublishPartyRoster();
+                    return Complete(true, "Placement sharing withdrawn. You must opt in again before matchmaking.");
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, this);
+                    return Complete(false, "Could not clear the placement hint. Stay in the party and retry withdrawal.");
+                }
+            }
+
+            try
+            {
+                if (placementHintProvider == null)
+                    placementHintProvider = FindFirstObjectByType<RECONPlacementHintProvider>();
+                if (placementHintProvider == null)
+                    return Complete(false, "Placement provider is missing. Configure RECONPlacementHintProvider in the scene.");
+
+                string placementIp = await placementHintProvider.GetPlacementIPv4Async(true);
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_placement_ip",
+                    new PlayerProperty(visibility: VisibilityOptions.Private, value: placementIp));
+                await currentSession.SaveCurrentPlayerDataAsync();
+                localPlacementConsent = true;
+                PublishPartyRoster();
+                return Complete(true, "Placement sharing enabled for this party session. Your IP is not shown to squad members.");
+            }
+            catch (Exception exception)
+            {
+                localPlacementConsent = false;
+                Debug.LogException(exception, this);
+                return Complete(false, "Could not enable placement sharing: " + exception.Message);
+            }
+        }
+
+        private async Task ClearLocalPlacementHintPropertyAsync(bool resetReady)
+        {
+            if (currentSession == null)
+                return;
+
+            currentSession.CurrentPlayer.SetProperty(
+                "recon_placement_ip",
+                new PlayerProperty(visibility: VisibilityOptions.Private, value: string.Empty));
+            if (resetReady)
+            {
+                currentSession.CurrentPlayer.SetProperty(
+                    "recon_ready",
+                    new PlayerProperty(visibility: VisibilityOptions.Member, value: "false"));
+            }
+            await currentSession.SaveCurrentPlayerDataAsync();
         }
 
         /// <summary>Publishes this player's ready state to all party members.</summary>
@@ -505,6 +582,7 @@ namespace RECON
         {
             UnsubscribeFromSession();
             currentSession = null;
+            localPlacementConsent = false;
             PublishEmptyPartyRoster();
             OnJoinCodeAvailable?.Invoke(string.Empty);
             SetStatus("You were removed from the online party.");
@@ -574,6 +652,7 @@ namespace RECON
             OnOperationCompleted = null;
             OnPartyRosterChanged = null;
             OnPartySettingsChanged = null;
+            localPlacementConsent = false;
             UnsubscribeFromSession();
         }
     }
