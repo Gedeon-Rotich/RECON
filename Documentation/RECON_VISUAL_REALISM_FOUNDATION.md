@@ -111,3 +111,12 @@ Limitations: the current physics raycast result list supplies hit surfaces, but 
 - Clients trigger the existing break sound/VFX plus optional collapse-dust and lightweight debris prefabs through `RECONWorldAudioEmitter`. Assign short-lived, low-poly or particle-only effects in the scene. These effects are presentation-only; do not give them gameplay colliders, Ghost components or authoritative damage scripts.
 - This milestone removes the destroyed prop's server collision; it does not yet create persistent rubble, physically simulated debris, structural load transfer, multi-piece wall fracture, or client-side replacement of the intact mesh before despawn. Those require dedicated fragment assets and separate performance/network budgets.
 - Validation remains source-level until the Unity project is opened: confirm `PhysicsCollider` removal is supported by the project's Entities/Unity Physics versions, test the next-tick collision rebuild, verify Ghost despawn timing, and profile debris effects on Android.
+
+
+### Bounded visual debris fragments
+The structural-collapse emitter can optionally spawn a small set of supplied fragment prefabs:
+- Configure up to 12 fragments per collapse event and a global active-fragment ceiling (default 48).
+- Fragments receive a short visual Rigidbody impulse and spin, then are removed after the configured lifetime (default 2.5 seconds).
+- All fragment colliders are disabled before physics begins. These fragments therefore cannot block players, bullets or vehicles and do not replicate gameplay state.
+- Keep fragment prefabs low-poly, small and visually distinct from intact building parts. Leave the array empty to use dust/debris particle effects only.
+- The cap is per client emitter, so a busy firefight cannot create an unbounded debris population. This is a bounded instantiate/destroy implementation, not an object pool; profile allocation spikes on target Android devices before increasing the cap.

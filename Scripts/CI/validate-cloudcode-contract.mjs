@@ -875,3 +875,16 @@ assert.ok(structuralAudio.includes("collapseDustVfxPrefab") &&
   structuralAudio.includes("collapseDebrisVfxPrefab") &&
   structuralAudio.includes("PlayStructuralCollapseAt"),
   "World presentation must support optional dust and debris effects without client-side gameplay physics");
+
+const collapseFragmentAudio = readFileSync("Assets/Scripts/RECON/RECONWorldAudioEmitter.cs", "utf8");
+assert.ok(collapseFragmentAudio.includes("collapseFragmentPrefabs") &&
+  collapseFragmentAudio.includes("maximumActiveCollapseFragments") &&
+  collapseFragmentAudio.includes("collapseFragmentsPerEvent"),
+  "Structural collapse must use a configurable, globally bounded fragment budget");
+assert.ok(collapseFragmentAudio.includes("fragmentCollider.enabled = false") &&
+  collapseFragmentAudio.includes("body.useGravity = true") &&
+  collapseFragmentAudio.includes("DestroyCollapseFragmentAfter"),
+  "Debris fragments must be short-lived client-only visual rigidbodies with gameplay collision disabled");
+assert.ok(collapseFragmentAudio.includes("body.AddForce") &&
+  collapseFragmentAudio.includes("body.AddTorque"),
+  "Client debris fragments must receive a bounded visual impulse and spin");

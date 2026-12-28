@@ -45,6 +45,13 @@ namespace RECON
         [SerializeField] private GameObject collapseDustVfxPrefab;
         [SerializeField] private GameObject collapseDebrisVfxPrefab;
         [SerializeField, Min(0.1f)] private float collapseVfxLifetime = 3f;
+        [SerializeField] private GameObject[] collapseFragmentPrefabs = new GameObject[0];
+        [SerializeField, Range(0, 12)] private int collapseFragmentsPerEvent = 6;
+        [SerializeField, Range(1, 96)] private int maximumActiveCollapseFragments = 48;
+        [SerializeField, Min(0.1f)] private float fragmentLifetime = 2.5f;
+        [SerializeField, Min(0f)] private float fragmentImpulse = 3.5f;
+        [SerializeField, Min(0f)] private float fragmentUpwardBias = 1.2f;
+        private int activeCollapseFragments;
         [Header("Material Damage Presentation (0 concrete, 1 wood, 2 glass, 3 metal)")]
         [SerializeField] private AudioClip[] materialDamageClips = new AudioClip[4];
         [SerializeField] private GameObject[] damageStageVfxPrefabs = new GameObject[3];
@@ -227,6 +234,51 @@ namespace RECON
             PlayDestructionAt(kind, worldPosition);
             instance.SpawnTimedEffect(instance.collapseDustVfxPrefab, worldPosition, instance.collapseVfxLifetime);
             instance.SpawnTimedEffect(instance.collapseDebrisVfxPrefab, worldPosition, instance.collapseVfxLifetime);
+            instance.SpawnCollapseFragments(worldPosition);
+        }
+
+        private void SpawnCollapseFragments(Vector3 position)
+        {
+            if (collapseFragmentPrefabs == null || collapseFragmentPrefabs.Length == 0 ||
+                collapseFragmentsPerEvent <= 0) return;
+
+            int spawned = 0;
+            int requested = Mathf.Min(collapseFragmentsPerEvent,
+                Mathf.Max(0, maximumActiveCollapseFragments - activeCollapseFragments));
+            for (int i = 0; i < requested; i++)
+            {
+                GameObject prefab = collapseFragmentPrefabs[Random.Range(0, collapseFragmentPrefabs.Length)];
+                if (prefab == null) continue;
+
+                Vector3 offset = Random.insideUnitSphere * 0.22f;
+                GameObject fragment = Instantiate(prefab, position + offset,
+                    Random.rotationUniform);
+                fragment.name = "RECON Visual Debris";
+                foreach (Collider fragmentCollider in fragment.GetComponentsInChildren<Collider>(true))
+                    fragmentCollider.enabled = false;
+
+                Rigidbody body = fragment.GetComponent<Rigidbody>();
+                if (body == null) body = fragment.AddComponent<Rigidbody>();
+                body.isKinematic = false;
+                body.useGravity = true;
+                body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+                body.interpolation = RigidbodyInterpolation.None;
+                Vector3 direction = Random.onUnitSphere + Vector3.up * fragmentUpwardBias;
+                if (direction.sqrMagnitude < 0.001f) direction = Vector3.up;
+                body.AddForce(direction.normalized * fragmentImpulse, ForceMode.Impulse);
+                body.AddTorque(Random.insideUnitSphere * fragmentImpulse, ForceMode.Impulse);
+
+                activeCollapseFragments++;
+                spawned++;
+                StartCoroutine(DestroyCollapseFragmentAfter(fragment, fragmentLifetime));
+            }
+        }
+
+        private System.Collections.IEnumerator DestroyCollapseFragmentAfter(GameObject fragment, float lifetime)
+        {
+            yield return new WaitForSeconds(Mathf.Max(0.1f, lifetime));
+            if (fragment != null) Destroy(fragment);
+            activeCollapseFragments = Mathf.Max(0, activeCollapseFragments - 1);
         }
 
         private void SpawnTimedEffect(GameObject prefab, Vector3 position, float lifetime)
