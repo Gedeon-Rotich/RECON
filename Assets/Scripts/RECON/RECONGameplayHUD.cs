@@ -24,6 +24,7 @@ namespace RECON
         [SerializeField] private Color armorColor = new Color(0.2f, 0.6f, 1f, 0.95f);
 
         private Text healthText;
+        private Text matchCashText;
         private Text armorText;
         private Text ammoText;
         private Text aliveText;
@@ -333,6 +334,9 @@ namespace RECON
 
             healthText = CreateText("HealthText", root, new Vector2(0f, 1f),
                 new Vector2(35f, -35f), new Vector2(300f, 42f), TextAnchor.MiddleLeft);
+            matchCashText = CreateText("MatchCashText", root, new Vector2(0f, 1f),
+                new Vector2(35f, -205f), new Vector2(320f, 38f), TextAnchor.MiddleLeft);
+            matchCashText.color = new Color(1f, 0.82f, 0.28f, 1f);
             healthFill = CreateBar("HealthBar", root, new Vector2(0f, 1f),
                 new Vector2(35f, -82f), healthColor);
 
@@ -596,6 +600,8 @@ namespace RECON
                 bool lowHealth = ecsSnapshot.MaxHealth > 0 && ecsSnapshot.Health > 0 &&
                     ecsSnapshot.Health <= Mathf.CeilToInt(ecsSnapshot.MaxHealth * 0.25f);
                 healthText.text = "HEALTH  " + ecsSnapshot.Health + " / " + ecsSnapshot.MaxHealth;
+                if (matchCashText != null)
+                    matchCashText.text = "MATCH CASH  " + ecsSnapshot.MatchCash.ToString("N0");
                 healthText.color = lowHealth ? new Color(1f, 0.25f, 0.2f, 1f) : healthColor;
                 lowHealthText.text = lowHealth ? "LOW HEALTH  ·  HEAL NOW" : string.Empty;
                 healButtonText.text = "HEAL  B:" + ecsSnapshot.Bandages + "  M:" + ecsSnapshot.Medkits;
