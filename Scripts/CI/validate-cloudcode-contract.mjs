@@ -97,8 +97,8 @@ assert.match(matchmakingClient, /TryParsePublicIPv4\(assignment\.ip/,
   "Matchmaker assignment must be validated as public IPv4 before publication");
 assert.match(matchmakingClient, /TryParsePublicIPv4\(recovery\.ip/,
   "Recovery endpoint must be validated as public IPv4 before connection");
-assert.match(matchmakingClient, /Generation = assignment\.Generation/,
-  "Connection handoff must preserve the server generation");
+assert.match(matchmakingClient, /Generation = verification\.serverGeneration/,
+  "Connection handoff must use the live server generation returned by Cloud Code");
 const partyBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
 assert.match(partyBridge, /TryParsePublicIPv4\(serverIp/,
   "Only public IPv4 addresses may be published as party server endpoints");
