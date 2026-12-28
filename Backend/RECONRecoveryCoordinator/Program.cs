@@ -593,7 +593,11 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
     if (!string.IsNullOrWhiteSpace(oldInstanceToStop))
     {
         try { await edgegap.StopDeploymentAsync(oldInstanceToStop, ct); }
-        catch { /* The generation fence remains authoritative; provider cleanup can be retried operationally. */ }
+        catch
+        {
+            await EnqueueEdgegapStopAsync(db, oldInstanceToStop, matchId, body.environmentId,
+                "server-aborted", ct);
+        }
     }
     return Results.Ok(new { accepted = true, serverGeneration = body.serverGeneration });
 });
