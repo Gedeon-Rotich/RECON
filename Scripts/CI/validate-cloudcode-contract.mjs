@@ -969,7 +969,7 @@ const tacticalMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", 
 const tacticalButtons = readFileSync("Assets/Scripts/RECON/MobileControlButton.cs", "utf8");
 const tacticalHudBuilder = readFileSync("Assets/Editor/RECONMobileHUDBuilder.cs", "utf8");
 assert.ok(tacticalCamera.includes("RECONPlayerMovementState") && tacticalCamera.includes("crouchCameraDrop") && tacticalCamera.includes("currentCameraHeight"), "ECS camera must lower smoothly using locally owned replicated crouch state");
-assert.ok(tacticalCamera.includes("maximumLeanAngle") && tacticalCamera.includes("MobileInput.LeanDirection") && tacticalCamera.includes("leanCameraOffset"), "ECS camera must support smoothed left/right shoulder lean with lateral camera offset");
+assert.ok(tacticalCamera.includes("maximumLeanAngle") && tacticalCamera.includes("validatedLean") && tacticalCamera.includes("leanCameraOffset"), "ECS camera must support smoothed server-validated left/right shoulder lean with lateral camera offset");
 assert.ok(tacticalMobileInput.includes("LeanLeftHeld") && tacticalMobileInput.includes("LeanRightHeld") && tacticalMobileInput.includes("LeanDirection"), "Mobile input must expose independent held lean controls");
 assert.ok(tacticalButtons.includes("MobileControlAction.LeanLeft") && tacticalButtons.includes("MobileControlAction.LeanRight"), "Mobile control buttons must set and release both lean directions");
 assert.ok(tacticalHudBuilder.includes('"LEAN L", MobileControlAction.LeanLeft') && tacticalHudBuilder.includes('"LEAN R", MobileControlAction.LeanRight'), "Generated mobile HUD must include both lean controls");
