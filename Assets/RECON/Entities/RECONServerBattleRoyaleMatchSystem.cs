@@ -193,9 +193,11 @@ namespace RECON.Entities
                 }
             }
 
-            if (runtime.State == Completed)
-                CapturePersistentParticipantResults(ref state, runtime, entities,
-                    ownerLookup, vitalsLookup, combatLookup, squadLookup);
+            if (runtime.State == Completed &&
+                SystemAPI.TryGetSingletonEntity<RECONMatchResultSummary>(out var resultEntity) &&
+                SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var resultRoster))
+                CapturePersistentParticipantResults(ref state, resultEntity, resultRoster, runtime,
+                    entities, ownerLookup, vitalsLookup, combatLookup, squadLookup);
 
             // Every connected player Ghost carries the same replicated match snapshot.
             for (int i = 0; i < entities.Length; i++)
@@ -204,6 +206,8 @@ namespace RECON.Entities
 
         private static void CapturePersistentParticipantResults(
             ref SystemState state,
+            Entity resultEntity,
+            DynamicBuffer<RECONMatchAdmissionEntry> roster,
             RECONMatchRuntime runtime,
             NativeArray<Entity> playerEntities,
             ComponentLookup<GhostOwner> ownerLookup,
@@ -211,12 +215,8 @@ namespace RECON.Entities
             ComponentLookup<RECONCombatStats> combatLookup,
             ComponentLookup<RECONSquadMembership> squadLookup)
         {
-            if (!SystemAPI.TryGetSingletonEntity<RECONMatchResultSummary>(out var resultEntity))
-                return;
-
             var summary = state.EntityManager.GetComponentData<RECONMatchResultSummary>(resultEntity);
-            if (summary.Captured || !state.EntityManager.HasBuffer<RECONMatchParticipantResult>(resultEntity) ||
-                !SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var roster))
+            if (summary.Captured || !state.EntityManager.HasBuffer<RECONMatchParticipantResult>(resultEntity))
                 return;
 
             var records = state.EntityManager.GetBuffer<RECONMatchParticipantResult>(resultEntity);
@@ -227,9 +227,8 @@ namespace RECON.Entities
             for (int i = 0; i < roster.Length; i++)
             {
                 var entry = roster[i];
-                if (!entry.IsAdmitted && !entry.HasEverSpawned && entry.UnityPlayerId.IsEmpty)
-                    continue;
-
+                // Keep even players who never connected: the trusted Matchmaker roster
+                // defines the participant set, not the transient Ghost population.
                 Entity livePlayer = Entity.Null;
                 if (entry.NetworkId > 0)
                 {

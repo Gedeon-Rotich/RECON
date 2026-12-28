@@ -530,6 +530,7 @@ assert.ok(resultAuthoring.includes("RECONMatchResultSummary") &&
   resultAuthoring.includes("WinnerUnityPlayerId"),
   "The server admission singleton must bake persistent match-result identity storage");
 assert.ok(resultLifecycle.includes("CapturePersistentParticipantResults") &&
+  resultLifecycle.includes("DynamicBuffer<RECONMatchAdmissionEntry> roster") &&
   resultLifecycle.includes("entry.UnityPlayerId") &&
   resultLifecycle.includes("entry.RecoverySnapshot.CombatStats") &&
   resultLifecycle.includes("summary.WinnerUnityPlayerId = winnerPlayerId"),
