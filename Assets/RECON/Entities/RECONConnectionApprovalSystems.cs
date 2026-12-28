@@ -45,6 +45,7 @@ namespace RECON.Entities
         public const string SecretEnvironmentVariable = "RECON_ADMISSION_HMAC_SECRET";
         public const string MatchIdEnvironmentVariable = "MATCH_ID";
         public const long MaximumCredentialLifetimeSeconds = 600;
+        public const byte MaximumInitialAdmissionFailures = 2;
         public static bool IsValid(string secret, string matchId, int serverGeneration,
             string playerId, long expiryUnixSeconds, string suppliedCredential)
         {
@@ -125,10 +126,21 @@ namespace RECON.Entities
                     {
                         var entry = roster[i];
                         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                        bool reconnect = entry.ReconnectAttempts > 0;
+                        bool reconnect = entry.HasEverSpawned && entry.ReconnectAttempts > 0;
                         bool expired = reconnect && (entry.ReconnectExpiresAtUnixSeconds <= 0 || now > entry.ReconnectExpiresAtUnixSeconds);
+                        bool pendingConnectionAlive = entry.PendingConnectionEntity != Entity.Null &&
+                            state.EntityManager.Exists(entry.PendingConnectionEntity);
+                        if (entry.PendingConnectionEntity != Entity.Null && !pendingConnectionAlive)
+                        {
+                            entry.PendingConnectionEntity = Entity.Null;
+                            entry.CredentialConsumed = false;
+                            entry.ApprovalStartedAtUnixSeconds = 0;
+                            roster[i] = entry;
+                        }
                         bool recoveryUnavailable = reconnect && (!entry.HasRecoverySnapshot || entry.RecoveryWasEliminated);
-                        if (entry.CredentialConsumed || entry.NetworkId != 0 || !entry.IsAdmitted || entry.SquadId <= 0 ||
+                        if (entry.CredentialConsumed || pendingConnectionAlive || entry.NetworkId != 0 ||
+                            !entry.IsAdmitted || entry.SquadId <= 0 ||
+                            (!entry.HasEverSpawned && entry.InitialAdmissionFailures > MaximumInitialAdmissionFailures) ||
                             entry.ReconnectAttempts > 2 || expired || recoveryUnavailable ||
                             !entry.UnityPlayerId.Equals(request.ValueRO.UnityPlayerId)) continue;
                         identity = new RECONApprovedConnection
@@ -137,6 +149,7 @@ namespace RECON.Entities
                             RestoreRecovery = reconnect, RecoverySnapshot = entry.RecoverySnapshot
                         };
                         entry.CredentialConsumed = true;
+                        entry.PendingConnectionEntity = connection;
                         entry.ApprovalStartedAtUnixSeconds = now;
                         roster[i] = entry; approved = true; break;
                     }

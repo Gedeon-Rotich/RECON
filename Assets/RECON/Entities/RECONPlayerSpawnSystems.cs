@@ -212,6 +212,8 @@ namespace RECON.Entities
                         if (!entry.UnityPlayerId.Equals(approved.UnityPlayerId)) continue;
                         entry.NetworkId = networkId;
                         entry.HasEverSpawned = true;
+                        entry.PendingConnectionEntity = Entity.Null;
+                        entry.InitialAdmissionFailures = 0;
                         entry.ApprovalStartedAtUnixSeconds = 0;
                         entry.ReconnectExpiresAtUnixSeconds = 0;
                         roster[i] = entry;

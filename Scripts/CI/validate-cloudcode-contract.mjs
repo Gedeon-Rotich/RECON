@@ -142,6 +142,19 @@ assert.ok(connectionApproval.includes("RECON_SERVER_GENERATION") && connectionAp
   "The dedicated server must validate credentials against its own configured generation");
 assert.ok(connectionApproval.includes("recon-admission-v2|") && connectionApproval.includes("serverGeneration"),
   "The server verifier must reject credentials signed for a different generation");
+assert.ok(connectionApproval.includes("PendingConnectionEntity") && connectionApproval.includes("pendingConnectionAlive"),
+  "A player roster slot must be reserved to its in-flight approved connection to block duplicate admission");
+assert.ok(connectionApproval.includes("MaximumInitialAdmissionFailures") && connectionApproval.includes("entry.InitialAdmissionFailures"),
+  "Initial pre-spawn admission failures must have a bounded retry budget");
+const admissionAuthoring = readFileSync("Assets/RECON/Entities/RECONMatchAdmissionAuthoring.cs", "utf8");
+assert.ok(admissionAuthoring.includes("PendingConnectionEntity") && admissionAuthoring.includes("InitialAdmissionFailures"),
+  "Trusted roster entries must track pending connection reservation and bounded initial failures");
+const reconnectLease = readFileSync("Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs", "utf8");
+assert.ok(reconnectLease.includes("entry.PendingConnectionEntity = Entity.Null") && reconnectLease.includes("entry.InitialAdmissionFailures++"),
+  "Timed-out initial approvals must release their slot and consume a bounded failure attempt");
+const playerSpawnSystems = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnSystems.cs", "utf8");
+assert.ok(playerSpawnSystems.includes("entry.PendingConnectionEntity = Entity.Null") && playerSpawnSystems.includes("entry.InitialAdmissionFailures = 0"),
+  "Successful spawn must convert the reserved roster slot into the player's permanent match slot");
 assert.ok(connectionManager.includes("credential.version != 2") && connectionManager.includes("credential.generation") && connectionManager.includes("credential.ip") && connectionManager.includes("credential.port"),
   "The client must validate the generation-bound response and use its authoritative endpoint");
 assert.ok(connectionManager.includes("Generation = credential.generation"),

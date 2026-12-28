@@ -18,6 +18,7 @@ namespace RECON.Entities
         public const int ReconnectGraceSeconds = 60;
         public const int ApprovedSpawnTimeoutSeconds = 15;
         public const byte MaximumReconnectAttempts = 2;
+        public const byte MaximumInitialAdmissionFailures = RECONAdmissionCredentialVerifier.MaximumInitialAdmissionFailures;
 
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<RECONAdmissionRosterStatus>();
 
@@ -43,6 +44,7 @@ namespace RECON.Entities
                 {
                     entry.ApprovalStartedAtUnixSeconds = 0;
                     entry.CredentialConsumed = false;
+                    entry.PendingConnectionEntity = Entity.Null;
                     if (entry.HasEverSpawned)
                     {
                         entry.ReconnectAttempts++;
@@ -55,6 +57,14 @@ namespace RECON.Entities
                         {
                             entry.ReconnectExpiresAtUnixSeconds = now + ReconnectGraceSeconds;
                         }
+                    }
+                    else
+                    {
+                        // Bound pre-spawn admission failures too; otherwise a client could
+                        // repeatedly consume fresh credentials without ever completing GoInGame.
+                        entry.InitialAdmissionFailures++;
+                        if (entry.InitialAdmissionFailures > MaximumInitialAdmissionFailures)
+                            entry.IsAdmitted = false;
                     }
                     roster[i] = entry;
                     continue;
@@ -73,6 +83,7 @@ namespace RECON.Entities
                     if (!connectionStillExists)
                     {
                         entry.NetworkId = 0;
+                        entry.PendingConnectionEntity = Entity.Null;
                         entry.ReconnectAttempts++;
                         entry.CredentialConsumed = false;
                         entry.ApprovalStartedAtUnixSeconds = 0;

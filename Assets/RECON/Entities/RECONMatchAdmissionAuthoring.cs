@@ -44,6 +44,8 @@ namespace RECON.Entities
         public int SquadId;
         public bool IsAdmitted;
         public bool CredentialConsumed;
+        public Entity PendingConnectionEntity;
+        public byte InitialAdmissionFailures;
         public byte ReconnectAttempts;
         public long ReconnectExpiresAtUnixSeconds;
         public long ApprovalStartedAtUnixSeconds;
