@@ -209,3 +209,9 @@ For existing databases, apply `migrations/008_account_progression.sql` after `mi
 ## Player profile, medals and cosmetics
 
 Migrations 009 and 010 add persistent career aggregates, Bronze/Silver/Gold medal tiers, a cosmetic catalog, owned inventory and one equipped cosmetic per slot. Verified participant results award Combat Veteran (1/10/50 matches), Confirmed Eliminations (10/100/500 kills), Battle Champion (1/5/25 wins) and Damage Dealer (1,000/10,000/50,000 damage). Level unlocks grant cosmetics server-side and idempotently. Catalog asset keys are identifiers for later Unity art/prefab integration, not finished 3D assets.
+
+
+Apply 009_player_achievements.sql after migration 008_account_progression.sql.
+
+
+Apply 010_cosmetic_inventory.sql after migration 008_account_progression.sql.
