@@ -33,6 +33,7 @@ namespace RECON
         [SerializeField] private string displayName;
         [SerializeField] private int selectedOperatorIndex = -1;
         [SerializeField] private bool isReady;
+        [SerializeField] private bool hasReturnedFromMatch;
         [SerializeField] private bool isPartyLeader;
         [SerializeField] private int squadNumber = 1;
         [SerializeField] private int squadSlot = 1;
@@ -41,6 +42,7 @@ namespace RECON
         public string DisplayName => displayName;
         public int SelectedOperatorIndex => selectedOperatorIndex;
         public bool IsReady => isReady;
+        public bool HasReturnedFromMatch => hasReturnedFromMatch;
         public bool IsPartyLeader => isPartyLeader;
         public int SquadNumber => squadNumber;
         public int SquadSlot => squadSlot;
@@ -55,6 +57,7 @@ namespace RECON
         }
 
         internal void SetReady(bool ready) => isReady = ready;
+        internal void SetReturnedFromMatch(bool returned) => hasReturnedFromMatch = returned;
         internal void SetOperatorSnapshot(int index) => selectedOperatorIndex = index;
         internal void SetOperator(int index)
         {
@@ -173,6 +176,7 @@ namespace RECON
                         ? "Player" : onlineMember.DisplayName,
                     isLeader);
                 member.SetReady(onlineMember.IsReady);
+                member.SetReturnedFromMatch(onlineMember.HasReturnedFromMatch);
                 member.SetOperatorSnapshot(onlineMember.SelectedOperatorIndex);
                 partyMembers.Add(member);
             }
