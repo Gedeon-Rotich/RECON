@@ -115,3 +115,15 @@ The arena layout is baked. The server elimination tracker records Solo progressi
 ## Current implementation status
 
 Match-only wallet field, server pickup credit, and HUD display are implemented in source. The server-side state tracker and first Recommission queue/duel resolver are implemented in source. The client return controller connects ReturnToLobby state to the persistent party return coordinator. Still missing: actual aircraft insertion and Solo first redeployment, winner skyfall/glide from the required altitude, arena isolation from outside damage/players, multi-arena concurrency, atomic teammate sponsorship debit, and live Unity validation. The client return controller must be added to the gameplay scene and wired to the post-match return coordinator. Cash pickup prefabs and loot-table wiring still require Unity Editor setup. The current spawn code still uses a temporary network-ID grid for new players. None of these systems has been validated in Unity runtime.
+
+## Aircraft route scheduler — first implementation stage
+
+The first aircraft code stage is now represented by:
+- `RECONAircraftDeploymentAuthoring.cs`: add one authoring object to the dedicated-server Entities SubScene, assign two route endpoint transforms, and configure altitude, speed, pass interval, and final redeployment cutoff.
+- `RECONServerAircraftDeploymentSystem.cs`: server-only linear route scheduler. It starts the initial pass only after the trusted roster is ready, pauses match warmup until that initial pass finishes, then schedules repeat passes while the match is active and before the cutoff.
+- `RECONMatchRuntime`: replicates aircraft phase, pass sequence, position, altitude, current pass timer, jump-window timer, and next-pass countdown to every player Ghost.
+- `RECONGameplayHUD`: displays initial aircraft transit, next-pass countdown, active redeployment pass, and closed state.
+
+Initial tuning defaults: altitude 450 m, speed 65 m/s, repeat interval 180 seconds, final cutoff 120 seconds. These are configuration starting points, not final balance values. Route endpoints are flattened to the map plane; aircraft altitude is applied separately.
+
+**Important boundary:** this stage schedules and replicates an aircraft route only. It does not yet create a visible aircraft mesh, board players, process a jump request, attach a parachute, or move players through the air. The next aircraft stage must add the player boarding/manifest state and server-validated jump/parachute/landing pipeline. A SubScene must contain exactly one valid aircraft authoring object; without it, the initial aircraft phase remains unstarted and warmup does not advance.
