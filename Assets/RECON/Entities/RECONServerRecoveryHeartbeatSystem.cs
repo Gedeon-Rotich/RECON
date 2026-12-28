@@ -436,10 +436,8 @@ namespace RECON.Entities
                 if (string.IsNullOrWhiteSpace(instanceId))
                     instanceId = Environment.GetEnvironmentVariable("ARBITRUM_REQUEST_ID");
                 string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
-                if (string.IsNullOrWhiteSpace(generationText))
-                    generationText = "1";
-                if (!int.TryParse(generationText, out int generation))
-                    throw new InvalidOperationException("RECON_SERVER_GENERATION must be a valid integer.");
+                if (!int.TryParse(generationText, out int generation) || generation < 1)
+                    throw new InvalidOperationException("RECON_SERVER_GENERATION must be explicitly configured to a positive integer.");
 
                 if (!int.TryParse(generationText, out int generation) || generation < 1)
                     throw new InvalidOperationException("RECON_SERVER_GENERATION must be explicitly configured to a positive integer.");
