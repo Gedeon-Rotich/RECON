@@ -220,15 +220,15 @@ assert.match(postMatchBridge, /TryClearMatchAssignmentAfterPartyReturnAsync/,
 
 assert.match(postMatchBridge, /MatchPhasePropertyKey = "recon_match_phase"/,
   "Party match phase must use a dedicated member-visible session property");
-assert.match(postMatchBridge, /PublishMatchPhaseAsync[\\s\\S]*currentSession\\.IsHost[\\s\\S]*reconciling/,
+assert.match(postMatchBridge, /PublishMatchPhaseAsync[\s\S]*currentSession\.IsHost[\s\S]*reconciling/,
   "Only the party host may publish bounded matchmaking coordination phases");
-assert.match(postMatchBridge, /PublishMatchPhase\\(\\)[\\s\\S]*OnPartyMatchPhaseChanged/,
+assert.match(postMatchBridge, /PublishMatchPhase\(\)[\s\S]*OnPartyMatchPhaseChanged/,
   "Party members must receive match-phase updates from session properties");
 assert.match(postMatchBridge, /Generation = 1/,
   "The initial Matchmaker assignment must use the coordinator's first server generation");
-assert.match(matchmakingClient, /OnPartyMatchPhaseChanged \\+= HandlePartyMatchPhaseChanged/,
+assert.match(matchmakingClient, /OnPartyMatchPhaseChanged \+= HandlePartyMatchPhaseChanged/,
   "Each party client must subscribe to synchronized matchmaking phase changes");
-assert.match(matchmakingClient, /lobbyManager\\.State == RECONLobbyState\\.InParty[\\s\\S]*SetMatchFound\\(\\)[\\s\\S]*SetConnecting\\(\\)/,
+assert.match(matchmakingClient, /lobbyManager\.State == RECONLobbyState\.InParty[\s\S]*SetMatchFound\(\)[\s\S]*SetConnecting\(\)/,
   "A non-host member must transition from InParty through MatchFound when assignment arrives");
 assert.match(lobbyManager, /ApplySynchronizedMatchPhase/,
   "The lobby model must apply the party-visible matchmaking phase");
