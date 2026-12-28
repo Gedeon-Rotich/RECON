@@ -13,6 +13,8 @@ on:
       - "Assets/RECON/Entities/RECONConnectionApprovalSystems.cs"
       - "Assets/RECON/Entities/RECONServerAdmissionBootstrapSystem.cs"
       - "Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs"
+      - "Assets/RECON/Entities/RECONServerAircraftDeploymentSystem.cs"
+      - "Assets/RECON/Entities/RECONAircraftDeploymentAuthoring.cs"
       - "Assets/RECON/Entities/RECONMatchAdmissionAuthoring.cs"
       - "Assets/RECON/Entities/RECONMatchmakerRosterParser.cs"
       - "Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs"
