@@ -1,0 +1,25 @@
+name: RECON Edgegap Allocator Validation
+
+on:
+  push:
+    branches: [recon-code-completion]
+    paths:
+      - "CloudCode/RECONEdgegapAllocator/**"
+      - ".github/workflows/recon-edgegap-allocator.yml"
+  pull_request:
+    paths:
+      - "CloudCode/RECONEdgegapAllocator/**"
+      - ".github/workflows/recon-edgegap-allocator.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - name: Restore
+        run: dotnet restore CloudCode/RECONEdgegapAllocator/RECONEdgegapAllocator.csproj
+      - name: Build
+        run: dotnet build CloudCode/RECONEdgegapAllocator/RECONEdgegapAllocator.csproj --configuration Release --no-restore
