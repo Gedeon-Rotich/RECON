@@ -761,16 +761,16 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
         return Results.BadRequest(new { error = "Participant identities must be unique and all statistics must be within server limits." });
 
     var winners = ordered.Where(p => p.isWinner).ToArray();
-    if ((string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) && winners.Length != 0) ||
-        (!string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) &&
-         (winners.Length != 1 || winners[0].playerId != body.winnerUnityPlayerId)))
+    string? winnerPlayerId = string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) ? null : body.winnerUnityPlayerId;
+    if ((winnerPlayerId is null && winners.Length != 0) ||
+        (winnerPlayerId is not null && (winners.Length != 1 || winners[0].playerId != winnerPlayerId)))
         return Results.BadRequest(new { error = "Winner identity must map to exactly one participant record." });
-    if (!string.IsNullOrWhiteSpace(body.winnerUnityPlayerId) && !SafeId(body.winnerUnityPlayerId))
+    if (winnerPlayerId is not null && !SafeId(winnerPlayerId))
         return Results.BadRequest(new { error = "Winner player identity is invalid." });
 
     var canonical = JsonSerializer.Serialize(new
     {
-        body.matchSequence, body.winnerUnityPlayerId, body.alivePlayers, body.participantsAtStart,
+        body.matchSequence, winnerPlayerId, body.alivePlayers, body.participantsAtStart,
         participants = ordered
     }, jsonOptions);
     var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
@@ -804,7 +804,7 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
     }
 
     var match = await ReadMatchAsync(conn, tx, matchId, body.environmentId, ct, true);
-    if (match is null || (match.State != "active" && match.State != "recovering") ||
+    if (match is null || match.State != "active" ||
         match.ActiveGeneration != generation || match.ActiveInstanceId != instance)
         return Results.Conflict(new { error = "Only the current authoritative server generation may submit participant results." });
 
@@ -820,7 +820,7 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
         batch.Parameters.AddWithValue("i", instance);
         batch.Parameters.AddWithValue("g", generation);
         batch.Parameters.AddWithValue("s", body.matchSequence);
-        batch.Parameters.AddWithValue("w", (object?)body.winnerUnityPlayerId ?? DBNull.Value);
+        batch.Parameters.AddWithValue("w", (object?)winnerPlayerId ?? DBNull.Value);
         batch.Parameters.AddWithValue("a", body.alivePlayers);
         batch.Parameters.AddWithValue("p", body.participantsAtStart);
         batch.Parameters.AddWithValue("h", payloadHash);
@@ -878,7 +878,7 @@ app.MapGet("/v1/players/{playerId}/matches", async (
                b.alive_players, b.participants_at_start, p.squad_id, p.kills,
                p.damage_dealt, p.damage_received, p.elimination_sequence,
                p.was_eliminated, p.was_connected, p.is_winner, p.placement,
-               b.submitted_at_utc
+               r.completed_at_utc
         FROM recon_match_participant_results p
         JOIN recon_match_participant_batches b
           ON b.match_id=p.match_id AND b.environment_id=p.environment_id

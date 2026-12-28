@@ -97,4 +97,14 @@ assert.ok(schema.includes("recon_match_participant_batches") &&
   schema.includes("ux_recon_match_participant_network"),
   "Fresh database schema must include idempotent participant batches and unique player/network identities");
 
+assert.ok(program.includes('app.MapPost("/v1/matches/{matchId}/participants"') &&
+  program.includes("payloadHash") && program.includes("ActiveGeneration != generation"),
+  "Participant result submission must be hashed and generation-fenced");
+assert.ok(program.includes('app.MapGet("/v1/players/{playerId}/matches"') &&
+  program.includes("config.LookupToken") && program.includes("recon_match_participant_results"),
+  "Player match history must be service-authenticated");
+assert.ok(schema.includes("recon_match_participant_batches") &&
+  schema.includes("recon_match_participant_results") &&
+  schema.includes("ux_recon_match_participant_network"),
+  "Fresh schema must contain participant batch and result constraints");
 console.log("RECON recovery deployment configuration contract checks passed.");

@@ -48,7 +48,7 @@ The preflight checks required variables, minimum secret lengths, distinct RECON 
 
 ## Database migration
 
-For a new empty database volume, the current `schema.sql` initializes the full schema. For an existing installation, back up and verify restoration first, then apply migrations 002, 003, and 004 in order as described in the coordinator README. Do not re-run the full initialization schema against an existing production database.
+For a new empty database volume, the current `schema.sql` initializes the full schema. For an existing installation, back up and verify restoration first, then apply migrations 002, 003, 004, and 005 in order as described in the coordinator README. Do not re-run the full initialization schema against an existing production database.
 
 ## Controlled deployment sequence
 

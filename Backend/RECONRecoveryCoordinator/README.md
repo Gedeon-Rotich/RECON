@@ -31,7 +31,7 @@ The coordinator's Edgegap management token and Unity service-account secret stay
 
 ## Run locally
 
-1. For a new database, create an empty PostgreSQL database; the Compose initialization mounts the current `schema.sql` and creates the complete current schema on the first volume initialization. For an existing database, take and verify a backup, then apply migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql` in order before deploying this coordinator version. Migration 002 assumes the matchmaking reservation table from the earlier schema already exists.
+1. For a new database, create an empty PostgreSQL database; the Compose initialization mounts the current `schema.sql` and creates the complete current schema on the first volume initialization. For an existing database, take and verify a backup, then apply migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql`, and `005_match_participant_results.sql` in order before deploying this coordinator version. Migration 002 assumes the matchmaking reservation table from the earlier schema already exists.
 2. Set every variable in `.env.example` to a fresh value. The six API tokens must be distinct random values of at least 32 UTF-8 bytes. `RECON_ADMISSION_HMAC_SECRET` is a separate shared 32+ byte secret. Never commit `.env` or paste secrets into GitHub issues or chat.
 3. Run `dotnet restore RECON.RecoveryCoordinator.csproj`, `dotnet publish RECON.RecoveryCoordinator.csproj -c Release -o publish`, then build the Docker image.
 4. Expose the service over HTTPS through a managed TLS load balancer or reverse proxy. Configure its readiness probe to call `/readyz` and remove the instance from traffic on HTTP 503; `/healthz` is only a process liveness check and does not prove PostgreSQL is reachable. Do not expose the container's plain HTTP port directly to the internet. Keep PostgreSQL private and persistent.
@@ -44,7 +44,7 @@ The Compose initialization script runs `schema.sql` only when PostgreSQL initial
 
 1. Stop coordinator writes or place the service in maintenance mode.
 2. Take a PostgreSQL backup and verify that it can be restored.
-3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, and `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
+3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, and `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`, and `migrations/005_match_participant_results.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
 4. Start the new coordinator image and check `/healthz` for process liveness, `/readyz` for database-backed readiness, and the stop/reconciliation queues.
 5. Keep the prior image and backup until a restore drill has succeeded.
 
@@ -157,7 +157,7 @@ See [`Documentation/EDGEGAP_MATCH_ALLOCATION.md`](../../Documentation/EDGEGAP_MA
 
 Starter files are included in `compose.yaml` and `.env.example`. Copy the example to an untracked `.env`, replace every placeholder with fresh secrets, then run `docker compose up --build -d`. Inspect logs with `docker compose logs -f coordinator`.
 
-This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations. For an existing installation, run migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql` in order before rolling out the updated coordinator and Compose configuration. Follow the backup and maintenance procedure in **Existing-database migration order** above.
+This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations. For an existing installation, run migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql`, and `005_match_participant_results.sql` in order before rolling out the updated coordinator and Compose configuration. Follow the backup and maintenance procedure in **Existing-database migration order** above.
 
 ## Authoritative match completion and provider cleanup
 
@@ -165,7 +165,7 @@ The dedicated-server ECS completion reporter waits for the coordinator to acknow
 
 The coordinator enqueues both the active deployment and any pending recovery deployment in `recon_edgegap_stop_queue`. Its background worker calls Edgegap `DELETE /v1/stop/{request_id}`, marks successful/idempotent stops complete, and retries failures with capped exponential backoff while retaining a bounded error message and attempt count. The player client cannot call this endpoint and does not possess the server API token. Repeated identical completion reports are idempotent; a different result or stale generation is rejected.
 
-Apply `migrations/004_match_completion_and_edgegap_cleanup.sql` to existing databases before deploying the updated coordinator. Verify the stop queue is draining and Edgegap deployments reach terminal stopped state in a non-production app. The 20-second grace is a starting value and must be tuned against real result-screen UX and provider stop latency.
+Apply `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql` to existing databases before deploying the updated coordinator. Verify the stop queue is draining and Edgegap deployments reach terminal stopped state in a non-production app. The 20-second grace is a starting value and must be tuned against real result-screen UX and provider stop latency.
 
 
 ## Durable participant results
