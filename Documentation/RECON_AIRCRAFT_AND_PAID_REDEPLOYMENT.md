@@ -113,3 +113,15 @@ The player prefab uses RECON's Kinematic Character Controller, so the standard l
 - Keeps the landed state briefly for HUD feedback.
 
 The parachute profile is still prototype tuning. Grounding is the KCC's current physics result; map-specific safe-zone, terrain, and landing-obstruction validation is not yet implemented.
+
+## Safe landing and first Solo redeployment integration
+
+- Aircraft authoring now bakes a playable landing circle (center and radius) and parachute opening height. If no center transform is assigned, the midpoint of the aircraft route is used.
+- Kinematic Character Controller touchdown is accepted only when the player is grounded by collision and within the configured landing circle. A grounded player outside the circle keeps the parachute state and is guided inward rather than being marked landed.
+- The non-KCC movement fallback uses the same configured parachute height and landing circle.
+- The first Solo elimination state (`AwaitingSoloAircraft`) is now eligible to board the next scheduled redeployment aircraft. The player remains eliminated until the jump is accepted or the aircraft pass ends; then the server restores the player and returns their flow to Active. No second free aircraft redemption is granted by this path.
+- A Recommission winner's `ReturnSkyfall` is consumed server-side immediately, without waiting for a plane. The spawn altitude is the greater of aircraft altitude plus the configured offset and the recorded elimination height plus its configured offset. The server restores the player and starts freefall.
+- The elimination flow no longer erases a Recommission winner's pending skyfall state before the aircraft deployment system can consume it.
+- The local HUD reports when a Solo player is waiting for the next aircraft.
+
+**Limits:** the landing circle is a coarse map boundary, not a detailed terrain/material/water/obstacle validator. Ground contact relies on the Kinematic Character Controller's collision result. The current solo path is first-elimination-only; after that redeployment, the existing elimination state machine sends the next elimination to Recommission. The 4,000-Cash teammate sponsorship transaction and its immediate skyfall remain a separate implementation stage. Recommission arena isolation and a full visible aircraft/parachute model are also outstanding.
