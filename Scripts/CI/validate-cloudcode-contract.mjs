@@ -159,7 +159,7 @@ assert.match(partyRecoveryBridge, /TryReconnectPartyAsync\(\)/,
   "Lobby retry control must select active-session or saved-session recovery");
 assert.match(partyRecoveryBridge, /TryReconnectToSavedPartyAsync\(\)/,
   "Bridge must expose an explicit retry path for saved party recovery");
-assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectSavedParty/,
+assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectParty/,
   "Lobby HUD must expose manual retry for a saved party session");
 assert.match(partyRecoveryBridge, /ClearSavedPartySessionIdentity\(\)/,
   "Explicit leave and service removal must clear the local saved party reference");
