@@ -64,6 +64,9 @@ namespace RECON.Entities
             public override void Bake(RECONDestructibleAuthoring authoring)
             {
                 var entity = GetEntity(TransformUsageFlags.Dynamic);
+                if (authoring.kind != 4)
+                    AddComponent<RECONCoverSurface>(entity);
+
                 AddComponent(entity, new RECONDestructible
                 {
                     Kind = Mathf.Clamp(authoring.kind, 1, 4),

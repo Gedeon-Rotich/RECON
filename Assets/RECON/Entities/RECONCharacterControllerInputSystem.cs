@@ -72,7 +72,7 @@ namespace RECON.Entities
             }
         }
 
-        private static bool TryFindCoverNormal(CollisionWorld world, Entity player, float3 position, float3 facing, out float3 normal)
+        private static bool TryFindCoverNormal(CollisionWorld world, ComponentLookup<RECONCoverSurface> coverSurfaces, Entity player, float3 position, float3 facing, out float3 normal)
         {
             normal = float3.zero;
             float3 direction = math.normalizesafe(new float3(facing.x, 0f, facing.z));
@@ -87,7 +87,7 @@ namespace RECON.Entities
                 int nearest = -1; float fraction = float.MaxValue;
                 for (int i = 0; i < hits.Length; i++)
                 {
-                    if (hits[i].Entity == player || hits[i].Fraction >= fraction) continue;
+                    if (hits[i].Entity == player || !coverSurfaces.HasComponent(hits[i].Entity) || hits[i].Fraction >= fraction) continue;
                     nearest = i; fraction = hits[i].Fraction;
                 }
                 if (nearest < 0) return false;
@@ -98,7 +98,7 @@ namespace RECON.Entities
             }
         }
 
-        private static bool HasCoverAtNormal(CollisionWorld world, Entity player, float3 position, float3 normal)
+        private static bool HasCoverAtNormal(CollisionWorld world, ComponentLookup<RECONCoverSurface> coverSurfaces, Entity player, float3 position, float3 normal)
         {
             float3 direction = -math.normalizesafe(new float3(normal.x, 0f, normal.z));
             if (math.lengthsq(direction) < 0.5f) return false;
@@ -112,7 +112,7 @@ namespace RECON.Entities
                 int nearest = -1; float fraction = float.MaxValue;
                 for (int i = 0; i < hits.Length; i++)
                 {
-                    if (hits[i].Entity == player || hits[i].Fraction >= fraction) continue;
+                    if (hits[i].Entity == player || !coverSurfaces.HasComponent(hits[i].Entity) || hits[i].Fraction >= fraction) continue;
                     nearest = i; fraction = hits[i].Fraction;
                 }
                 if (nearest < 0) return false;
@@ -123,7 +123,7 @@ namespace RECON.Entities
         }
 
         private static bool TryTransitionCoverCorner(
-            CollisionWorld world, Entity player, float3 position, float3 desiredMove,
+            CollisionWorld world, ComponentLookup<RECONCoverSurface> coverSurfaces, Entity player, float3 position, float3 desiredMove,
             float3 currentNormal, out float3 transitionedNormal)
         {
             transitionedNormal = currentNormal;
@@ -139,14 +139,14 @@ namespace RECON.Entities
 
             // Only accept a near-perpendicular adjoining surface; this avoids treating
             // shallow wall irregularities as a corner transition.
-            if (TryFindCoverNormal(world, player, probePosition, -leftCandidate, out float3 leftNormal) &&
+            if (TryFindCoverNormal(world, coverSurfaces, player, probePosition, -leftCandidate, out float3 leftNormal) &&
                 math.dot(leftNormal, leftCandidate) >= 0.65f)
             {
                 transitionedNormal = leftNormal;
                 return true;
             }
 
-            if (TryFindCoverNormal(world, player, probePosition, -rightCandidate, out float3 rightNormal) &&
+            if (TryFindCoverNormal(world, coverSurfaces, player, probePosition, -rightCandidate, out float3 rightNormal) &&
                 math.dot(rightNormal, rightCandidate) >= 0.65f)
             {
                 transitionedNormal = rightNormal;
@@ -171,6 +171,7 @@ namespace RECON.Entities
         {
             bool hasAircraftConfig = SystemAPI.TryGetSingleton<RECONAircraftDeploymentConfig>(out var aircraftConfig);
             bool hasPhysicsWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
+            ComponentLookup<RECONCoverSurface> coverSurfaces = SystemAPI.GetComponentLookup<RECONCoverSurface>(true);
             float parachuteOpenHeight = hasAircraftConfig ? aircraftConfig.ParachuteOpenHeight : 120f;
             foreach (var (input, control, transform, deployment, settings, characterBody, movement, playerEntity) in
                      SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONCharacterControllerControl>, RefRW<LocalTransform>,
@@ -322,7 +323,7 @@ namespace RECON.Entities
                         {
                             movementState.IsCrouching = true;
                         }
-                        else if (hasPhysicsWorld && TryFindCoverNormal(physicsWorld.CollisionWorld,
+                        else if (hasPhysicsWorld && TryFindCoverNormal(physicsWorld.CollisionWorld, coverSurfaces,
                             playerEntity, transform.ValueRO.Position, forward, out float3 foundNormal))
                         {
                             movementState.IsInCover = true;
@@ -336,12 +337,12 @@ namespace RECON.Entities
                     if (movementState.IsInCover)
                     {
                         bool hasCurrentCover = hasPhysicsWorld && HasCoverAtNormal(
-                            physicsWorld.CollisionWorld, playerEntity, transform.ValueRO.Position,
+                            physicsWorld.CollisionWorld, coverSurfaces, playerEntity, transform.ValueRO.Position,
                             movementState.CoverNormal);
                         if (!hasCurrentCover)
                         {
                             bool transitioned = hasPhysicsWorld && TryTransitionCoverCorner(
-                                physicsWorld.CollisionWorld, playerEntity, transform.ValueRO.Position,
+                                physicsWorld.CollisionWorld, coverSurfaces, playerEntity, transform.ValueRO.Position,
                                 desiredMove, movementState.CoverNormal, out float3 nextCoverNormal);
                             if (transitioned)
                             {
