@@ -338,6 +338,79 @@ app.MapPost("/v1/edgegap/allocations/{action}", async (
     return Results.Ok(new { status = target, requestId = action == "complete" ? body.providerRequestId : null });
 });
 
+app.MapGet("/v1/edgegap/allocations/reconciliation/pending", async (
+    HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.EdgegapReconciliationToken)) return Results.Unauthorized();
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var cmd = new NpgsqlCommand("""
+        SELECT match_id, roster_hash, status, created_at_utc, updated_at_utc
+        FROM recon_edgegap_allocations
+        WHERE status IN ('creating','uncertain')
+        ORDER BY created_at_utc
+        LIMIT 100
+        """, conn);
+    var items = new List<object>();
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct))
+        items.Add(new { matchId = reader.GetString(0), rosterHash = reader.GetString(1).Trim(),
+            status = reader.GetString(2), createdAtUtc = reader.GetFieldValue<DateTimeOffset>(3),
+            updatedAtUtc = reader.GetFieldValue<DateTimeOffset>(4) });
+    return Results.Ok(items);
+});
+
+app.MapPost("/v1/edgegap/allocations/reconciliation/resolve", async (
+    HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.EdgegapReconciliationToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<EdgegapAllocationReconciliationRequest>(request.Body, jsonOptions, ct);
+    if (body is null || !SafeId(body.matchId) || !SafeId(body.operatorId) ||
+        string.IsNullOrWhiteSpace(body.rosterHash) || body.rosterHash.Length != 64 ||
+        !body.rosterHash.All(Uri.IsHexDigit) ||
+        string.IsNullOrWhiteSpace(body.evidenceReference) || body.evidenceReference.Length > 512 ||
+        body.resolution is not ("deployment-found" or "no-deployment-confirmed"))
+        return Results.BadRequest(new { error = "Invalid operator reconciliation request." });
+    if (body.resolution == "deployment-found" &&
+        (string.IsNullOrWhiteSpace(body.providerRequestId) || !SafeId(body.providerRequestId)))
+        return Results.BadRequest(new { error = "A verified Edgegap request ID is required when a deployment was found." });
+    if (body.resolution == "no-deployment-confirmed" && !string.IsNullOrWhiteSpace(body.providerRequestId))
+        return Results.BadRequest(new { error = "Do not supply a provider request ID when no deployment was confirmed." });
+
+    var target = body.resolution == "deployment-found" ? "created" : "rejected";
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    await using (var matchLock = new NpgsqlCommand(
+        "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", conn, tx))
+    {
+        matchLock.Parameters.AddWithValue("key", "edgegap-allocation:" + body.matchId);
+        await matchLock.ExecuteNonQueryAsync(ct);
+    }
+    await using var update = new NpgsqlCommand("""
+        UPDATE recon_edgegap_allocations SET status=@s, provider_request_id=@id, updated_at_utc=now()
+        WHERE match_id=@m AND roster_hash=@r AND status IN ('creating','uncertain')
+        """, conn, tx);
+    update.Parameters.AddWithValue("s", target);
+    update.Parameters.AddWithValue("id", (object?)body.providerRequestId ?? DBNull.Value);
+    update.Parameters.AddWithValue("m", body.matchId);
+    update.Parameters.AddWithValue("r", body.rosterHash.ToLowerInvariant());
+    if (await update.ExecuteNonQueryAsync(ct) != 1)
+        return Results.Conflict(new { error = "Allocation is not pending or the match/roster identity does not match." });
+
+    await using var audit = new NpgsqlCommand("""
+        INSERT INTO recon_edgegap_allocation_audit
+          (match_id, operator_id, resolution, provider_request_id, evidence_reference, created_at_utc)
+        VALUES (@m,@o,@r,@id,@e,now())
+        """, conn, tx);
+    audit.Parameters.AddWithValue("m", body.matchId);
+    audit.Parameters.AddWithValue("o", body.operatorId);
+    audit.Parameters.AddWithValue("r", body.resolution);
+    audit.Parameters.AddWithValue("id", (object?)body.providerRequestId ?? DBNull.Value);
+    audit.Parameters.AddWithValue("e", body.evidenceReference);
+    await audit.ExecuteNonQueryAsync(ct);
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { matchId = body.matchId, status = target, requestId = body.providerRequestId });
+});
+
 app.MapGet("/v1/matchmaking/reservations/reconciliation/pending", async (
     HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
@@ -720,6 +793,16 @@ sealed record MatchRow(string State, int ActiveGeneration, string ActiveInstance
     int? PendingGeneration, string? PendingInstanceId, string? PublicIp, int? ExternalPort,
     DateTimeOffset LastHeartbeatUtc, DateTimeOffset UpdatedAtUtc, double? Latitude, double? Longitude);
 
+sealed class EdgegapAllocationReconciliationRequest
+{
+    public string matchId { get; set; } = "";
+    public string rosterHash { get; set; } = "";
+    public string operatorId { get; set; } = "";
+    public string resolution { get; set; } = "";
+    public string? providerRequestId { get; set; }
+    public string evidenceReference { get; set; } = "";
+}
+
 sealed class EdgegapAllocationJournalRequest
 {
     public string matchId { get; set; } = "";
@@ -767,7 +850,7 @@ sealed class CoordinatorConfig
 {
     public CoordinatorConfig()
     {
-        var apiTokens = new[] { ServerToken, LookupToken, MatchmakingToken, MatchmakingReconciliationToken, EdgegapJournalToken };
+        var apiTokens = new[] { ServerToken, LookupToken, MatchmakingToken, MatchmakingReconciliationToken, EdgegapJournalToken, EdgegapReconciliationToken };
         if (apiTokens.Any(token => Encoding.UTF8.GetByteCount(token) < 32) ||
             apiTokens.Distinct(StringComparer.Ordinal).Count() != apiTokens.Length)
             throw new InvalidOperationException("Coordinator API tokens must be five distinct random values of at least 32 UTF-8 bytes.");
@@ -784,6 +867,7 @@ sealed class CoordinatorConfig
     public string MatchmakingToken { get; } = Required("RECON_MATCHMAKING_API_TOKEN");
     public string MatchmakingReconciliationToken { get; } = Required("RECON_MATCHMAKING_RECONCILIATION_TOKEN");
     public string EdgegapJournalToken { get; } = Required("RECON_EDGEGAP_JOURNAL_API_TOKEN");
+    public string EdgegapReconciliationToken { get; } = Required("RECON_EDGEGAP_RECONCILIATION_TOKEN");
     public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
     public string EdgegapApplication { get; } = Required("EDGEGAP_APPLICATION");
     public string EdgegapVersion { get; } = Required("EDGEGAP_VERSION");
