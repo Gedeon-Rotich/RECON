@@ -1,0 +1,471 @@
+// Static contract guard for the Unity client and trusted Cloud Code entry point.
+// Includes active-match reconnect, lease, snapshot, and safe-restore invariants.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const cloudCodePath = "CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js";
+const clientPath = "Assets/Scripts/RECON/RECONMatchmakingClient.cs";
+const manifestPath = "Packages/manifest.json";
+
+const cloudCode = readFileSync(cloudCodePath, "utf8");
+const client = readFileSync(clientPath, "utf8");
+const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+
+assert.equal(typeof manifest.dependencies, "object", "Unity manifest must contain dependencies");
+for (const packageName of [
+  "com.unity.netcode",
+  "com.unity.ugui",
+  "com.unity.services.multiplayer",
+  "com.unity.services.cloudcode"
+]) {
+  assert.equal(typeof manifest.dependencies[packageName], "string",
+    `Unity package dependency missing or unpinned: ${packageName}`);
+}
+
+assert.match(cloudCode, /module\.exports\.params\s*=\s*\{/,
+  "Cloud Code script must export its parameter schema");
+assert.match(cloudCode, /action:\s*\{\s*type:\s*"String",\s*required:\s*true\s*\}/,
+  "Cloud Code action must be a required String");
+assert.match(cloudCode, /partySessionId:\s*\{\s*type:\s*"String",\s*required:\s*true\s*\}/,
+  "Cloud Code partySessionId must be a required String");
+
+for (const action of ["start", "status", "cancel"]) {
+  assert.ok(cloudCode.includes(`case "${action}":`),
+    `Cloud Code dispatcher is missing action: ${action}`);
+  assert.ok(client.includes(`{ "action", "${action}" }`),
+    `Unity client is missing request action: ${action}`);
+}
+
+assert.match(client, /cloudCodeScriptName\s*=\s*"RECONPartyMatchmaking"/,
+  "Unity client script name must match the deployed Cloud Code script");
+assert.match(cloudCode, /return \{ accepted: true, alreadySearching: false, ticketId, queueName: QUEUE_NAME, partySize:/,
+  "Cloud Code start response no longer matches the Unity start response contract");
+assert.match(cloudCode, /return \{ searching: true, ticketId: reservation\.ticketId, ticketStatus: status\.data \}/,
+  "Cloud Code status response no longer matches the Unity status response contract");
+
+for (const action of ["reserve", "begin", "complete", "reject", "uncertain", "status", "release"]) {
+  assert.ok(cloudCode.includes(`callReservationCoordinator("${action}"`),
+    `Cloud Code reservation flow is missing coordinator action: ${action}`);
+}
+
+assert.ok(cloudCode.includes("RECON_MATCHMAKING_API_URL"));
+assert.ok(cloudCode.includes("RECON_MATCHMAKING_API_TOKEN"));
+
+assert.match(cloudCode, /function publicIpv4PlacementHint\(value\)/,
+  "Cloud Code must validate per-player placement IP hints");
+assert.match(cloudCode, /propertyValue\(player\.data, "recon_placement_ip"\)/,
+  "Cloud Code must read each player's own Lobby placement hint");
+const placementValidationIndex = cloudCode.indexOf("const players = lobby.players.map");
+const reservationBeginIndex = cloudCode.indexOf('callReservationCoordinator("begin"');
+assert.ok(placementValidationIndex >= 0 && reservationBeginIndex > placementValidationIndex,
+  "Every party placement hint must be validated before the durable ticket reservation enters creating");
+assert.match(cloudCode, /player_ip:\s*playerIp/,
+  "Matchmaker player custom data must carry the validated player_ip hint");
+assert.match(cloudCode, /client-controlled and spoofable/,
+  "Placement hints must remain explicitly documented as untrusted");
+
+
+
+const placementProvider = readFileSync(
+  "Assets/Scripts/RECON/Networking/RECONPlacementHintProvider.cs", "utf8");
+const placementBridge = readFileSync(
+  "Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+const placementHud = readFileSync(
+  "Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+assert.match(placementProvider, /GetPlacementIPv4Async\(bool playerConsented\)/,
+  "Placement hint collection must require explicit player consent");
+assert.match(placementProvider, /uri\.Scheme != Uri\.UriSchemeHttps/,
+  "Placement hint endpoint must require HTTPS");
+assert.match(placementProvider, /TryParsePublicIPv4/,
+  "Placement hint provider must validate public IPv4 syntax");
+assert.match(placementProvider, /client-controlled and spoofable/,
+  "Placement hint provider must prohibit identity/admission use");
+assert.match(placementBridge, /SetLocalPlacementConsentAsync\(bool consent\)/,
+  "Party bridge must expose explicit placement consent");
+assert.match(placementBridge, /GetPlacementIPv4Async\(true\)/,
+  "Placement IP may only be collected through the consent-gated provider");
+assert.match(placementBridge, /recon_placement_ip[\s\S]*VisibilityOptions\.Private/,
+  "Placement IP must be stored as private player data");
+assert.match(placementBridge, /ClearLocalPlacementHintPropertyAsync\(true\)/,
+  "Withdrawing consent must clear the hint and reset readiness");
+assert.match(placementHud, /ALLOW SERVER PLACEMENT/,
+  "Lobby must present an explicit placement-consent control");
+assert.match(placementHud, /WITHDRAW PLACEMENT CONSENT/,
+  "Lobby must allow placement consent withdrawal");
+
+const matchmakingClient = readFileSync("Assets/Scripts/RECON/RECONMatchmakingClient.cs", "utf8");
+const admissionModule = readFileSync("CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs", "utf8");
+assert.match(matchmakingClient, /ClearMatchAssignmentAsync\(\)\)[\s\S]*previous party server assignment could not be cleared/,
+  "A stale party assignment must be cleared before a new matchmaking search");
+assert.match(matchmakingClient, /TryParsePublicIPv4\(assignment\.ip/,
+  "Matchmaker assignment must be validated as public IPv4 before publication");
+assert.match(matchmakingClient, /TryParsePublicIPv4\(recovery\.ip/,
+  "Recovery endpoint must be validated as public IPv4 before connection");
+assert.match(matchmakingClient, /Generation = assignment\.Generation/,
+  "Connection handoff must preserve the server generation");
+const partyBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+assert.match(partyBridge, /TryParsePublicIPv4\(serverIp/,
+  "Only public IPv4 addresses may be published as party server endpoints");
+assert.match(partyBridge, /TryParsePublicIPv4\(ip/,
+  "Party session endpoints must be validated before notifying clients");
+assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
+  /case "verifyAssignment":[\s\S]*verifyPartyAssignment/ ,
+  "Cloud Code must expose authenticated party assignment verification");
+assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
+  /ticketsApi\.getTicketStatus\(reservation\.ticketId, hostPlayerId\)/,
+  "Assignment verification must read the host-owned group ticket from trusted Matchmaker status");
+assert.match(matchmakingClient, /action", "verifyAssignment"/,
+  "Client must verify a party endpoint against Matchmaker before connecting");
+assert.match(matchmakingClient, /verifiedStatus\.matchId, assignment\.MatchId/,
+  "Verified Matchmaker match ID must match the party assignment event");
+const connectionManager = readFileSync("Assets/Scripts/RECON/RECONMatchConnectionManager.cs", "utf8");
+assert.match(connectionManager, /TryParsePublicIPv4\(assignment\.ServerIp/,
+  "Netcode connection manager must reject non-public IPv4 endpoints");
+
+
+
+const reconnectLease = readFileSync(
+  "Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs", "utf8");
+const recoverySnapshot = readFileSync(
+  "Assets/RECON/Entities/RECONServerPlayerRecoverySnapshotSystem.cs", "utf8");
+const playerSpawn = readFileSync(
+  "Assets/RECON/Entities/RECONPlayerSpawnSystems.cs", "utf8");
+assert.match(connectionManager, /automaticReconnectEnabled/);
+assert.match(connectionManager, /ScheduleAutomaticReconnect\(\)/,
+  "Unexpected active-match transport loss must enter the bounded reconnect flow");
+assert.match(connectionManager, /ConnectToAssignmentAsync\(lastAssignment\)/,
+  "Reconnect must reuse only the saved, verified match assignment");
+assert.match(connectionManager, /CallModuleEndpointAsync<RECONAdmissionCredentialResponse>/,
+  "Every reconnect must claim a fresh admission credential from Cloud Code");
+assert.match(connectionManager, /maximumAutomaticReconnectAttempts, 0, 2/,
+  "Client reconnect attempts must remain bounded by the server's two-attempt lease policy");
+assert.match(connectionManager, /DisconnectFromMatch\(\)[\s\S]*intentionalDisconnect = true[\s\S]*lastAssignment = null/,
+  "Intentional match exit must suppress automatic reconnect and clear the assignment");
+assert.match(matchmakingClient, /ActiveMatchHintKeyPrefix[\s\S]*PlayerPrefs\.SetString[\s\S]*PlayerPrefs\.Save\(\)/,
+  "The client must persist only a local active-match ID hint after trusted assignment verification");
+assert.match(matchmakingClient, /TryRecoverSavedActiveMatchAsync\(\)[\s\S]*GetActiveMatchHintKey[\s\S]*RecoverMatchServerAsync\(\)/,
+  "App startup must attempt authenticated recovery using the saved match ID hint");
+const activeMatchPersistenceStart = matchmakingClient.indexOf("private void SaveActiveMatchHint(");
+const activeMatchPersistenceEnd = matchmakingClient.indexOf("private void ClearSavedActiveMatchHint(", activeMatchPersistenceStart);
+assert.ok(activeMatchPersistenceStart >= 0 && activeMatchPersistenceEnd > activeMatchPersistenceStart,
+  "Active-match hint persistence helpers must remain explicit and separately reviewable");
+const activeMatchPersistence = matchmakingClient.slice(activeMatchPersistenceStart, activeMatchPersistenceEnd);
+assert.match(activeMatchPersistence, /PlayerPrefs\.SetString\(GetActiveMatchHintKey\(activeMatchHintPlayerId\), matchId\)/,
+  "Only the verified match ID may be persisted as the app-restart hint");
+assert.doesNotMatch(activeMatchPersistence, /ServerIp|ExternalUdpPort|credential/i,
+  "Server endpoints and admission credentials must never be persisted in PlayerPrefs");
+assert.match(admissionModule, /GetMatchRecoveryAssignment[\s\S]*context\.PlayerId[\s\S]*callerMatches != 1[\s\S]*recovery-assignment/,
+  "Cloud Code must verify the authenticated player is exactly once in the Matchmaker roster before recovery lookup");
+assert.match(matchmakingClient, /GetMatchRecoveryAssignment/,
+  "App-restart recovery must use the authenticated Cloud Code recovery lookup");
+assert.match(matchmakingClient, /SaveActiveMatchHint\(trustedAssignment\.MatchId\)/,
+  "Only a Matchmaker-verified assignment may be persisted as an active-match hint");
+assert.match(matchmakingClient, /PrepareForPartyReturn\(\)[\s\S]*ClearSavedActiveMatchHint\(\)/,
+  "Explicit party return must clear the saved active-match hint");
+assert.match(matchmakingClient, /status, "closed"[\s\S]*ClearSavedActiveMatchHint\(\)/,
+  "A confirmed closed match must clear the saved active-match hint");
+
+assert.match(connectionManager, /OnReconnectExhausted/,
+  "Reconnect exhaustion must expose a UI integration event");
+assert.match(reconnectLease, /ReconnectGraceSeconds = 60/);
+assert.match(reconnectLease, /MaximumReconnectAttempts = 2/);
+assert.match(reconnectLease, /entry\.ReconnectAttempts > MaximumReconnectAttempts/,
+  "Server must enforce the reconnect-attempt ceiling");
+assert.match(recoverySnapshot, /entry\.RecoverySnapshot = new RECONPlayerRecoverySnapshot/,
+  "Server must snapshot authoritative player state");
+assert.match(playerSpawn, /approved\.RestoreRecovery[\s\S]*TryFindSafeTransform/,
+  "Reconnect snapshot must pass server-side safe-position validation before restore");
+assert.match(playerSpawn, /ecb\.SetComponent\(player, recovery\.Vitals\)/,
+  "Server must restore recovered gameplay state rather than accept client state");
+
+assert.match(matchmakingClient, /IsRecoveringSavedActiveMatch/);
+assert.match(matchmakingClient, /HasSavedActiveMatchHint/);
+const reconnectHud = readFileSync("Assets/Scripts/RECON/RECONMatchReconnectHUD.cs", "utf8");
+const postMatchReturn = readFileSync("Assets/Scripts/RECON/RECONPostMatchReturnCoordinator.cs", "utf8");
+assert.match(connectionManager, /HasReconnectableMatch/);
+assert.match(connectionManager, /MaximumAutomaticReconnectAttempts/);
+assert.match(connectionManager, /AutomaticReconnectEnabled/);
+assert.match(reconnectHud, /OnStateChanged \+= HandleStateChanged/);
+assert.match(reconnectHud, /OnStateChanged \+= HandleMatchmakingStateChanged/);
+assert.match(reconnectHud, /PREVIOUS MATCH RECOVERY/);
+assert.match(reconnectHud, /RETRY RECOVERY/);
+assert.match(reconnectHud, /TryRecoverSavedActiveMatchAsync\(\)/);
+assert.match(reconnectHud, /CanReturnToParty/);
+assert.match(postMatchReturn, /CanReturnToParty/);
+assert.match(reconnectHud, /OnReconnectAttemptStarted \+= HandleAttemptStarted/);
+assert.match(reconnectHud, /OnReconnectExhausted \+= HandleReconnectExhausted/);
+assert.match(reconnectHud, /AutomaticReconnectAttempts >=[\s\S]*MaximumAutomaticReconnectAttempts/,
+  "Reconnect HUD must respect the configured server-aligned retry ceiling");
+assert.match(reconnectHud, /ReturnToPartyFromReconnect\(\)/,
+  "Reconnect exit must invoke the shared party return flow");
+assert.match(reconnectHud, /OnReturnFailed \+= HandleReturnFailed/);
+assert.match(reconnectHud, /OnReturnToPartyPrepared \+= HandleReturnPrepared/);
+assert.match(postMatchReturn, /ReturnToPartyFromReconnect\(\)/);
+assert.match(postMatchReturn, /PrepareForPartyReturn\(\)[\s\S]*DisconnectFromMatch\(\)/,
+  "Party return must intentionally stop local match reconnect before disconnecting");
+assert.match(postMatchReturn, /reconnectHud\.HideOverlay\(\)/,
+  "Reconnect overlay must close only after party return succeeds");
+assert.match(postMatchReturn, /MarkLocalPostMatchReturnedAsync\(\)/,
+  "Reconnect exit must record the player's return in the existing party session");
+
+const lobbyManager = readFileSync("Assets/Scripts/RECON/RECONLobbyManager.cs", "utf8");
+const lobbyHud = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+const postMatchBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+assert.match(postMatchBridge, /recon_returned[\s\S]*VisibilityOptions\.Member/,
+  "Each party member's post-match return marker must be member-visible");
+assert.match(postMatchBridge, /HasReturnedFromMatch/,
+  "Party roster must expose each member's return state");
+assert.match(postMatchBridge, /OnSessionHostChanged[\s\S]*PublishPartyRoster\(\)[\s\S]*PublishPartySettings\(\)[\s\S]*PublishMatchAssignment\(\)/,
+  "Host migration must refresh roster, settings, and current match assignment");
+assert.match(postMatchBridge, /lastPublishedAssignmentKey = string\.Empty/,
+  "Leaving or being removed from a party must reset assignment de-duplication");
+assert.match(postMatchBridge, /TryClearMatchAssignmentAfterPartyReturnAsync/,
+  "The current party host must reconcile the all-members-returned state");
+
+assert.match(postMatchBridge, /MatchPhasePropertyKey = "recon_match_phase"/,
+  "Party match phase must use a dedicated member-visible session property");
+assert.match(postMatchBridge, /PublishMatchPhaseAsync[\s\S]*currentSession\.IsHost[\s\S]*reconciling/,
+  "Only the party host may publish bounded matchmaking coordination phases");
+assert.match(postMatchBridge, /PublishMatchPhase\(\)[\s\S]*OnPartyMatchPhaseChanged/,
+  "Party members must receive match-phase updates from session properties");
+assert.match(postMatchBridge, /Generation = 1/,
+  "The initial Matchmaker assignment must use the coordinator's first server generation");
+assert.match(matchmakingClient, /OnPartyMatchPhaseChanged \+= HandlePartyMatchPhaseChanged/,
+  "Each party client must subscribe to synchronized matchmaking phase changes");
+assert.match(matchmakingClient, /lobbyManager\.State == RECONLobbyState\.InParty[\s\S]*SetMatchFound\(\)[\s\S]*SetConnecting\(\)/,
+  "A non-host member must transition from InParty through MatchFound when assignment arrives");
+assert.match(lobbyManager, /ApplySynchronizedMatchPhase/,
+  "The lobby model must apply the party-visible matchmaking phase");
+assert.match(lobbyManager, /SetReturnedFromMatch\(onlineMember\.HasReturnedFromMatch\)/,
+  "Lobby model must import each member's return state");
+assert.match(lobbyHud, /RETURNED[\s\S]*MATCH\/NOT RETURNED/,
+  "Lobby HUD must distinguish returned members from members still away from the lobby");
+
+const partyRecoveryBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+const partyRecoveryHud = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+assert.match(partyRecoveryBridge, /GetJoinedSessionIdsAsync\(\)/,
+  "Party recovery must inspect the authenticated player's existing session memberships");
+assert.match(partyRecoveryBridge, /ReconnectToSessionAsync\([\s\S]*ReconnectSessionOptions\s*\{\s*Type\s*=\s*savedSessionType\s*\}/,
+  "Party recovery must use the saved session type with the SDK reconnect API");
+assert.match(partyRecoveryBridge, /PartySessionPreferencePrefix[\s\S]*PlayerPrefs\.SetString[\s\S]*session\.Id/,
+  "Party session ID and type must be persisted locally for app-restart recovery");
+assert.match(partyRecoveryBridge, /SavePartySessionIdentity\(currentSession\)/,
+  "Newly created and joined party sessions must be persisted immediately");
+assert.match(partyRecoveryBridge, /if \(!isStillMember\)[\s\S]*ClearSavedPartySessionIdentity\(\)/,
+  "Recovery must clear stale membership references rather than silently creating or rejoining parties");
+assert.match(partyRecoveryBridge, /if \(HasSavedPartySession\)[\s\S]*previous party membership is saved/,
+  "Creating or joining another party must be blocked while a previous membership is unresolved");
+assert.match(partyRecoveryBridge, /currentSession\.ReconnectAsync\(\)/,
+  "An active party session must support reconnecting after a momentary network interruption");
+assert.match(partyRecoveryBridge, /OnApplicationFocus\(bool hasFocus\)[\s\S]*TryStartAutomaticCurrentSessionReconnect/,
+  "Returning to the app must trigger a throttled party reconnection attempt");
+assert.match(partyRecoveryBridge, /NetworkReachability\.NotReachable[\s\S]*TryStartAutomaticCurrentSessionReconnect/,
+  "Restoring network reachability must trigger party reconnection");
+assert.match(partyRecoveryBridge, /TryReconnectPartyAsync\(\)/,
+  "Lobby retry control must select active-session or saved-session recovery");
+assert.match(partyRecoveryBridge, /TryReconnectToSavedPartyAsync\(\)/,
+  "Bridge must expose an explicit retry path for saved party recovery");
+assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectParty/,
+  "Lobby HUD must expose manual retry for a saved party session");
+assert.match(partyRecoveryBridge, /ClearSavedPartySessionIdentity\(\)/,
+  "Explicit leave and service removal must clear the local saved party reference");
+
+const matchRuntime = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const safeZoneSystem = readFileSync("Assets/RECON/Entities/RECONServerSafeZoneSystem.cs", "utf8");
+const clientHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+const gameplayHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+assert.match(matchRuntime, /GhostField\] public int SafeZoneTotalPhases/,
+  "Safe-zone phase count must replicate with the authoritative match runtime");
+assert.match(safeZoneSystem, /SafeZoneTotalPhases = math\.max\(1, config\.TotalPhases\)/,
+  "Dedicated server must publish the configured total number of zone phases");
+assert.match(safeZoneSystem, /SafeZoneTargetRadius = GetTargetRadius\(config, runtime\.SafeZonePhase\)/,
+  "Dedicated server must publish the next safe-zone target during inter-phase waits");
+for (const field of ["ConnectedPlayers", "ExpectedPlayers", "RosterReady", "ParticipantsAtStart", "SafeZoneTotalPhases", "SafeZoneTargetRadius"]) {
+  assert.ok(clientHudSnapshot.includes(field),
+    `Client HUD snapshot is missing replicated match lifecycle field: ${field}`);
+}
+assert.match(gameplayHud, /ecsSnapshot\.ConnectedPlayers[\s\S]*ecsSnapshot\.ExpectedPlayers[\s\S]*WAITING FOR SQUAD/,
+  "HUD must distinguish an incomplete admitted roster from an active warmup");
+assert.match(gameplayHud, /WARMUP[\s\S]*WarmupRemaining/,
+  "HUD warmup countdown must use the replicated server timer");
+assert.match(gameplayHud, /SafeZoneTotalPhases[\s\S]*FINAL ZONE/,
+  "HUD must show an explicit final-zone state after the last shrink phase");
+assert.match(gameplayHud, /SHRINKING[\s\S]*SafeZoneTargetRadius/,
+  "HUD must show the server-replicated shrink timer and target radius");
+assert.match(gameplayHud, /NEXT SHRINK[\s\S]*SafeZoneWaitRemaining[\s\S]*SafeZoneTargetRadius/,
+  "HUD must show the inter-phase countdown and upcoming target radius");
+assert.match(gameplayHud, /if \(hasEcsSnapshot\)[\s\S]*ALIVE  " \+ Mathf\.Max\(0, ecsSnapshot\.AlivePlayers\)/,
+  "The replicated alive-player count must not be overwritten by the legacy prototype fallback");
+assert.doesNotMatch(gameplayHud, /;\\n\s*(?:if|ammoText\.text)/,
+  "Gameplay HUD source must not contain escaped newline tokens outside C# string literals");
+
+const admissionBootstrap = readFileSync(
+  "Assets/RECON/Entities/RECONServerAdmissionBootstrapSystem.cs", "utf8");
+const rosterParser = readFileSync(
+  "Assets/RECON/Entities/RECONMatchmakerRosterParser.cs", "utf8");
+assert.match(rosterParser, /MaximumMatchPlayers = 100/,
+  "The trusted Matchmaker roster parser must enforce the hard 100-player ceiling");
+assert.match(admissionBootstrap, /RECONPlayerSpawner[\s\S]*PlayerPrefab[\s\S]*RECONMatchConfig/,
+  "Dedicated-server startup must load capacity limits from the baked player Ghost");
+assert.match(admissionBootstrap, /matchConfig\.MaximumPlayers[\s\S]*MaximumMatchPlayers/,
+  "Dedicated-server startup must reject baked capacity above the hard 100-player ceiling");
+assert.match(admissionBootstrap, /entries\.Length < matchConfig\.MinimumPlayers/,
+  "Dedicated-server startup must reject rosters too small to start a Battle Royale");
+assert.match(admissionBootstrap, /entries\.Length > matchConfig\.MaximumPlayers/,
+  "Dedicated-server startup must reject rosters larger than the baked match capacity");
+assert.match(admissionBootstrap, /Server player Ghost or its baked RECONMatchConfig is missing/,
+  "Dedicated-server startup must fail closed when authoritative capacity configuration is missing");
+
+const matchLifecycle = readFileSync(
+  "Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
+assert.match(matchLifecycle, /registered > config\.MaximumPlayers \|\| expectedPlayers > config\.MaximumPlayers/,
+  "Server match lifecycle must fail closed if connected Ghosts or admitted roster exceed capacity");
+assert.match(matchLifecycle, /runtime\.State = Completed;[\s\S]*runtime\.WinnerNetworkId = 0;[\s\S]*invalidRosterStatus\.State = 3/,
+  "An over-capacity server population must abort without declaring a winner");
+assert.match(matchLifecycle, /for \(int i = 0; i < entities\.Length; i\+\+\)\s*runtimeLookup\[entities\[i\]\] = runtime;[\s\S]*return;/,
+  "The aborted match state must be replicated to connected player Ghosts before the system exits");
+
+
+const playerCash = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const cashPickupAuthoring = readFileSync("Assets/RECON/Entities/RECONLootItemAuthoring.cs", "utf8");
+const cashPickupSystem = readFileSync("Assets/RECON/Entities/RECONServerLootPickupSystem.cs", "utf8");
+const cashHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+const cashHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+assert.match(playerCash, /GhostField\] public int MatchCash/,
+  "Match Cash must be a replicated player wallet field");
+assert.match(cashPickupAuthoring, /MatchCash = 14/,
+  "Cash must have a dedicated in-match pickup type");
+assert.match(cashPickupSystem, /case 14:[\s\S]*playerVitals\.MatchCash[\s\S]*DestroyEntity\(nearest\)/,
+  "Only the dedicated server pickup path may credit and consume match cash pickups");
+assert.match(cashHudSnapshot, /MatchCash = health\.MatchCash/,
+  "The HUD must read the server-replicated match wallet");
+assert.match(cashHud, /MATCH CASH[\s\S]*ecsSnapshot\.MatchCash/,
+  "The gameplay HUD must display match-only cash separately from lobby currency");
+
+
+const recommissionArena = readFileSync("Assets/RECON/Entities/RECONRecommissionArenaAuthoring.cs", "utf8");
+assert.match(recommissionArena, /RECONRecommissionArenaConfig/,
+  "Recommission must have a baked dedicated arena configuration");
+assert.match(recommissionArena, /PlayerOneSpawn[\s\S]*PlayerTwoSpawn[\s\S]*DuelTimeLimitSeconds/,
+  "Recommission arena must define two duel spawn points and a duel time limit");
+assert.match(recommissionArena, /ReturnAboveAircraftMeters[\s\S]*ReturnAboveEliminationMeters/,
+  "Recommission victory redeployment must be configured above aircraft altitude and the prior elimination position");
+assert.match(recommissionArena, /spawnOne, spawnTwo[\s\S]*minimumSeparation/,
+  "Recommission arena baking must reject overlapping duel spawn points");
+
+
+const aircraftAuthoring = readFileSync("Assets/RECON/Entities/RECONAircraftDeploymentAuthoring.cs", "utf8");
+const aircraftSystem = readFileSync("Assets/RECON/Entities/RECONServerAircraftDeploymentSystem.cs", "utf8");
+const aircraftMatch = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
+const aircraftHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+const aircraftHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+const aircraftInput = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSystems.cs", "utf8");
+const aircraftCharacterInput = readFileSync("Assets/RECON/Entities/RECONCharacterControllerInputSystem.cs", "utf8");
+const aircraftMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
+const aircraftSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
+const aircraftEliminationFlow = readFileSync("Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs", "utf8");
+assert.match(aircraftAuthoring, /LandingCenter[\s\S]*LandingRadius[\s\S]*ParachuteOpenHeight/,
+  "Aircraft authoring must bake the landing boundary and parachute opening height");
+assert.match(aircraftCharacterInput, /insideLandingBoundary[\s\S]*LandingRadius[\s\S]*control\.ValueRW\.MoveVector = math\.normalizesafe\(landingOffset\)/,
+  "KCC touchdown must be rejected outside the playable landing circle and guided inward");
+assert.match(aircraftEliminationFlow, /flow\.FlowState == EliminatedAwaitingSponsor \|\|[\s\S]*flow\.FlowState == AwaitingSoloAircraft/,
+  "An alive Recommission winner must retain ReturnSkyfall until the aircraft system consumes it");
+assert.match(aircraftSystem, /soloRedeploymentEligible[\s\S]*flow\.FlowState == 2[\s\S]*vitals\.IsEliminated[\s\S]*flow\.FlowState = 0/,
+  "Only eliminated Solo players awaiting their first redeployment may board a later aircraft");
+assert.match(aircraftSystem, /runtime\.State == 2 && flow\.FlowState == 5[\s\S]*ReturnAboveAircraftMeters[\s\S]*ReturnAboveEliminationMeters[\s\S]*vitals\.IsEliminated = false/,
+  "Recommission winners must immediately skyfall above both required altitude references");
+assert.match(aircraftHud, /SOLO REDEPLOYMENT[\s\S]*NEXT AIRCRAFT/,
+  "The HUD must tell Solo players when their free aircraft redeployment is pending");
+assert.match(aircraftAuthoring, /RouteStart[\s\S]*RouteEnd[\s\S]*RedeploymentIntervalSeconds/,
+  "Aircraft authoring must bake a route and recurring pass interval");
+assert.match(aircraftSystem, /WorldSystemFilterFlags\.ServerSimulation[\s\S]*TryGetSingleton<RECONAircraftDeploymentConfig>/,
+  "Aircraft schedule must be driven only by the server from baked configuration");
+assert.match(aircraftSystem, /runtime\.RosterReady[\s\S]*BeginPass[\s\S]*InitialPass/,
+  "Initial aircraft pass must wait for the trusted roster");
+assert.match(aircraftSystem, /RedeploymentIntervalSeconds[\s\S]*FinalRedeploymentCutoffSeconds/,
+  "Repeat aircraft passes must respect the configured interval and final cutoff");
+assert.match(aircraftMatch, /runtime\.AircraftPhase == 2/,
+  "Match warmup must not begin until the initial aircraft pass completes");
+assert.match(aircraftHudSnapshot, /AircraftPassSequence = matchState\.AircraftPassSequence[\s\S]*NextAircraftRemaining = matchState\.NextAircraftRemaining/,
+  "Aircraft phase and countdown must reach the local HUD snapshot");
+assert.match(aircraftSpawner, /new RECONAircraftPlayerState\(\)/,
+  "Player Ghost prefab must include replicated aircraft boarding state");
+assert.match(aircraftSystem, /AircraftJump\.IsSet[\s\S]*deployment\.State = 2[\s\S]*VerticalVelocity = -12f/,
+  "The server must accept a jump event only during a valid aircraft pass");
+assert.match(aircraftInput, /deploymentState\.State == 2[\s\S]*deploymentState\.State == 3[\s\S]*VerticalVelocity = -8\.5f/,
+  "Predicted movement must simulate freefall and parachute descent");
+assert.match(aircraftCharacterInput, /aircraft\.State == 1[\s\S]*aircraft\.State == 2[\s\S]*aircraft\.State == 3[\s\S]*AirMaxSpeed = aircraft\.State == 2 \? 7f : 16f/,
+  "Kinematic Character Controller players must receive boarding, freefall, and parachute movement settings");
+assert.match(aircraftCharacterInput, /aircraft\.State == 3[\s\S]*movementSettings\.Gravity[\s\S]*float3\.zero[\s\S]*body\.RelativeVelocity\.y = -8\.5f/,
+  "Parachute movement must hold a bounded terminal descent speed");
+assert.match(aircraftMobileInput, /PressAircraftJump\(\)[\s\S]*AircraftJumpPressed/,
+  "Mobile UI must send an aircraft jump input event");
+assert.match(aircraftHud, /JUMP FROM AIRCRAFT[\s\S]*PARACHUTE OPEN[\s\S]*STEER TO LAND/,
+  "The gameplay HUD must display initial and recurring aircraft status");
+
+const eliminationFlow = readFileSync("Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs", "utf8");
+const playerSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
+assert.match(playerSpawner, /AddComponent\(prefabEntity, new RECONPlayerRedeploymentState\(\)\)/,
+  "Every player Ghost prefab must bake the replicated redeployment state");
+assert.match(eliminationFlow, /WorldSystemFilterFlags\.ServerSimulation/,
+  "Elimination and squad wipe decisions must run only on the dedicated server");
+assert.match(eliminationFlow, /EliminationCount == 1[\s\S]*AwaitingSoloAircraft[\s\S]*EliminationCount == 2[\s\S]*RecommissionQueued[\s\S]*ReturnToLobby/,
+  "Solo progression must be aircraft, Recommission, then lobby on another elimination");
+assert.match(eliminationFlow, /squadSize <= 1[\s\S]*continue;[\s\S]*anyAlive[\s\S]*FlowState = ReturnToLobby/,
+  "Squad wipe return must apply to multi-player squads, not Solo players");
+assert.match(eliminationFlow, /RecommissionResult == 1[\s\S]*ReturnSkyfall[\s\S]*RecommissionResult == 2[\s\S]*ReturnToLobby/,
+  "Recommission wins and losses must produce distinct authoritative outcomes");
+
+
+const recommissionDuel = readFileSync("Assets/RECON/Entities/RECONServerRecommissionDuelSystem.cs", "utf8");
+const lobbyReturnController = readFileSync("Assets/Scripts/RECON/RECONEliminationReturnController.cs", "utf8");
+assert.match(recommissionDuel, /WorldSystemFilterFlags\.ServerSimulation/,
+  "Recommission pairing and duel resolution must be server authoritative");
+assert.match(recommissionDuel, /squadLookup\[candidate\]\.SquadId == squadLookup\[first\]\.SquadId/,
+  "Recommission must never pair players from the same squad");
+assert.match(recommissionDuel, /arena\.PlayerOneSpawn/,
+  "Recommission pairing must use the first baked arena spawn");
+assert.match(recommissionDuel, /arena\.PlayerTwoSpawn/,
+  "Recommission pairing must use the second baked arena spawn");
+assert.match(recommissionDuel, /firstFlow\.FlowState = RecommissionActive[\s\S]*secondFlow\.FlowState = RecommissionActive/,
+  "Recommission pairing must activate both duelists");
+assert.match(recommissionDuel, /DuelTimeRemaining[\s\S]*ReturnToLobby[\s\S]*ReturnSkyfall/,
+  "Recommission must resolve knockout, ring-out and timeout outcomes");
+assert.match(lobbyReturnController, /ComponentType\.ReadOnly<GhostOwnerIsLocal>/,
+  "The elimination return controller must monitor only the local owned Ghost");
+assert.match(lobbyReturnController, /FlowState != 6/,
+  "The elimination return controller must wait for the server ReturnToLobby state");
+assert.match(lobbyReturnController, /ReturnToPartyFromReconnect\(\)/,
+  "The elimination return controller must invoke the persistent party-return flow");
+
+
+const teammateRedeploy = readFileSync(
+  "Assets/RECON/Entities/RECONServerTeammateRedeploymentSystem.cs", "utf8");
+const teammateInput = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSystems.cs", "utf8");
+const teammateMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
+const teammateHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+const teammateSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+assert.match(teammateRedeploy, /WorldSystemFilterFlags\.ServerSimulation/,
+  "Teammate redeployment purchases must execute only on the dedicated server");
+assert.match(teammateRedeploy, /const int RedeploymentCost = 4000/,
+  "Teammate redeployment must cost exactly 4,000 match Cash");
+assert.match(teammateRedeploy, /sponsorMatch\.State != 2[\s\S]*squadId <= 0[\s\S]*sponsorVitals\.MatchCash < RedeploymentCost/,
+  "Only an active, living teammate with sufficient match Cash may sponsor");
+assert.match(teammateRedeploy, /squadLookup\[candidate\]\.SquadId != squadId/,
+  "Sponsor and eliminated target must share the server-assigned squad ID");
+assert.match(teammateRedeploy, /targetFlow\.FlowState != 1[\s\S]*targetFlow\.HasUsedSponsorRedeployment/,
+  "Only an eliminated teammate who has not used a sponsored redeployment may be selected");
+assert.match(teammateRedeploy, /sponsorVitals\.MatchCash -= RedeploymentCost[\s\S]*restoredFlow\.HasUsedSponsorRedeployment = true/,
+  "The server must debit the sponsor and consume the target's one-time entitlement in one simulation transition");
+assert.match(teammateRedeploy, /sponsorPosition\.y \+ 25f[\s\S]*restoredAircraft\.State = 2[\s\S]*restoredMovement\.VerticalVelocity = -12f/,
+  "A paid teammate redeployment must immediately start a skyfall above the living sponsor");
+assert.match(teammateInput, /SponsorRedeployTargetNetworkId[\s\S]*SponsorRedeploy\.Set\(\)/,
+  "The teammate target selector and purchase request must travel through Netcode input");
+assert.match(teammateMobileInput, /SelectSponsorRedeployTarget[\s\S]*PressSponsorRedeploy/,
+  "Mobile UI must expose teammate selection and the sponsor request action");
+assert.match(teammateHud, /REDEPLOY TEAMMATE · 4,000[\s\S]*SelectTeammateForRedeployment/,
+  "Gameplay HUD must expose the fixed-cost teammate redeployment action and roster integration hook");
+assert.match(teammateSnapshot, /HasUsedSponsorRedeployment = redeployment\.ValueRO\.HasUsedSponsorRedeployment/,
+  "The HUD must use the server-replicated one-use sponsorship state");
+
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, and teammate redeployment contract checks passed.");
