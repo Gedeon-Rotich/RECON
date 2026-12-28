@@ -243,8 +243,8 @@ namespace RECON
                 collapseFragmentsPerEvent <= 0) return;
 
             int spawned = 0;
-            int requested = Mathf.Min(collapseFragmentsPerEvent,
-                Mathf.Max(0, maximumActiveCollapseFragments - activeCollapseFragments));
+            int requested = Mathf.Min(Mathf.Clamp(collapseFragmentsPerEvent, 0, 12),
+                Mathf.Max(0, Mathf.Clamp(maximumActiveCollapseFragments, 1, 96) - activeCollapseFragments));
             for (int i = 0; i < requested; i++)
             {
                 GameObject prefab = collapseFragmentPrefabs[Random.Range(0, collapseFragmentPrefabs.Length)];
@@ -269,14 +269,13 @@ namespace RECON
                 body.AddTorque(Random.insideUnitSphere * fragmentImpulse, ForceMode.Impulse);
 
                 activeCollapseFragments++;
-                spawned++;
                 StartCoroutine(DestroyCollapseFragmentAfter(fragment, fragmentLifetime));
             }
         }
 
         private System.Collections.IEnumerator DestroyCollapseFragmentAfter(GameObject fragment, float lifetime)
         {
-            yield return new WaitForSeconds(Mathf.Max(0.1f, lifetime));
+            yield return new WaitForSecondsRealtime(Mathf.Max(0.1f, lifetime));
             if (fragment != null) Destroy(fragment);
             activeCollapseFragments = Mathf.Max(0, activeCollapseFragments - 1);
         }
