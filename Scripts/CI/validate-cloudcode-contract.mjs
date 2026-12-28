@@ -149,6 +149,14 @@ assert.match(partyRecoveryBridge, /if \(!isStillMember\)[\s\S]*ClearSavedPartySe
   "Recovery must clear stale membership references rather than silently creating or rejoining parties");
 assert.match(partyRecoveryBridge, /if \(HasSavedPartySession\)[\s\S]*previous party membership is saved/,
   "Creating or joining another party must be blocked while a previous membership is unresolved");
+assert.match(partyRecoveryBridge, /currentSession\.ReconnectAsync\(\)/,
+  "An active party session must support reconnecting after a momentary network interruption");
+assert.match(partyRecoveryBridge, /OnApplicationFocus\(bool hasFocus\)[\s\S]*TryStartAutomaticCurrentSessionReconnect/,
+  "Returning to the app must trigger a throttled party reconnection attempt");
+assert.match(partyRecoveryBridge, /NetworkReachability\.NotReachable[\s\S]*TryStartAutomaticCurrentSessionReconnect/,
+  "Restoring network reachability must trigger party reconnection");
+assert.match(partyRecoveryBridge, /TryReconnectPartyAsync\(\)/,
+  "Lobby retry control must select active-session or saved-session recovery");
 assert.match(partyRecoveryBridge, /TryReconnectToSavedPartyAsync\(\)/,
   "Bridge must expose an explicit retry path for saved party recovery");
 assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectSavedParty/,
