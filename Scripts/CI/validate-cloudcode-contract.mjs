@@ -136,17 +136,17 @@ assert.match(connectionManager, /maximumAutomaticReconnectAttempts, 0, 2/,
   "Client reconnect attempts must remain bounded by the server's two-attempt lease policy");
 assert.match(connectionManager, /DisconnectFromMatch\(\)[\s\S]*intentionalDisconnect = true[\s\S]*lastAssignment = null/,
   "Intentional match exit must suppress automatic reconnect and clear the assignment");
-assert.match(matchmakingClient, /ActiveMatchHintKeyPrefix[\\s\\S]*PlayerPrefs\\.SetString[\\s\\S]*PlayerPrefs\\.Save\\(\\)/,
+assert.match(matchmakingClient, /ActiveMatchHintKeyPrefix[\s\S]*PlayerPrefs\.SetString[\s\S]*PlayerPrefs\.Save\(\)/,
   "The client must persist only a local active-match ID hint after trusted assignment verification");
-assert.match(matchmakingClient, /TryRecoverSavedActiveMatchAsync\\(\\)[\\s\\S]*GetActiveMatchHintKey[\\s\\S]*RecoverMatchServerAsync\\(\\)/,
+assert.match(matchmakingClient, /TryRecoverSavedActiveMatchAsync\(\)[\s\S]*GetActiveMatchHintKey[\s\S]*RecoverMatchServerAsync\(\)/,
   "App startup must attempt authenticated recovery using the saved match ID hint");
 assert.match(matchmakingClient, /GetMatchRecoveryAssignment/,
   "App-restart recovery must use the authenticated Cloud Code recovery lookup");
-assert.match(matchmakingClient, /SaveActiveMatchHint\\(trustedAssignment\\.MatchId\\)/,
+assert.match(matchmakingClient, /SaveActiveMatchHint\(trustedAssignment\.MatchId\)/,
   "Only a Matchmaker-verified assignment may be persisted as an active-match hint");
-assert.match(matchmakingClient, /PrepareForPartyReturn\\(\\)[\\s\\S]*ClearSavedActiveMatchHint\\(\\)/,
+assert.match(matchmakingClient, /PrepareForPartyReturn\(\)[\s\S]*ClearSavedActiveMatchHint\(\)/,
   "Explicit party return must clear the saved active-match hint");
-assert.match(matchmakingClient, /status, "closed"[\\s\\S]*ClearSavedActiveMatchHint\\(\\)/,
+assert.match(matchmakingClient, /status, "closed"[\s\S]*ClearSavedActiveMatchHint\(\)/,
   "A confirmed closed match must clear the saved active-match hint");
 
 assert.match(connectionManager, /OnReconnectExhausted/,
