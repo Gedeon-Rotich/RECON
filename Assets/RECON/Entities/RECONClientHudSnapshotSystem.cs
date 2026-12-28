@@ -84,6 +84,7 @@ namespace RECON
         public float SafeZoneCenterX;
         public float SafeZoneCenterY;
         public byte AircraftPhase;
+        public byte AircraftPlayerState;
         public int AircraftPassSequence;
         public float AircraftAltitude;
         public float AircraftPassRemaining;
@@ -155,6 +156,7 @@ namespace RECON.Entities
                          RefRO<RECONWeaponInventory>,
                          RefRO<RECONCombatStats>,
                          RefRO<RECONMatchRuntime>,
+                         RefRO<RECONAircraftPlayerState>,
                          RefRO<LocalTransform>>()
                          .WithAll<RECONPlayerTag, GhostOwnerIsLocal>())
             {
@@ -322,6 +324,7 @@ namespace RECON.Entities
                     SafeZoneCenterX = matchState.SafeZoneCenter.x,
                     SafeZoneCenterY = matchState.SafeZoneCenter.y,
                     AircraftPhase = matchState.AircraftPhase,
+                    AircraftPlayerState = deployment.ValueRO.State,
                     AircraftPassSequence = matchState.AircraftPassSequence,
                     AircraftAltitude = matchState.AircraftAltitude,
                     AircraftPassRemaining = matchState.AircraftPassRemaining,
