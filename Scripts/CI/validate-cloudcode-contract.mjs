@@ -284,7 +284,7 @@ assert.match(gameplayHud, /ecsSnapshot\.ConnectedPlayers[\s\S]*ecsSnapshot\.Expe
   "HUD must distinguish an incomplete admitted roster from an active warmup");
 assert.match(gameplayHud, /WARMUP[\s\S]*WarmupRemaining/,
   "HUD warmup countdown must use the replicated server timer");
-assert.match(gameplayHud, /FINAL ZONE[\s\S]*SafeZoneTotalPhases/,
+assert.match(gameplayHud, /SafeZoneTotalPhases[\s\S]*FINAL ZONE/,
   "HUD must show an explicit final-zone state after the last shrink phase");
 assert.match(gameplayHud, /SHRINKING[\s\S]*SafeZoneTargetRadius/,
   "HUD must show the server-replicated shrink timer and target radius");
