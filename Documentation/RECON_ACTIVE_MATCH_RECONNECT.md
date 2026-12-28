@@ -15,6 +15,16 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 7. `DisconnectFromMatch()` intentionally suppresses reconnect, clears the saved assignment, and is used by the post-match return flow.
 
 
+## App-restart recovery
+
+- After Cloud Code verifies the party assignment against Matchmaker, the client saves only the assigned **match ID** in PlayerPrefs under a key scoped to the authenticated Unity Player ID.
+- The client does not persist the server IP, UDP port, server generation, or admission credential. On the next app launch, it initializes Unity Services, signs in, reads that non-secret hint, and calls `GetMatchRecoveryAssignment`.
+- Cloud Code ignores any client-supplied player identity, fetches the authoritative Matchmaker result, and requires the authenticated player to appear exactly once in that match roster before it queries the recovery coordinator.
+- The coordinator returns the current active/replacement generation endpoint or a recovering/closed state. The client validates the public IPv4 endpoint and claims a fresh, short-lived, one-use admission credential before connecting.
+- The original server still enforces the existing 60-second reconnect lease and two-attempt ceiling. App restart does not extend either limit. If the player restarts too late, the server denies admission; the client does not resurrect the player.
+- The saved hint is cleared after an authenticated lookup confirms the match is closed, or when the player explicitly returns to the party. Transient lookup failures retain the hint for a later retry.
+- Anonymous Authentication is suitable only for development/device continuity. Before release, link the player's durable account; reinstalling the app or clearing app data can lose anonymous identity and local PlayerPrefs.
+
 ## Reconnect overlay
 
 - Add `RECONMatchReconnectHUD` to an active GameObject in the gameplay scene. It finds the `RECONMatchConnectionManager` and `RECONPostMatchReturnCoordinator` if Inspector references are not assigned.
