@@ -636,7 +636,8 @@ const accountClient = readFileSync("Assets/Scripts/RECON/RECONAccountProfileClie
 assert.match(accountClient, /GetMyPlayerProfile[\s\S]*CheckMyCallsignAvailability[\s\S]*ClaimMyCallsign/,
   "Unity must expose authenticated profile, availability and claim calls");
 const accountHud = readFileSync("Assets/Scripts/RECON/RECONAccountIdentityHUD.cs", "utf8");
-assert.match(accountHud, /CALLSIGN: NOT CLAIMED[\s\S]*CHECK[\s\S]*CLAIM CALLSIGN/,
+assert.ok(accountHud.includes("CALLSIGN: NOT CLAIMED") &&
+  accountHud.includes('"CHECK"') && accountHud.includes('"CLAIM CALLSIGN"'),
   "Lobby account UI must support checking and claiming a permanent callsign");
 const lobbyAccount = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 assert.match(lobbyAccount, /ACCOUNT \/ CALLSIGN[\s\S]*OnOpenAccountIdentity[\s\S]*accountIdentityHUD\.Toggle/,
