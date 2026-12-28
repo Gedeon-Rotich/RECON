@@ -12,6 +12,7 @@ namespace RECON
     {
         public int Health;
         public int MaxHealth;
+        public int MatchCash;
         public int Armor;
         public int MaxArmor;
         public int MagazineAmmo;
@@ -241,6 +242,7 @@ namespace RECON.Entities
                 {
                     Health = health.Health,
                     MaxHealth = health.MaxHealth,
+                    MatchCash = health.MatchCash,
                     Armor = health.Armor,
                     MaxArmor = health.MaxArmor,
                     MagazineAmmo = ammo.MagazineAmmo,
