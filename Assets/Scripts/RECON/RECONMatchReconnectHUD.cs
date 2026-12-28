@@ -133,7 +133,9 @@ namespace RECON
                     connectionManager.AutomaticReconnectAttempts + " / 2";
 
             bool exhausted = state == RECONServerConnectionState.Failed &&
-                             connectionManager.AutomaticReconnectAttempts >= 2;
+                             (!connectionManager.AutomaticReconnectEnabled ||
+                              connectionManager.AutomaticReconnectAttempts >=
+                              connectionManager.MaximumAutomaticReconnectAttempts);
             if (returnButton != null)
                 returnButton.gameObject.SetActive(exhausted && returnCoordinator != null);
         }
