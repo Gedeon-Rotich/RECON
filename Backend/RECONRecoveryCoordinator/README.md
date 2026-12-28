@@ -175,3 +175,12 @@ Apply `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations
 The current server generation submits its trusted admission-roster participant batch to `POST /v1/matches/{matchId}/participants?environmentId=...` using the dedicated-server bearer token and matching `X-RECON-Server-Instance` / `X-RECON-Server-Generation` headers. The coordinator accepts one batch per match/environment, validates unique authenticated Unity Player IDs, unique nonzero network IDs, bounded statistics and winner mapping, then stores the batch and rows atomically. The payload hash makes an exact retry idempotent and rejects a different second batch. A fenced or stale server generation cannot submit.
 
 `GET /v1/players/{playerId}/matches` is a service-to-service history query protected by `RECON_RECOVERY_LOOKUP_API_TOKEN`. It is intended only for Cloud Code after Cloud Code verifies the authenticated caller and supplies that caller's own Unity Player ID. Never place the lookup token in a game client. Results are returned only after the match completion summary exists. Placement remains zero until the server-side ranking policy is finalized; the API stores the value without inventing rankings. The Unity server publisher and Cloud Code caller wrapper are separate integration steps and are not included merely by adding these coordinator routes.
+
+
+## Persistent seasonal leaderboards
+
+GET /v1/leaderboards/{category}?environmentId=...&season=YYYY-MM returns the top 100 account IDs for solo, duo or squad. The endpoint is protected by the recovery lookup service token and intended for authenticated Cloud Code, not direct client access. Environment is mandatory; season defaults to the current UTC month.
+
+Only participant rows joined to a completed match result are eligible. Category is derived from trusted server roster group size: one player is Solo, two Duo, three or four Squad; larger groups are excluded. Ranking order is victories, average placement (lower is better), total kills, damage dealt, then stable Player ID. No MMR or reward points are invented. Display names are not stored or returned.
+
+Apply migrations/006_persistent_leaderboards.sql after migration 005. The endpoint returns at most 100 entries; display-name resolution, pagination, lifetime standings, season rollover administration and abuse review remain follow-up work.

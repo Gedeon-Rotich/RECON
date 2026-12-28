@@ -61,7 +61,8 @@ for (const migration of [
   "002_matchmaking_reconciliation.sql",
   "003_edgegap_allocation_journal.sql",
   "004_match_completion_and_edgegap_cleanup.sql",
-  "005_match_participant_results.sql"
+  "005_match_participant_results.sql",
+  "006_persistent_leaderboards.sql"
 ]) {
   assert.ok(readme.includes(migration), "Deployment runbook must document " + migration);
   assert.ok(schema.length > 0, "Current schema must be present");
@@ -89,6 +90,14 @@ assert.ok(program.includes('app.MapPost("/v1/matches/{matchId}/participants"') &
   program.includes("CryptographicOperations") && program.includes("payloadHash") &&
   program.includes("ActiveGeneration != generation"),
   "Participant result submission must be authenticated, hashed and generation-fenced");
+assert.ok(program.includes('app.MapGet("/v1/leaderboards/{category}"') &&
+  program.includes('category is not ("solo" or "duo" or "squad")') &&
+  program.includes("config.LookupToken") && program.includes("r.completed_at_utc") &&
+  program.includes("group_size BETWEEN 3 AND 4") &&
+  program.includes("ORDER BY victories DESC, average_placement ASC, total_kills DESC"),
+  "Seasonal leaderboards must use completed server results and deterministic ranking");
+assert.ok(schema.includes("ix_recon_leaderboard_match_squad"),
+  "Fresh schema must include leaderboard aggregation index");
 assert.ok(program.includes('app.MapGet("/v1/players/{playerId}/matches"') &&
   program.includes("config.LookupToken") && program.includes("recon_match_participant_results"),
   "Player match history must be a service-authenticated query over durable participant records");

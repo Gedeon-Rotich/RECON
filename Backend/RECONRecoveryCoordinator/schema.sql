@@ -211,3 +211,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_recon_match_participant_network
   WHERE network_id > 0;
 CREATE INDEX IF NOT EXISTS ix_recon_player_match_history
   ON recon_match_participant_results(player_id, match_id, environment_id);
+CREATE INDEX IF NOT EXISTS ix_recon_leaderboard_match_squad
+  ON recon_match_participant_results(match_id, environment_id, squad_id, placement);

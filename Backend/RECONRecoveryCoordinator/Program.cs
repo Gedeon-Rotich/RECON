@@ -922,6 +922,88 @@ app.MapGet("/v1/players/{playerId}/matches", async (
     return Results.Ok(new { playerId, matches = history, limit, offset });
 });
 
+app.MapGet("/v1/leaderboards/{category}", async (
+    string category, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.LookupToken)) return Results.Unauthorized();
+    category = category.ToLowerInvariant();
+    if (category is not ("solo" or "duo" or "squad"))
+        return Results.BadRequest(new { error = "Category must be solo, duo or squad." });
+    var environmentId = request.Query["environmentId"].ToString();
+    if (!SafeId(environmentId))
+        return Results.BadRequest(new { error = "A valid environmentId is required." });
+    var season = request.Query["season"].ToString();
+    if (string.IsNullOrWhiteSpace(season)) season = DateTimeOffset.UtcNow.ToString("yyyy-MM");
+    if (season.Length != 7 || season[4] != '-' ||
+        !int.TryParse(season[..4], out var seasonYear) ||
+        !int.TryParse(season[5..], out var seasonMonth) ||
+        seasonYear < 2026 || seasonMonth is < 1 or > 12 ||
+        season != string.Concat(seasonYear.ToString("D4"), "-", seasonMonth.ToString("D2")))
+        return Results.BadRequest(new { error = "Season must use UTC YYYY-MM format." });
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var query = new NpgsqlCommand("""
+        WITH completed_players AS (
+          SELECT p.player_id, p.match_id, p.environment_id, p.squad_id,
+                 p.kills, p.damage_dealt, p.placement, p.is_winner,
+                 COUNT(*) OVER (
+                   PARTITION BY p.match_id, p.environment_id,
+                     CASE WHEN p.squad_id = 0 THEN 'player:' || p.player_id
+                          ELSE 'squad:' || p.squad_id::text END
+                 ) AS group_size
+          FROM recon_match_participant_results p
+          JOIN recon_match_participant_batches b
+            ON b.match_id=p.match_id AND b.environment_id=p.environment_id
+          JOIN recon_match_results r
+            ON r.match_id=p.match_id AND r.environment_id=p.environment_id
+          WHERE p.environment_id=@env
+            AND r.completed_at_utc >= make_timestamptz(@year,@month,1,0,0,0,'UTC')
+            AND r.completed_at_utc < make_timestamptz(
+              CASE WHEN @month=12 THEN @year+1 ELSE @year END,
+              CASE WHEN @month=12 THEN 1 ELSE @month+1 END,1,0,0,0,'UTC')
+        ),
+        categorized AS (
+          SELECT *,
+            CASE WHEN group_size=1 THEN 'solo'
+                 WHEN group_size=2 THEN 'duo'
+                 WHEN group_size BETWEEN 3 AND 4 THEN 'squad'
+                 ELSE 'unranked' END AS category
+          FROM completed_players
+        )
+        SELECT player_id, COUNT(*)::integer AS matches_played,
+               COUNT(*) FILTER (WHERE is_winner)::integer AS victories,
+               COUNT(*) FILTER (WHERE placement <= 5)::integer AS top_five,
+               COALESCE(SUM(kills),0)::integer AS total_kills,
+               ROUND(AVG(placement)::numeric,2)::double precision AS average_placement,
+               ROUND(COALESCE(SUM(damage_dealt),0)::numeric,1)::double precision AS damage_dealt
+        FROM categorized
+        WHERE category=@category
+        GROUP BY player_id
+        ORDER BY victories DESC, average_placement ASC, total_kills DESC,
+                 damage_dealt DESC, player_id ASC
+        LIMIT 100
+        """, conn);
+    query.Parameters.AddWithValue("env", environmentId);
+    query.Parameters.AddWithValue("year", seasonYear);
+    query.Parameters.AddWithValue("month", seasonMonth);
+    query.Parameters.AddWithValue("category", category);
+    var entries = new List<object>();
+    await using var reader = await query.ExecuteReaderAsync(ct);
+    int rank = 0;
+    while (await reader.ReadAsync(ct))
+    {
+        rank++;
+        entries.Add(new {
+            rank, playerId = reader.GetString(0), matchesPlayed = reader.GetInt32(1),
+            victories = reader.GetInt32(2), topFive = reader.GetInt32(3),
+            totalKills = reader.GetInt32(4), averagePlacement = reader.GetDouble(5),
+            damageDealt = reader.GetDouble(6)
+        });
+    }
+    return Results.Ok(new { category, environmentId, season,
+        rankingPolicy = "wins-then-average-placement-then-kills-then-damage", entries });
+});
+
 app.MapGet("/v1/matches/{matchId}/recovery-assignment", async (
     string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
