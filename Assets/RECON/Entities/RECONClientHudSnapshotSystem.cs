@@ -149,7 +149,7 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (vitals, weapon, inventory, combat, match, transform) in
+            foreach (var (vitals, weapon, inventory, combat, match, deployment, transform) in
                      SystemAPI.Query<
                          RefRO<RECONPlayerVitals>,
                          RefRO<RECONWeaponState>,
