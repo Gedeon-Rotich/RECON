@@ -135,4 +135,23 @@ assert.match(lobbyManager, /SetReturnedFromMatch\(onlineMember\.HasReturnedFromM
 assert.match(lobbyHud, /RETURNED[\\s\\S]*MATCH\\/NOT RETURNED/,
   "Lobby HUD must distinguish returned members from members still away from the lobby");
 
-console.log("RECON Cloud Code and match-assignment contract checks passed.");
+const partyRecoveryBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+const partyRecoveryHud = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+assert.match(partyRecoveryBridge, /GetJoinedSessionIdsAsync\(\)/,
+  "Party recovery must inspect the authenticated player's existing session memberships");
+assert.match(partyRecoveryBridge, /ReconnectToSessionAsync\([\s\S]*ReconnectSessionOptions\s*\{\s*Type\s*=\s*savedSessionType\s*\}/,
+  "Party recovery must use the saved session type with the SDK reconnect API");
+assert.match(partyRecoveryBridge, /PartySessionPreferencePrefix[\s\S]*PlayerPrefs\.SetString[\s\S]*session\.Id/,
+  "Party session ID and type must be persisted locally for app-restart recovery");
+assert.match(partyRecoveryBridge, /SavePartySessionIdentity\(currentSession\)/,
+  "Newly created and joined party sessions must be persisted immediately");
+assert.match(partyRecoveryBridge, /if \(!isStillMember\)[\s\S]*ClearSavedPartySessionIdentity\(\)/,
+  "Recovery must clear stale membership references rather than silently creating or rejoining parties");
+assert.match(partyRecoveryBridge, /TryReconnectToSavedPartyAsync\(\)/,
+  "Bridge must expose an explicit retry path for saved party recovery");
+assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectSavedParty/,
+  "Lobby HUD must expose manual retry for a saved party session");
+assert.match(partyRecoveryBridge, /ClearSavedPartySessionIdentity\(\)/,
+  "Explicit leave and service removal must clear the local saved party reference");
+
+console.log("RECON Cloud Code, assignment, and party recovery contract checks passed.");
