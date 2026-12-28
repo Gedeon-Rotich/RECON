@@ -160,6 +160,10 @@ namespace RECON
                 return Fail("Only the party leader can start matchmaking.");
             if (connectionManager == null)
                 return Fail("The match connection manager is missing.");
+            if (connectionManager.State == RECONServerConnectionState.Connected ||
+                connectionManager.State == RECONServerConnectionState.Connecting ||
+                connectionManager.State == RECONServerConnectionState.RequestingCredential)
+                return Fail("Disconnect from the current match before starting another search.");
 
             isStartingOrPolling = true;
             searchCancellation?.Cancel();
@@ -170,7 +174,11 @@ namespace RECON
             try
             {
                 await EnsureServicesReadyAsync();
-                await partyBridge.ClearMatchAssignmentAsync();
+                if (!await partyBridge.ClearMatchAssignmentAsync())
+                    throw new InvalidOperationException("The previous party server assignment could not be cleared. Matchmaking was not started.");
+                handledAssignmentKey = string.Empty;
+                currentAssignment = null;
+                currentServerGeneration = 0;
                 SetState(RECONMatchmakingClientState.CreatingTicket, "Finding a 100-player RECON match...");
 
                 var args = new Dictionary<string, object>
@@ -215,10 +223,10 @@ namespace RECON
 
                         if (string.Equals(ticketState, "Found", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (string.IsNullOrWhiteSpace(assignment.matchId) ||
-                                string.IsNullOrWhiteSpace(assignment.ip) ||
+                            if (!IsSafeMatchId(assignment.matchId) ||
+                                !RECONPlacementHintProvider.TryParsePublicIPv4(assignment.ip, out _) ||
                                 assignment.port < 1 || assignment.port > 65535)
-                                throw new InvalidOperationException("Matchmaker reported Found without a valid public server endpoint.");
+                                throw new InvalidOperationException("Matchmaker reported Found without a valid public IPv4 server endpoint.");
 
                             bool shared = await partyBridge.PublishMatchAssignmentAsync(
                                 assignment.matchId, assignment.ip, assignment.port);
@@ -345,7 +353,8 @@ namespace RECON
             {
                 MatchId = assignment.MatchId,
                 ServerIp = assignment.ServerIp,
-                ExternalUdpPort = assignment.ExternalUdpPort
+                ExternalUdpPort = assignment.ExternalUdpPort,
+                Generation = assignment.Generation
             };
             currentServerGeneration = Math.Max(0, currentAssignment.Generation);
             assignmentConnectionInProgress = true;
@@ -473,9 +482,9 @@ namespace RECON
 
                     if (replacementGenerationAvailable || currentGenerationAvailable)
                     {
-                        if (string.IsNullOrWhiteSpace(recovery.ip) ||
+                        if (!RECONPlacementHintProvider.TryParsePublicIPv4(recovery.ip, out _) ||
                             recovery.port < 1 || recovery.port > 65535)
-                            throw new InvalidOperationException("Recovery service returned an invalid server endpoint.");
+                            throw new InvalidOperationException("Recovery service returned an invalid public IPv4 server endpoint.");
 
                         var candidate = new RECONMatchServerAssignment
                         {
@@ -537,6 +546,16 @@ namespace RECON
             }
         }
 
+
+        private static bool IsSafeMatchId(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 50)
+                return false;
+            foreach (char c in value)
+                if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_'))
+                    return false;
+            return true;
+        }
 
         private static bool IsTerminalFailure(string status)
         {
