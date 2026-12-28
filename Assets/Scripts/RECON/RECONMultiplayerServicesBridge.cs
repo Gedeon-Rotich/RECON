@@ -48,6 +48,7 @@ namespace RECON
         public bool HasLocalPlacementConsent => localPlacementConsent;
         private bool isBusy;
         private bool servicesReady;
+        private string lastStatusMessage = string.Empty;
 
         public bool IsBusy => isBusy;
         public bool IsServicesReady => servicesReady;
@@ -234,6 +235,7 @@ namespace RECON
             finally
             {
                 isBusy = false;
+                OnStatusChanged?.Invoke(lastStatusMessage);
             }
         }
 
@@ -886,8 +888,9 @@ namespace RECON
 
         private void SetStatus(string message)
         {
-            OnStatusChanged?.Invoke(message);
-            Debug.Log("[RECON Online] " + message, this);
+            lastStatusMessage = message ?? string.Empty;
+            OnStatusChanged?.Invoke(lastStatusMessage);
+            Debug.Log("[RECON Online] " + lastStatusMessage, this);
         }
 
         private void OnDestroy()
