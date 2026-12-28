@@ -58,6 +58,11 @@ namespace RECON
             connectionManager.OnStateChanged += HandleStateChanged;
             connectionManager.OnReconnectAttemptStarted += HandleAttemptStarted;
             connectionManager.OnReconnectExhausted += HandleReconnectExhausted;
+            if (returnCoordinator != null)
+            {
+                returnCoordinator.OnReturnFailed += HandleReturnFailed;
+                returnCoordinator.OnReturnToPartyPrepared += HandleReturnPrepared;
+            }
             isSubscribed = true;
         }
 
@@ -69,6 +74,11 @@ namespace RECON
             connectionManager.OnStateChanged -= HandleStateChanged;
             connectionManager.OnReconnectAttemptStarted -= HandleAttemptStarted;
             connectionManager.OnReconnectExhausted -= HandleReconnectExhausted;
+            if (returnCoordinator != null)
+            {
+                returnCoordinator.OnReturnFailed -= HandleReturnFailed;
+                returnCoordinator.OnReturnToPartyPrepared -= HandleReturnPrepared;
+            }
             isSubscribed = false;
         }
 
@@ -95,6 +105,27 @@ namespace RECON
             if (detailText != null)
                 detailText.text = "The server's recovery window or retry limit may have expired. Return to your party.";
             Refresh();
+        }
+
+        private void HandleReturnFailed(string message)
+        {
+            SetVisible(true);
+            if (statusText != null)
+                statusText.text = "COULD NOT RETURN TO PARTY";
+            if (detailText != null)
+                detailText.text = message;
+            if (returnButton != null)
+                returnButton.gameObject.SetActive(true);
+        }
+
+        private void HandleReturnPrepared()
+        {
+            SetVisible(false);
+        }
+
+        public void HideOverlay()
+        {
+            SetVisible(false);
         }
 
         private void Refresh()
@@ -265,9 +296,8 @@ namespace RECON
                 !connectionManager.HasReconnectableMatch)
                 return;
 
-            // This is an intentional exit; the connection manager will not retry.
-            connectionManager.DisconnectFromMatch();
-            SetVisible(false);
+            // The coordinator stops local retries, records the party return, and
+            // only hides this overlay after the party service confirms the update.
             OnReturnToPartyRequested?.Invoke();
             returnCoordinator.ReturnToPartyFromReconnect();
         }
