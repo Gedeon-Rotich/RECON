@@ -146,6 +146,27 @@ namespace RECON.Entities
                 if (entries.Length < 1 || entries.Length > RECONMatchmakerRosterParser.MaximumMatchPlayers)
                     throw new InvalidOperationException("Loaded admission roster must contain between 1 and 100 players.");
 
+                // Capacity is checked against the baked server player Ghost, not a client setting.
+                // Do this before opening the UDP listener so a misconfigured build cannot accept
+                // a roster that its authoritative match rules can never start.
+                if (!SystemAPI.TryGetSingleton<RECONPlayerSpawner>(out var playerSpawner) ||
+                    playerSpawner.PlayerPrefab == Entity.Null ||
+                    !EntityManager.Exists(playerSpawner.PlayerPrefab) ||
+                    !EntityManager.HasComponent<RECONMatchConfig>(playerSpawner.PlayerPrefab))
+                    throw new InvalidOperationException("Server player Ghost or its baked RECONMatchConfig is missing.");
+
+                var matchConfig = EntityManager.GetComponentData<RECONMatchConfig>(playerSpawner.PlayerPrefab);
+                if (matchConfig.MaximumPlayers < 2 ||
+                    matchConfig.MaximumPlayers > RECONMatchmakerRosterParser.MaximumMatchPlayers ||
+                    matchConfig.MinimumPlayers < 2 ||
+                    matchConfig.MinimumPlayers > matchConfig.MaximumPlayers)
+                    throw new InvalidOperationException("Baked Battle Royale player limits are invalid; expected 2 <= minimum <= maximum <= 100.");
+
+                if (entries.Length < matchConfig.MinimumPlayers)
+                    throw new InvalidOperationException("Matchmaker roster has fewer players than the baked Battle Royale minimum.");
+                if (entries.Length > matchConfig.MaximumPlayers)
+                    throw new InvalidOperationException("Matchmaker roster exceeds the baked Battle Royale maximum.");
+
                 // A checkpoint is accepted only when its HMAC, age, match/environment IDs,
                 // schema and complete player/squad roster all match this fresh Matchmaker result.
                 if (RECONMatchCheckpointRemoteStorage.HasAnyConfiguration &&
