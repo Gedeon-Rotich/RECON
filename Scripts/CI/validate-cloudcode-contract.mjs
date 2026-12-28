@@ -355,6 +355,9 @@ const aircraftSystem = readFileSync("Assets/RECON/Entities/RECONServerAircraftDe
 const aircraftMatch = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
 const aircraftHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
 const aircraftHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+const aircraftInput = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSystems.cs", "utf8");
+const aircraftMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
+const aircraftSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
 assert.match(aircraftAuthoring, /RouteStart[\s\S]*RouteEnd[\s\S]*RedeploymentIntervalSeconds/,
   "Aircraft authoring must bake a route and recurring pass interval");
 assert.match(aircraftSystem, /WorldSystemFilterFlags\.ServerSimulation[\s\S]*TryGetSingleton<RECONAircraftDeploymentConfig>/,
@@ -367,7 +370,15 @@ assert.match(aircraftMatch, /runtime\.AircraftPhase == 2/,
   "Match warmup must not begin until the initial aircraft pass completes");
 assert.match(aircraftHudSnapshot, /AircraftPassSequence = matchState\.AircraftPassSequence[\s\S]*NextAircraftRemaining = matchState\.NextAircraftRemaining/,
   "Aircraft phase and countdown must reach the local HUD snapshot");
-assert.match(aircraftHud, /INITIAL AIRCRAFT[\s\S]*NEXT AIRCRAFT[\s\S]*REDEPLOYMENT AIRCRAFT/,
+assert.match(aircraftSpawner, /new RECONAircraftPlayerState\(\)/,
+  "Player Ghost prefab must include replicated aircraft boarding state");
+assert.match(aircraftInput, /AircraftJump\.IsSet[\s\S]*deployment\.State = 2[\s\S]*VerticalVelocity = -12f/,
+  "The server must accept a jump event only during a valid aircraft pass");
+assert.match(aircraftInput, /deployment\.State == 2[\s\S]*deployment\.State == 3[\s\S]*VerticalVelocity = -8\.5f/,
+  "Predicted movement must simulate freefall and parachute descent");
+assert.match(aircraftMobileInput, /PressAircraftJump\(\)[\s\S]*AircraftJumpPressed/,
+  "Mobile UI must send an aircraft jump input event");
+assert.match(aircraftHud, /JUMP FROM AIRCRAFT[\s\S]*PARACHUTE OPEN[\s\S]*STEER TO LAND/,
   "The gameplay HUD must display initial and recurring aircraft status");
 
 const eliminationFlow = readFileSync("Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs", "utf8");
