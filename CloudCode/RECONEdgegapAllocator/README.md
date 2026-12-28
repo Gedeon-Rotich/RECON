@@ -4,7 +4,7 @@ This is a Unity Cloud Code **module** for Matchmaker's hosting-provider integrat
 
 ## Functions
 
-- `Matchmaker_AllocateServer`: receives authoritative Matchmaker match properties, extracts valid public IPv4 `player_ip` placement hints, and creates one Edgegap deployment.
+- `Matchmaker_AllocateServer`: receives authoritative Matchmaker match properties, requires a valid public IPv4 `player_ip` hint for every player, preserves one Edgegap placement entry per player (including shared NAT addresses), and creates one deployment only for a complete roster.
 - `Matchmaker_PollAllocation`: polls the exact Edgegap request ID and returns `pending`, `allocated` with the external IP/port, or `error`.
 
 The implementation follows Unity's official Cloud Code Matchmaker allocator contract and Edgegap's documented v2 deployment/v1 status API.
