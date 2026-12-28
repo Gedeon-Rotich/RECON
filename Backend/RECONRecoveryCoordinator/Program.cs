@@ -1244,9 +1244,6 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
         await DrainStopQueueAsync(db, edgegap, ct);
     }
 
-        await DrainStopQueueAsync(db, edgegap, ct);
-    }
-
     private async Task DrainStopQueueAsync(NpgsqlDataSource db, EdgegapClient edgegap, CancellationToken ct)
     {
         var pending = new List<(string Deployment, string Match)>();
