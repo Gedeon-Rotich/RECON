@@ -98,7 +98,9 @@ namespace RECON.Entities
                 var vitals = vitalsLookup[player];
                 if (!vitals.IsEliminated && vitals.Health > 0)
                 {
-                    if (flow.FlowState == EliminatedAwaitingSponsor)
+                    if (flow.FlowState == EliminatedAwaitingSponsor ||
+                        flow.FlowState == AwaitingSoloAircraft ||
+                        flow.FlowState == ReturnSkyfall)
                         flow.FlowState = Active;
                     flow.HasObservedElimination = false;
                     flowLookup[player] = flow;
@@ -141,6 +143,13 @@ namespace RECON.Entities
             {
                 Entity player = entities[i];
                 int squadId = squadLookup[player].SquadId;
+                int squadSize = 0;
+                for (int memberIndex = 0; memberIndex < entities.Length; memberIndex++)
+                    if (squadLookup[entities[memberIndex]].SquadId == squadId)
+                        squadSize++;
+                if (squadSize <= 1)
+                    continue;
+
                 bool anyAlive = false;
                 for (int memberIndex = 0; memberIndex < entities.Length; memberIndex++)
                 {
