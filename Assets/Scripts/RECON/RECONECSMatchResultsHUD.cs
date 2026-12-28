@@ -1,4 +1,4 @@
-using Unity.Collections;
+using System;\nusing Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
 using UnityEngine;
@@ -28,6 +28,7 @@ namespace RECON
         private Text winner;
         private Text summary;
         private Button dismissButton;
+        public event Action OnContinueRequested;
         private int lastShownSequence = int.MinValue;
         private bool queryReady;
 
@@ -190,7 +191,7 @@ namespace RECON
             buttonImage.color = new Color(0.10f, 0.36f, 0.58f, 1f);
             dismissButton = buttonObject.GetComponent<Button>();
             dismissButton.targetGraphic = buttonImage;
-            dismissButton.onClick.AddListener(() => SetVisible(false));
+            dismissButton.onClick.AddListener(HandleContinuePressed);
 
             Text buttonLabel = CreateText("DismissLabel", buttonObject.transform,
                 Vector2.zero, Vector2.one, Mathf.Max(16, bodyFontSize - 2), Color.white);
@@ -222,10 +223,30 @@ namespace RECON
             return text;
         }
 
+        private void HandleContinuePressed()
+        {
+            if (OnContinueRequested != null)
+                OnContinueRequested.Invoke();
+            else
+                SetVisible(false);
+        }
+
+        public void HideResults()
+        {
+            SetVisible(false);
+        }
+
         private void SetVisible(bool visible)
         {
             if (panel != null)
                 panel.SetActive(visible);
+        }
+
+        private void OnDestroy()
+        {
+            OnContinueRequested = null;
+            if (dismissButton != null)
+                dismissButton.onClick.RemoveListener(HandleContinuePressed);
         }
     }
 }
