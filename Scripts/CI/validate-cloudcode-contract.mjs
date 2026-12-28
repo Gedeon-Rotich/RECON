@@ -356,6 +356,7 @@ const aircraftMatch = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyal
 const aircraftHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
 const aircraftHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
 const aircraftInput = readFileSync("Assets/RECON/Entities/RECONPlayerMovementSystems.cs", "utf8");
+const aircraftCharacterInput = readFileSync("Assets/RECON/Entities/RECONCharacterControllerInputSystem.cs", "utf8");
 const aircraftMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
 const aircraftSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
 assert.match(aircraftAuthoring, /RouteStart[\s\S]*RouteEnd[\s\S]*RedeploymentIntervalSeconds/,
@@ -376,6 +377,8 @@ assert.match(aircraftSystem, /AircraftJump\.IsSet[\s\S]*deployment\.State = 2[\s
   "The server must accept a jump event only during a valid aircraft pass");
 assert.match(aircraftInput, /deployment\.State == 2[\s\S]*deployment\.State == 3[\s\S]*VerticalVelocity = -8\.5f/,
   "Predicted movement must simulate freefall and parachute descent");
+assert.match(aircraftCharacterInput, /aircraft\.State == 1[\s\S]*aircraft\.State == 2[\s\S]*aircraft\.State == 3[\s\S]*AirMaxSpeed = aircraft\.State == 2 \? 7f : 16f/,
+  "Kinematic Character Controller players must receive boarding, freefall, and parachute movement settings");
 assert.match(aircraftMobileInput, /PressAircraftJump\(\)[\s\S]*AircraftJumpPressed/,
   "Mobile UI must send an aircraft jump input event");
 assert.match(aircraftHud, /JUMP FROM AIRCRAFT[\s\S]*PARACHUTE OPEN[\s\S]*STEER TO LAND/,
