@@ -113,7 +113,7 @@ namespace RECON.Entities
             if (deltaTime <= 0f)
                 return;
 
-            foreach (var (input, movement, config, transform) in
+            foreach (var (input, movement, deployment, config, transform) in
                      SystemAPI.Query<
                          RefRO<RECONPlayerInput>,
                          RefRW<RECONPlayerMovementState>,
