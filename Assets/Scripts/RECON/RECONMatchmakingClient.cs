@@ -102,6 +102,8 @@ namespace RECON
         [SerializeField, Min(30f)] private float recoveryTimeoutSeconds = 60f;
         [SerializeField, Min(5f)] private float recoveryConnectTimeoutSeconds = 20f;
 
+        private const string ActiveMatchHintKeyPrefix = "RECON.ActiveMatch.v1.";
+
         private CancellationTokenSource searchCancellation;
         private CancellationTokenSource recoveryCancellation;
         private bool isStartingOrPolling;
@@ -124,6 +126,13 @@ namespace RECON
                 connectionManager = FindObjectOfType<RECONMatchConnectionManager>();
             if (lobbyManager == null)
                 lobbyManager = FindObjectOfType<RECONLobbyManager>();
+        }
+
+        private void Start()
+        {
+            // PlayerPrefs stores only a non-secret match ID hint. Cloud Code re-verifies
+            // the signed-in player against the original Matchmaker roster before lookup.
+            _ = TryRecoverSavedActiveMatchAsync();
         }
 
         private void OnEnable()
@@ -326,6 +335,86 @@ namespace RECON
             return !string.IsNullOrWhiteSpace(response);
         }
 
+        /// <summary>
+        /// Attempts to recover a match after the app process was restarted. The local
+        /// hint contains only the match ID; Cloud Code derives player identity from the
+        /// authenticated context and verifies membership in Matchmaker's original roster.
+        /// </summary>
+        public async Task<bool> TryRecoverSavedActiveMatchAsync()
+        {
+            if (recoveryInProgress || connectionManager == null ||
+                connectionManager.State == RECONServerConnectionState.Connected)
+                return false;
+
+            try
+            {
+                await EnsureServicesReadyAsync();
+                string playerId = AuthenticationService.Instance.PlayerId;
+                if (string.IsNullOrWhiteSpace(playerId))
+                    return false;
+
+                activeMatchHintPlayerId = playerId;
+                string matchId = PlayerPrefs.GetString(GetActiveMatchHintKey(playerId), string.Empty);
+                if (string.IsNullOrWhiteSpace(matchId))
+                    return false;
+                if (!IsSafeMatchId(matchId))
+                {
+                    // Malformed local data is not sent to Cloud Code.
+                    PlayerPrefs.DeleteKey(GetActiveMatchHintKey(playerId));
+                    PlayerPrefs.Save();
+                    return false;
+                }
+
+                currentAssignment = new RECONMatchServerAssignment { MatchId = matchId };
+                currentServerGeneration = 0;
+                SetState(RECONMatchmakingClientState.Connecting,
+                    "Checking whether your previous match can still be recovered...");
+                await RecoverMatchServerAsync();
+                return connectionManager.State == RECONServerConnectionState.Connected;
+            }
+            catch (Exception exception)
+            {
+                // Keep the hint after transient authentication/network failures so the
+                // player can retry. It is not itself accepted as proof of membership.
+                SetState(RECONMatchmakingClientState.Failed,
+                    "Saved match recovery could not start: " + exception.Message);
+                Debug.LogWarning("[RECON Recovery] Saved match lookup failed: " + exception.Message, this);
+                return false;
+            }
+        }
+
+        private void SaveActiveMatchHint(string matchId)
+        {
+            if (!IsSafeMatchId(matchId) || !AuthenticationService.Instance.IsSignedIn)
+                return;
+
+            activeMatchHintPlayerId = AuthenticationService.Instance.PlayerId;
+            if (string.IsNullOrWhiteSpace(activeMatchHintPlayerId))
+                return;
+
+            PlayerPrefs.SetString(GetActiveMatchHintKey(activeMatchHintPlayerId), matchId);
+            PlayerPrefs.Save();
+        }
+
+        private void ClearSavedActiveMatchHint()
+        {
+            string playerId = activeMatchHintPlayerId;
+            if (string.IsNullOrWhiteSpace(playerId) && AuthenticationService.Instance != null &&
+                AuthenticationService.Instance.IsSignedIn)
+                playerId = AuthenticationService.Instance.PlayerId;
+            if (string.IsNullOrWhiteSpace(playerId))
+                return;
+
+            PlayerPrefs.DeleteKey(GetActiveMatchHintKey(playerId));
+            PlayerPrefs.Save();
+            activeMatchHintPlayerId = string.Empty;
+        }
+
+        private static string GetActiveMatchHintKey(string playerId)
+        {
+            return ActiveMatchHintKeyPrefix + playerId;
+        }
+
         private async Task EnsureServicesReadyAsync()
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
@@ -404,6 +493,7 @@ namespace RECON
                     ExternalUdpPort = verifiedStatus.port,
                     Generation = assignment.Generation
                 };
+                SaveActiveMatchHint(trustedAssignment.MatchId);
                 currentAssignment = trustedAssignment;
                 currentServerGeneration = Math.Max(0, trustedAssignment.Generation);
 
@@ -456,6 +546,7 @@ namespace RECON
             assignmentConnectionInProgress = false;
             isStartingOrPolling = false;
             activeTicketId = string.Empty;
+            ClearSavedActiveMatchHint();
             currentAssignment = null;
             currentServerGeneration = 0;
             handledAssignmentKey = string.Empty;
@@ -526,6 +617,9 @@ namespace RECON
 
                     if (string.Equals(recovery.status, "closed", StringComparison.OrdinalIgnoreCase))
                     {
+                        ClearSavedActiveMatchHint();
+                        currentAssignment = null;
+                        currentServerGeneration = 0;
                         SetState(RECONMatchmakingClientState.Failed,
                             "This match has ended and can no longer be recovered.");
                         return;
