@@ -150,3 +150,5 @@ assert.match(cosmeticRoute, /Auth\(request,\s*config\.ServerToken\)/);
 assert.match(cosmeticRoute, /ActiveGeneration\s*!=\s*generation/);
 assert.match(cosmeticRoute, /ActiveInstanceId,\s*instanceId/);
 assert.match(cosmeticRoute, /recon_player_equipped_cosmetics/);
+
+assert.match(program.slice(cosmeticRouteAt, cosmeticRouteAt + 4200), /match is null && generation\s*!=\s*1/);

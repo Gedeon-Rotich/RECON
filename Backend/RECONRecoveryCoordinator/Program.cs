@@ -995,7 +995,7 @@ app.MapPost("/v1/matches/{matchId}/cosmetic-loadouts", async (
  !TryServerIdentity(request,out var instanceId,out var generation))return Results.BadRequest(new{error="Invalid match, server or roster identity."});
  await using var conn=await db.OpenConnectionAsync(ct);
  var match=await ReadMatchAsync(conn,null,matchId,environmentId,ct);
- if(match is null||match.State!="active"||match.ActiveGeneration!=generation||!string.Equals(match.ActiveInstanceId,instanceId,StringComparison.Ordinal))
+ if((match is null && generation!=1)||(match!=null&&(match.State!="active"||match.ActiveGeneration!=generation||!string.Equals(match.ActiveInstanceId,instanceId,StringComparison.Ordinal))))
   return Results.Conflict(new{error="This server generation is not the active match owner."});
  var loadouts=new Dictionary<string,Dictionary<string,string>>(StringComparer.Ordinal);
  foreach(var id in body.playerIds)loadouts[id]=new Dictionary<string,string>(StringComparer.Ordinal);

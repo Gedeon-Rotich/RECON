@@ -349,7 +349,9 @@ namespace RECON.Entities
             string token=RequiredEnvironment("RECON_CHECKPOINT_API_TOKEN");
             string instance=Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
             if(string.IsNullOrWhiteSpace(instance))instance=RequiredEnvironment("ARBITRIUM_REQUEST_ID");
-            if(!int.TryParse(RequiredEnvironment("RECON_SERVER_GENERATION"),out int generation)||generation<1)
+            string generationValue=Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+            if(string.IsNullOrWhiteSpace(generationValue))generationValue="1"; // First-generation Edgegap allocations begin at generation 1.
+            if(!int.TryParse(generationValue,out int generation)||generation<1)
                 throw new InvalidOperationException("RECON_SERVER_GENERATION is required for cosmetic lookup.");
             string url=root+"/v1/matches/"+Uri.EscapeDataString(roster.MatchId)+"/cosmetic-loadouts?environmentId="+Uri.EscapeDataString(roster.EnvironmentId);
             string payload=JsonSerializer.Serialize(new{playerIds=roster.Players.ConvertAll(p=>p.UnityPlayerId).ToArray()});
