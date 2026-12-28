@@ -104,6 +104,7 @@ namespace RECON
 
         private const string ActiveMatchHintKeyPrefix = "RECON.ActiveMatch.v1.";
 
+        private string activeMatchHintPlayerId = string.Empty;
         private CancellationTokenSource searchCancellation;
         private CancellationTokenSource recoveryCancellation;
         private bool isStartingOrPolling;
@@ -437,7 +438,7 @@ namespace RECON
 
         private void HandlePartyAssignment(RECONMatchServerAssignment assignment)
         {
-            if (assignment == null || connectionManager == null || assignmentConnectionInProgress)
+            if (assignment == null || connectionManager == null || assignmentConnectionInProgress || recoveryInProgress)
                 return;
 
             string assignmentKey = assignment.MatchId + "|" + assignment.ServerIp + "|" + assignment.ExternalUdpPort;
@@ -580,7 +581,8 @@ namespace RECON
             recoveryCancellation = new CancellationTokenSource();
             CancellationToken token = recoveryCancellation.Token;
             float deadline = Time.realtimeSinceStartup + Mathf.Max(30f, recoveryTimeoutSeconds);
-            bool attemptedCurrentGeneration = false;
+            int attemptedGeneration = -1;
+            int attemptsForGeneration = 0;
 
             try
             {
@@ -628,14 +630,16 @@ namespace RECON
                     bool endpointAvailable =
                         string.Equals(recovery.status, "ready", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(recovery.status, "active", StringComparison.OrdinalIgnoreCase);
-                    bool replacementGenerationAvailable =
-                        endpointAvailable && recovery.generation > currentServerGeneration;
-                    bool currentGenerationAvailable =
-                        endpointAvailable &&
-                        (currentServerGeneration == 0 || recovery.generation == currentServerGeneration) &&
-                        !attemptedCurrentGeneration;
+                    bool generationAvailable = endpointAvailable &&
+                        (currentServerGeneration == 0 || recovery.generation >= currentServerGeneration);
+                    if (generationAvailable && recovery.generation != attemptedGeneration)
+                    {
+                        attemptedGeneration = recovery.generation;
+                        attemptsForGeneration = 0;
+                    }
+                    bool canAttemptGeneration = generationAvailable && attemptsForGeneration < 2;
 
-                    if (replacementGenerationAvailable || currentGenerationAvailable)
+                    if (canAttemptGeneration)
                     {
                         if (!RECONPlacementHintProvider.TryParsePublicIPv4(recovery.ip, out _) ||
                             recovery.port < 1 || recovery.port > 65535)
@@ -649,9 +653,7 @@ namespace RECON
                             Generation = recovery.generation
                         };
 
-                        if (currentGenerationAvailable)
-                            attemptedCurrentGeneration = true;
-
+                        attemptsForGeneration++;
                         bool started = await connectionManager.ConnectToAssignmentAsync(candidate);
                         if (started)
                         {
