@@ -29,9 +29,14 @@ namespace RECON
         private void OnEnable()
         {
             TryCreateQuery();
+            if (returnCoordinator != null)
+                returnCoordinator.OnReturnFailed += HandleReturnFailed;
         }
 
         private void OnDisable()
+        {
+            if (returnCoordinator != null)
+                returnCoordinator.OnReturnFailed -= HandleReturnFailed;
         {
             if (localPlayerQuery.IsCreated)
                 localPlayerQuery.Dispose();
@@ -62,6 +67,12 @@ namespace RECON
                 returnCoordinator.ReturnToPartyFromReconnect();
                 return;
             }
+        }
+
+        private void HandleReturnFailed(string message)
+        {
+            returnStarted = false;
+            nextAttemptTime = Time.unscaledTime + Mathf.Max(0.5f, retryIntervalSeconds);
         }
 
         private bool TryCreateQuery()
