@@ -32,3 +32,10 @@ Open a gameplay scene and choose **RECON → UI → Create Mobile HUD**. This re
 - Team Deathmatch team placement and team score summaries are not implemented; the panel marks placement as not applicable.
 - Survival time is elapsed match time since MatchManager started the match, not a continuous alive-time total across multiple respawns.
 - Statistics have not been compiled or tested in Unity Editor or on Android.
+
+
+## Server-owned persistent participant results
+
+The admission singleton also bakes a server-only result summary and participant buffer. At match completion, the server maps the winning Netcode NetworkId back to the trusted roster's authenticated Unity Player ID and captures every roster participant's stable identity, squad, kills, damage dealt/received, elimination sequence, eliminated state, connection state and winner flag. Disconnected participants use their last server-owned recovery snapshot. The capture is idempotent and is not exposed as a Ghost field, so authenticated Unity Player IDs are not broadcast to other players.
+
+The current implementation intentionally leaves placement as zero: deterministic ranking for simultaneous eliminations, timer expiry and special redeployment rules still needs a separate policy. The new buffer is not yet published to the recovery coordinator or persistent account history. Unity compile/baking and live-server validation remain required.

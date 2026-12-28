@@ -523,4 +523,19 @@ assert.match(teammateHud, /REDEPLOY TEAMMATE · 4,000[\s\S]*SelectTeammateForRed
 assert.match(teammateSnapshot, /HasUsedSponsorRedeployment = redeployment\.ValueRO\.HasUsedSponsorRedeployment/,
   "The HUD must use the server-replicated one-use sponsorship state");
 
+const resultAuthoring = readFileSync("Assets/RECON/Entities/RECONMatchAdmissionAuthoring.cs", "utf8");
+const resultLifecycle = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
+assert.ok(resultAuthoring.includes("RECONMatchResultSummary") &&
+  resultAuthoring.includes("RECONMatchParticipantResult") &&
+  resultAuthoring.includes("WinnerUnityPlayerId"),
+  "The server admission singleton must bake persistent match-result identity storage");
+assert.ok(resultLifecycle.includes("CapturePersistentParticipantResults") &&
+  resultLifecycle.includes("entry.UnityPlayerId") &&
+  resultLifecycle.includes("entry.RecoverySnapshot.CombatStats") &&
+  resultLifecycle.includes("summary.WinnerUnityPlayerId = winnerPlayerId"),
+  "Completed matches must capture stable player IDs, squad IDs and server-side statistics including disconnected snapshots");
+assert.ok(resultLifecycle.includes("if (summary.Captured)") &&
+  resultLifecycle.includes("Placement = 0"),
+  "Result capture must be idempotent and must not invent an unimplemented placement rank");
+
 console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, and teammate redeployment contract checks passed.");

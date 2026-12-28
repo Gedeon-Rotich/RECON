@@ -56,6 +56,36 @@ namespace RECON.Entities
         public RECONPlayerRecoverySnapshot RecoverySnapshot;
     }
 
+    /// <summary>Server-only immutable result identity and winner mapping for this match.</summary>
+    public struct RECONMatchResultSummary : IComponentData
+    {
+        public bool Captured;
+        public int MatchSequence;
+        public int WinnerNetworkId;
+        public FixedString64Bytes WinnerUnityPlayerId;
+        public int AlivePlayers;
+        public int ParticipantsAtStart;
+        public int ParticipantCount;
+        public long CapturedAtUnixSeconds;
+    }
+
+    /// <summary>One authoritative per-player match record; Placement remains zero until ranking rules are finalized.</summary>
+    [InternalBufferCapacity(0)]
+    public struct RECONMatchParticipantResult : IBufferElementData
+    {
+        public FixedString64Bytes UnityPlayerId;
+        public int SquadId;
+        public int NetworkIdAtCapture;
+        public int Kills;
+        public float DamageDealt;
+        public float DamageReceived;
+        public int EliminationSequence;
+        public bool WasEliminated;
+        public bool WasConnectedAtCapture;
+        public bool IsWinner;
+        public int Placement;
+    }
+
     [DisallowMultipleComponent]
     public sealed class RECONMatchAdmissionAuthoring : MonoBehaviour
     {
@@ -69,6 +99,8 @@ namespace RECON.Entities
                 AddBuffer<RECONMatchAdmissionEntry>(entity);
                 AddComponent<RECONAdmissionRosterStatus>(entity);
                 AddComponent<RECONMatchCheckpointControl>(entity);
+                AddComponent<RECONMatchResultSummary>(entity);
+                AddBuffer<RECONMatchParticipantResult>(entity);
             }
         }
     }

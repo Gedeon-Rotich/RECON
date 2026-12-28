@@ -45,6 +45,8 @@ namespace RECON.Entities
             var ownerLookup = SystemAPI.GetComponentLookup<GhostOwner>(true);
             var runtimeLookup = SystemAPI.GetComponentLookup<RECONMatchRuntime>(false);
             var configLookup = SystemAPI.GetComponentLookup<RECONMatchConfig>(true);
+            var combatLookup = SystemAPI.GetComponentLookup<RECONCombatStats>(true);
+            var squadLookup = SystemAPI.GetComponentLookup<RECONSquadMembership>(true);
 
             Entity canonicalEntity = entities[0];
             RECONMatchRuntime runtime = runtimeLookup[canonicalEntity];
@@ -191,9 +193,101 @@ namespace RECON.Entities
                 }
             }
 
+            if (runtime.State == Completed)
+                CapturePersistentParticipantResults(ref state, runtime, entities,
+                    ownerLookup, vitalsLookup, combatLookup, squadLookup);
+
             // Every connected player Ghost carries the same replicated match snapshot.
             for (int i = 0; i < entities.Length; i++)
                 runtimeLookup[entities[i]] = runtime;
+        }
+
+        private static void CapturePersistentParticipantResults(
+            ref SystemState state,
+            RECONMatchRuntime runtime,
+            NativeArray<Entity> playerEntities,
+            ComponentLookup<GhostOwner> ownerLookup,
+            ComponentLookup<RECONPlayerVitals> vitalsLookup,
+            ComponentLookup<RECONCombatStats> combatLookup,
+            ComponentLookup<RECONSquadMembership> squadLookup)
+        {
+            if (!SystemAPI.TryGetSingletonEntity<RECONMatchResultSummary>(out var resultEntity))
+                return;
+
+            var summary = state.EntityManager.GetComponentData<RECONMatchResultSummary>(resultEntity);
+            if (summary.Captured || !state.EntityManager.HasBuffer<RECONMatchParticipantResult>(resultEntity) ||
+                !SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out var roster))
+                return;
+
+            var records = state.EntityManager.GetBuffer<RECONMatchParticipantResult>(resultEntity);
+            records.Clear();
+            FixedString64Bytes winnerPlayerId = default;
+            int captured = 0;
+
+            for (int i = 0; i < roster.Length; i++)
+            {
+                var entry = roster[i];
+                if (!entry.IsAdmitted && !entry.HasEverSpawned && entry.UnityPlayerId.IsEmpty)
+                    continue;
+
+                Entity livePlayer = Entity.Null;
+                if (entry.NetworkId > 0)
+                {
+                    for (int p = 0; p < playerEntities.Length; p++)
+                    {
+                        Entity candidate = playerEntities[p];
+                        if (ownerLookup[candidate].NetworkId != entry.NetworkId) continue;
+                        livePlayer = candidate;
+                        break;
+                    }
+                }
+
+                RECONPlayerVitals vitals = entry.HasRecoverySnapshot
+                    ? entry.RecoverySnapshot.Vitals : default;
+                RECONCombatStats combat = entry.HasRecoverySnapshot
+                    ? entry.RecoverySnapshot.CombatStats : default;
+                int squadId = entry.SquadId;
+
+                if (livePlayer != Entity.Null)
+                {
+                    vitals = vitalsLookup[livePlayer];
+                    combat = combatLookup[livePlayer];
+                    if (squadLookup.HasComponent(livePlayer))
+                        squadId = squadLookup[livePlayer].SquadId;
+                }
+
+                bool eliminated = entry.RecoveryWasEliminated || vitals.IsEliminated ||
+                    (entry.HasEverSpawned && !entry.IsAdmitted);
+                bool winner = runtime.WinnerNetworkId > 0 &&
+                    entry.NetworkId == runtime.WinnerNetworkId;
+                if (winner) winnerPlayerId = entry.UnityPlayerId;
+
+                records.Add(new RECONMatchParticipantResult
+                {
+                    UnityPlayerId = entry.UnityPlayerId,
+                    SquadId = squadId,
+                    NetworkIdAtCapture = entry.NetworkId,
+                    Kills = Unity.Mathematics.math.max(0, combat.Kills),
+                    DamageDealt = Unity.Mathematics.math.max(0f, combat.DamageDealt),
+                    DamageReceived = Unity.Mathematics.math.max(0f, vitals.DamageReceived),
+                    EliminationSequence = Unity.Mathematics.math.max(0, vitals.EliminationSequence),
+                    WasEliminated = eliminated,
+                    WasConnectedAtCapture = livePlayer != Entity.Null,
+                    IsWinner = winner,
+                    Placement = 0
+                });
+                captured++;
+            }
+
+            summary.Captured = true;
+            summary.MatchSequence = runtime.MatchSequence;
+            summary.WinnerNetworkId = runtime.WinnerNetworkId;
+            summary.WinnerUnityPlayerId = winnerPlayerId;
+            summary.AlivePlayers = runtime.AlivePlayers;
+            summary.ParticipantsAtStart = runtime.ParticipantsAtStart;
+            summary.ParticipantCount = captured;
+            summary.CapturedAtUnixSeconds = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            state.EntityManager.SetComponentData(resultEntity, summary);
         }
     }
 }

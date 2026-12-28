@@ -141,3 +141,10 @@ This protects against a Matchmaker allocation that does not fit the actual serve
 ## Runtime over-capacity failsafe
 
 Admission startup validates the Matchmaker roster against the baked player Ghost configuration. The live match lifecycle also performs a second server-authoritative check against both connected player Ghost count and admitted roster count on every update. If either exceeds the configured maximum, the server aborts the match without selecting a winner, marks the admission roster as aborted, replicates the completed state to connected Ghosts, and does not proceed with warmup or gameplay. This is a defensive failsafe; it is not a substitute for correct matchmaking configuration or load testing.
+
+
+## Persistent participant result capture
+
+When the authoritative ECS match reaches Completed, the server captures one immutable participant record per trusted admission-roster identity into the server-only `RECONMatchParticipantResult` buffer. Each record contains the authenticated Unity Player ID, server-assigned squad, network ID at capture, kills, damage dealt/received, elimination sequence, eliminated/connected flags, and winner flag. The singleton `RECONMatchResultSummary` records the match sequence, winner's persistent Unity Player ID, participant count, survivors and capture timestamp. Disconnected players are sourced from their last server-owned recovery snapshot; a connected player is sourced from their live Ghost. Capture is guarded and runs once.
+
+This is the authoritative in-memory result capture layer, not yet the durable account-history pipeline. The coordinator's existing `/v1/matches/{matchId}/complete` contract still stores only the network winner ID and aggregate counts, and there is not yet a server publisher serializing this new buffer to a durable participant-results endpoint. `Placement` is deliberately zero until a deterministic placement/tie-break policy is implemented; elimination sequence is preserved as source data rather than pretending it is a finalized rank. No Unity compilation, ECS baking, server runtime or database integration test has been performed.
