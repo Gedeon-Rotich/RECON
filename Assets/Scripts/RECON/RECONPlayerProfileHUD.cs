@@ -57,7 +57,7 @@ namespace RECON
   private async System.Threading.Tasks.Task<RECONPlayerAchievementsResponse> Career()
   {
    var c=await progress.LoadAchievementsAsync();summary.text=string.Format(CultureInfo.InvariantCulture,
-    "MATCHES {0}  •  WINS {1}  •  WIN RATE {2:0.0}%\nKILLS {3}  •  DAMAGE {4:0}",c.matchesPlayed,c.victories,c.winRate,c.totalKills,c.totalDamageDealt);return c;
+    "MATCHES {0}  •  WINS {1}  •  WIN RATE {2:0.0}%\nTOTAL KILLS {3}  •  DAMAGE {4:0}",c.matchesPlayed,c.victories,c.winRate,c.totalKills,c.totalDamageDealt);return c;
   }
   private async System.Threading.Tasks.Task Overview()
   {
