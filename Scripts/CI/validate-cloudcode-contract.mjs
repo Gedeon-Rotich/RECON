@@ -116,4 +116,23 @@ const connectionManager = readFileSync("Assets/Scripts/RECON/RECONMatchConnectio
 assert.match(connectionManager, /TryParsePublicIPv4\(assignment\.ServerIp/,
   "Netcode connection manager must reject non-public IPv4 endpoints");
 
+
+const lobbyManager = readFileSync("Assets/Scripts/RECON/RECONLobbyManager.cs", "utf8");
+const lobbyHud = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+const postMatchBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+assert.match(postMatchBridge, /recon_returned[\\s\\S]*VisibilityOptions\\.Member/,
+  "Each party member's post-match return marker must be member-visible");
+assert.match(postMatchBridge, /HasReturnedFromMatch/,
+  "Party roster must expose each member's return state");
+assert.match(postMatchBridge, /OnSessionHostChanged[\\s\\S]*PublishPartyRoster\\(\)[\\s\\S]*PublishPartySettings\\(\)[\\s\\S]*PublishMatchAssignment\\(\)/,
+  "Host migration must refresh roster, settings, and current match assignment");
+assert.match(postMatchBridge, /lastPublishedAssignmentKey = string\.Empty/,
+  "Leaving or being removed from a party must reset assignment de-duplication");
+assert.match(postMatchBridge, /TryClearMatchAssignmentAfterPartyReturnAsync/,
+  "The current party host must reconcile the all-members-returned state");
+assert.match(lobbyManager, /SetReturnedFromMatch\(onlineMember\.HasReturnedFromMatch\)/,
+  "Lobby model must import each member's return state");
+assert.match(lobbyHud, /RETURNED[\\s\\S]*MATCH\\/NOT RETURNED/,
+  "Lobby HUD must distinguish returned members from members still away from the lobby");
+
 console.log("RECON Cloud Code and match-assignment contract checks passed.");
