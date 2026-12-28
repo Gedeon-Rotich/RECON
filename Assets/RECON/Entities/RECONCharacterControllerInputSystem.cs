@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.CharacterController;
 using Unity.Mathematics;
 using Unity.Netcode;
 using Unity.Transforms;
@@ -20,28 +21,107 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (input, control, transform) in
-                     SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONCharacterControllerControl>, RefRW<LocalTransform>>()
+            foreach (var (input, control, transform, deployment, settings, characterBody) in
+                     SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONCharacterControllerControl>, RefRW<LocalTransform>,
+                         RefRW<RECONAircraftPlayerState>, RefRW<RECONCharacterControllerSettings>, RefRW<KinematicCharacterBody>>()
                          .WithAll<Simulate, RECONCharacterControllerTag>())
             {
                 var command = input.ValueRO;
-                var rotation = transform.ValueRO.Rotation;
+                var aircraft = deployment.ValueRW;
+                var movementSettings = settings.ValueRW;
+                var body = characterBody.ValueRW;
 
-                if (math.abs(command.LookYaw) > 0.0001f)
+                if (aircraft.State != 0 && !aircraft.HasOriginalMovementSettings)
                 {
-                    rotation = math.normalize(math.mul(
-                        rotation, quaternion.RotateY(math.radians(command.LookYaw))));
-                    transform.ValueRW.Rotation = rotation;
+                    aircraft.OriginalGravity = movementSettings.Gravity;
+                    aircraft.OriginalAirMaxSpeed = movementSettings.AirMaxSpeed;
+                    aircraft.OriginalAirAcceleration = movementSettings.AirAcceleration;
+                    aircraft.OriginalAirDrag = movementSettings.AirDrag;
+                    aircraft.HasOriginalMovementSettings = true;
                 }
 
-                float3 forward = math.mul(rotation, new float3(0f, 0f, 1f));
-                float3 right = math.mul(rotation, new float3(1f, 0f, 0f));
-                float3 move = forward * command.Move.y + right * command.Move.x;
+                if (aircraft.State == 1)
+                {
+                    control.ValueRW.MoveVector = float3.zero;
+                    control.ValueRW.Jump = false;
+                    control.ValueRW.Sprint = false;
+                    control.ValueRW.Crouch = false;
+                    movementSettings.Gravity = float3.zero;
+                    movementSettings.AirMaxSpeed = 0f;
+                    movementSettings.AirAcceleration = 0f;
+                    movementSettings.AirDrag = 0f;
+                    body.RelativeVelocity = float3.zero;
+                    settings.ValueRW = movementSettings;
+                    characterBody.ValueRW = body;
+                    deployment.ValueRW = aircraft;
+                    continue;
+                }
 
-                control.ValueRW.MoveVector = math.normalizesafe(math.clamp(move, -1f, 1f));
-                control.ValueRW.Jump = command.Jump.IsSet;
-                control.ValueRW.Sprint = command.Sprint;
-                control.ValueRW.Crouch = command.Crouch;
+                if (aircraft.State == 2 && transform.ValueRO.Position.y <= 120f)
+                {
+                    aircraft.State = 3;
+                    body.RelativeVelocity.y = -8.5f;
+                }
+
+                if (aircraft.State == 2 || aircraft.State == 3)
+                {
+                    movementSettings.Gravity = aircraft.State == 2
+                        ? new float3(0f, -24f, 0f)
+                        : new float3(0f, -8.5f, 0f);
+                    movementSettings.AirMaxSpeed = aircraft.State == 2 ? 7f : 16f;
+                    movementSettings.AirAcceleration = aircraft.State == 2 ? 12f : 22f;
+                    movementSettings.AirDrag = aircraft.State == 2 ? 0f : 1.5f;
+                    control.ValueRW.Jump = false;
+                    control.ValueRW.Sprint = false;
+                    control.ValueRW.Crouch = false;
+                    control.ValueRW.MoveVector = math.normalizesafe(new float3(command.Move.x, 0f, command.Move.y));
+                    if (aircraft.State == 3 && body.IsGrounded)
+                    {
+                        aircraft.State = 4;
+                        aircraft.LandedRemaining = 1.25f;
+                    }
+                }
+
+                if (aircraft.State == 4)
+                {
+                    aircraft.LandedRemaining = math.max(0f, aircraft.LandedRemaining - SystemAPI.Time.DeltaTime);
+                    control.ValueRW.MoveVector = float3.zero;
+                    control.ValueRW.Jump = false;
+                    if (aircraft.LandedRemaining <= 0f)
+                        aircraft.State = 0;
+                }
+
+                if (aircraft.State == 0 && aircraft.HasOriginalMovementSettings)
+                {
+                    movementSettings.Gravity = aircraft.OriginalGravity;
+                    movementSettings.AirMaxSpeed = aircraft.OriginalAirMaxSpeed;
+                    movementSettings.AirAcceleration = aircraft.OriginalAirAcceleration;
+                    movementSettings.AirDrag = aircraft.OriginalAirDrag;
+                    aircraft.HasOriginalMovementSettings = false;
+                }
+
+                if (aircraft.State == 0)
+                {
+                    var rotation = transform.ValueRO.Rotation;
+                    if (math.abs(command.LookYaw) > 0.0001f)
+                    {
+                        rotation = math.normalize(math.mul(
+                            rotation, quaternion.RotateY(math.radians(command.LookYaw))));
+                        transform.ValueRW.Rotation = rotation;
+                    }
+
+                    float3 forward = math.mul(rotation, new float3(0f, 0f, 1f));
+                    float3 right = math.mul(rotation, new float3(1f, 0f, 0f));
+                    float3 move = forward * command.Move.y + right * command.Move.x;
+                    control.ValueRW.MoveVector = math.normalizesafe(math.clamp(move, -1f, 1f));
+                    control.ValueRW.Jump = command.Jump.IsSet;
+                    control.ValueRW.Sprint = command.Sprint;
+                    control.ValueRW.Crouch = command.Crouch;
+                }
+
+                settings.ValueRW = movementSettings;
+                characterBody.ValueRW = body;
+                deployment.ValueRW = aircraft;
             }
         }
     }
