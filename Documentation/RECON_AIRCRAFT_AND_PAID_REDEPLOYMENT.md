@@ -1,137 +1,45 @@
-name: RECON Cloud Code Validation
-# Syntax and static contract checks; Unity Editor/runtime tests remain separate.
+# RECON aircraft insertion and redeployment rules
 
-on:
-  push:
-    branches: [recon-code-completion]
-    paths:
-      - "CloudCode/RECONMatchmaking/**"
-      - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
-      - "Assets/Scripts/RECON/RECONMatchConnectionManager.cs"
-      - "Assets/Scripts/RECON/RECONMatchReconnectHUD.cs"
-      - "Assets/Scripts/RECON/RECONPostMatchReturnCoordinator.cs"
-      - "Assets/RECON/Entities/RECONConnectionApprovalSystems.cs"
-      - "Assets/RECON/Entities/RECONServerAdmissionBootstrapSystem.cs"
-      - "Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs"
-      - "Assets/RECON/Entities/RECONServerAircraftDeploymentSystem.cs"
-      - "Assets/RECON/Entities/RECONAircraftDeploymentAuthoring.cs"
-      - "Assets/RECON/Entities/RECONMatchAdmissionAuthoring.cs"
-      - "Assets/RECON/Entities/RECONMatchmakerRosterParser.cs"
-      - "Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs"
-      - "Assets/RECON/Entities/RECONServerPlayerRecoverySnapshotSystem.cs"
-      - "Assets/RECON/Entities/RECONPlayerSpawnSystems.cs"
-      - "Documentation/RECON_ACTIVE_MATCH_RECONNECT.md"
-      - "Documentation/RECON_POST_MATCH_RETURN.md"
-      - "Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs"
-      - "Assets/Scripts/RECON/RECONLobbyHUD.cs"
-      - "Assets/Scripts/RECON/RECONLobbyManager.cs"
-      - "Assets/Scripts/RECON/RECONGameplayHUD.cs"
-      - "Assets/RECON/Entities/RECONPlayerComponents.cs"
-      - "Assets/RECON/Entities/RECONRecommissionArenaAuthoring.cs"
-      - "Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs"
-      - "Assets/RECON/Entities/RECONServerRecommissionDuelSystem.cs"
-      - "Assets/Scripts/RECON/RECONEliminationReturnController.cs"
-      - "Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs"
-      - "Assets/RECON/Entities/RECONLootItemAuthoring.cs"
-      - "Assets/RECON/Entities/RECONServerLootPickupSystem.cs"
-      - "Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs"
-      - "Assets/RECON/Entities/RECONLootItemAuthoring.cs"
-      - "Assets/RECON/Entities/RECONServerLootPickupSystem.cs"
-      - "Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs"
-      - "Assets/RECON/Entities/RECONServerSafeZoneSystem.cs"
-      - "Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs"
-      - "Documentation/ECS_BATTLE_ROYALE_MATCH.md"
-      - "Documentation/RECON_AIRCRAFT_AND_PAID_REDEPLOYMENT.md"
-      - "Documentation/ONLINE_PARTY_ROSTER.md"
-      - "Packages/manifest.json"
-      - "Scripts/CI/**"
-      - ".github/workflows/recon-cloudcode-validation.yml"
-  pull_request:
-    paths:
-      - "CloudCode/RECONMatchmaking/**"
-      - "Assets/Scripts/RECON/RECONMatchmakingClient.cs"
-      - "Assets/Scripts/RECON/RECONMatchConnectionManager.cs"
-      - "Assets/Scripts/RECON/RECONMatchReconnectHUD.cs"
-      - "Assets/Scripts/RECON/RECONPostMatchReturnCoordinator.cs"
-      - "Assets/RECON/Entities/RECONConnectionApprovalSystems.cs"
-      - "Assets/RECON/Entities/RECONServerAdmissionBootstrapSystem.cs"
-      - "Assets/RECON/Entities/RECONMatchAdmissionAuthoring.cs"
-      - "Assets/RECON/Entities/RECONMatchmakerRosterParser.cs"
-      - "Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs"
-      - "Assets/RECON/Entities/RECONServerPlayerRecoverySnapshotSystem.cs"
-      - "Assets/RECON/Entities/RECONPlayerSpawnSystems.cs"
-      - "Documentation/RECON_ACTIVE_MATCH_RECONNECT.md"
-      - "Documentation/RECON_POST_MATCH_RETURN.md"
-      - "Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs"
-      - "Assets/Scripts/RECON/RECONLobbyHUD.cs"
-      - "Assets/Scripts/RECON/RECONLobbyManager.cs"
-      - "Assets/Scripts/RECON/RECONGameplayHUD.cs"
-      - "Assets/RECON/Entities/RECONPlayerComponents.cs"
-      - "Assets/RECON/Entities/RECONServerSafeZoneSystem.cs"
-      - "Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs"
-      - "Documentation/ECS_BATTLE_ROYALE_MATCH.md"
-      - "Documentation/ONLINE_PARTY_ROSTER.md"
-      - "Packages/manifest.json"
-      - "Scripts/CI/**"
-      - ".github/workflows/recon-cloudcode-validation.yml"
-  workflow_dispatch:
+## Aircraft insertion
 
-permissions:
-  contents: read
+- Initial deployment begins after the trusted match roster is ready.
+- Players board the server-controlled aircraft, choose when to jump, and steer their parachutes.
+- Later aircraft passes are scheduled at the configured interval (default 180 seconds) until the final redeployment cutoff.
+- Players still aboard when a pass ends are automatically dropped.
+- The server owns pass timing, boarding eligibility, jump acceptance and deployment state.
 
-jobs:
-  cloud-code-validation:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Check Cloud Code JavaScript syntax
-        run: node --check CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js
-      - name: Validate Cloud Code and Unity client contract
-        run: node Scripts/CI/validate-cloudcode-contract.mjs
+## Elimination rules
 
-## Aircraft boarding and jump/parachute prototype
+- Solo first elimination: one free redeployment on the next scheduled aircraft.
+- Solo second elimination: enter Recommission, a 1v1 arena against an eliminated player from a different squad.
+- Recommission win: immediate skyfall; the server chooses an altitude above both the aircraft altitude and the player's recorded elimination position.
+- Recommission loss, or another elimination after winning Recommission: return to lobby.
+- Duo/squad: if every member is eliminated, the whole squad returns to lobby.
+- If a squad still has a living member, that member may sponsor an eliminated teammate.
 
-The next source stage adds:
-- A replicated per-player aircraft deployment state: ground, aboard, freefall, parachute, and landed.
-- The server boards the initial admitted roster onto the aircraft formation and updates each boarded player's transform with the aircraft.
-- A dedicated **JUMP FROM AIRCRAFT** HUD button sends a Netcode input event; keyboard testing can use J.
-- The server accepts the request only while the initial aircraft pass jump window is open. Each player leaves the aircraft once. Anyone still aboard when the pass ends is automatically dropped at the route endpoint rather than stranded.
-- The predicted movement system handles a fast freefall, automatic parachute deployment at 120 m above the configured ground height, bounded horizontal steering, and an 8.5 m/s descent target until touchdown.
+## Teammate-sponsored redeployment
 
-**Current boundary:** this is still a prototype movement model. It uses the existing flat `GroundHeight` movement setting, not terrain collision or a safe-landing query. The aircraft has no rendered mesh yet. The pass scheduler currently boards the initial match roster only; Solo redeployment and Recommission winner return still need separate eligibility/queue integration. The UI jump event is a request, not proof of acceptance; the server state is authoritative. Combat lockout while aboard/parachuting, map-boundary validation, terrain sampling, landing obstruction checks, and full parachute animations remain future work.
+- Fixed cost: **4,000 Cash**.
+- Cash is earned and stored only in the live match wallet. Lobby/account balance, premium currency and real-money purchases are not consulted.
+- Only a living, active player may sponsor a teammate in the same server-assigned squad.
+- The target must be eliminated, waiting for sponsorship, and must not have used a sponsored redeployment earlier in the match.
+- The dedicated server validates the match state, sponsor life state, squad identity, target state, one-use flag and match Cash balance.
+- The server deducts exactly 4,000 and grants the target entitlement in one server simulation transition. Duplicate/replayed requests fail after the target state changes.
+- The revived teammate starts an immediate freefall at the sponsor's XZ position, above the sponsor and below aircraft altitude when the configured aircraft altitude permits. They do not wait for a scheduled pass.
+- The revived player receives full health and zero armor; they keep their squad assignment and existing inventory.
 
-### Kinematic Character Controller integration
+## Current source implementation
 
-The player prefab uses RECON's Kinematic Character Controller, so the standard locomotion fallback alone is not enough. The aircraft input bridge now also:
-- Locks movement while aboard.
-- Applies faster, gravity-driven freefall settings after the server accepts the jump.
-- Switches to bounded parachute steering and a slower descent profile below 120 m.
-- Detects grounded touchdown through the character body's grounding state and restores the player's original movement settings.
-- Keeps the landed state briefly for HUD feedback.
+- `RECONServerTeammateRedeploymentSystem.cs` performs the server-side validation, debit and immediate skyfall.
+- `RECONPlayerInput` carries the selected teammate NetworkId and one-shot sponsor request through Netcode input.
+- `MobileInput.SelectSponsorRedeployTarget(int)` is the integration hook for the squad roster UI to select an eliminated teammate.
+- `RECONGameplayHUD.SelectTeammateForRedeployment(int)` exposes the same selection hook; the 4,000-Cash button appears when a target is selected and the local replicated state permits a request.
+- The server treats the submitted NetworkId as an untrusted selector only. It independently verifies the target against the authoritative Ghost owner, squad ID, elimination state and one-use flag.
 
-The parachute profile is still prototype tuning. Grounding is the KCC's current physics result; map-specific safe-zone, terrain, and landing-obstruction validation is not yet implemented.
+## Scene and UI integration still required
 
-## Safe landing and first Solo redeployment integration
+The current gameplay HUD has the purchase button and a public target-selection hook, but a full squad roster panel that lists eligible eliminated teammates and calls `SelectTeammateForRedeployment` still needs to be connected. Until that panel is integrated, the button cannot independently discover or select a teammate. A failed request does not debit Cash.
 
-- Aircraft authoring now bakes a playable landing circle (center and radius) and parachute opening height. If no center transform is assigned, the midpoint of the aircraft route is used.
-- Kinematic Character Controller touchdown is accepted only when the player is grounded by collision and within the configured landing circle. A grounded player outside the circle keeps the parachute state and is guided inward rather than being marked landed.
-- The non-KCC movement fallback uses the same configured parachute height and landing circle.
-- The first Solo elimination state (`AwaitingSoloAircraft`) is now eligible to board the next scheduled redeployment aircraft. The player remains eliminated until the jump is accepted or the aircraft pass ends; then the server restores the player and returns their flow to Active. No second free aircraft redemption is granted by this path.
-- A Recommission winner's `ReturnSkyfall` is consumed server-side immediately, without waiting for a plane. The spawn altitude is the greater of aircraft altitude plus the configured offset and the recorded elimination height plus its configured offset. The server restores the player and starts freefall.
-- The elimination flow no longer erases a Recommission winner's pending skyfall state before the aircraft deployment system can consume it.
-- The local HUD reports when a Solo player is waiting for the next aircraft.
+## Validation boundaries
 
-**Limits:** the landing circle is a coarse map boundary, not a detailed terrain/material/water/obstacle validator. Ground contact relies on the Kinematic Character Controller's collision result. The current solo path is first-elimination-only; after that redeployment, the existing elimination state machine sends the next elimination to Recommission. The 4,000-Cash teammate sponsorship transaction and its immediate skyfall remain a separate implementation stage. Recommission arena isolation and a full visible aircraft/parachute model are also outstanding.
-
-### Scene setup for safe landing
-
-On the aircraft deployment authoring object:
-1. Assign the two route endpoints.
-2. Assign a **Landing Center** transform for the playable map. If left empty, the route midpoint is used.
-3. Set **Landing Radius** to the playable map boundary (default 1,800 m).
-4. Set **Parachute Open Height** (default 120 m).
-
-The server and predicted KCC path both use this baked boundary. Landing requires actual KCC grounding and an XZ position inside the configured circle. This is a broad playable-area check, not a replacement for detailed terrain, water, slope, or obstacle validation.
+GitHub CI checks source contracts and Cloud Code JavaScript syntax. It does not compile C#, bake Entities, run the Unity Editor, validate the mobile layout, or run a live dedicated-server/multi-client match. Detailed terrain, water, slope and landing obstruction checks also remain outstanding.
