@@ -192,7 +192,27 @@ namespace RECON.Entities
             }
 
             var roster = SystemAPI.GetSingleton<RECONAdmissionRosterStatus>();
-            if (roster.State != 2 || SystemAPI.Time.ElapsedTime < nextHeartbeatAt)
+            if (roster.State != 2)
+            {
+                // A pre-match roster timeout sets admission state to 3. Keep its
+                // authoritative server lease alive long enough to report that abort.
+                if (roster.State != 3)
+                    return;
+                var completedQuery = GetEntityQuery(
+                    ComponentType.ReadOnly<RECONPlayerTag>(),
+                    ComponentType.ReadOnly<RECONMatchRuntime>());
+                using var completedEntities = completedQuery.ToEntityArray(Allocator.Temp);
+                bool hasCompletedRuntime = false;
+                for (int i = 0; i < completedEntities.Length; i++)
+                    if (EntityManager.GetComponentData<RECONMatchRuntime>(completedEntities[i]).State == 3)
+                    {
+                        hasCompletedRuntime = true;
+                        break;
+                    }
+                if (!hasCompletedRuntime)
+                    return;
+            }
+            if (SystemAPI.Time.ElapsedTime < nextHeartbeatAt)
                 return;
             // Keep heartbeating after the remote checkpoint is deleted. The dedicated
             // server reports the final result after the results grace; only then does the
