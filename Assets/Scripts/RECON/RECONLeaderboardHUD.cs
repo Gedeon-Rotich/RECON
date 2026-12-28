@@ -35,7 +35,11 @@ namespace RECON
         {
             isOpen = visible;
             if (panel != null) panel.SetActive(visible);
-            if (visible) Load();
+            if (visible)
+            {
+                panel.transform.SetAsLastSibling();
+                Load();
+            }
         }
         private void Build()
         {
