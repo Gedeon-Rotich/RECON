@@ -125,3 +125,13 @@ The parachute profile is still prototype tuning. Grounding is the KCC's current 
 - The local HUD reports when a Solo player is waiting for the next aircraft.
 
 **Limits:** the landing circle is a coarse map boundary, not a detailed terrain/material/water/obstacle validator. Ground contact relies on the Kinematic Character Controller's collision result. The current solo path is first-elimination-only; after that redeployment, the existing elimination state machine sends the next elimination to Recommission. The 4,000-Cash teammate sponsorship transaction and its immediate skyfall remain a separate implementation stage. Recommission arena isolation and a full visible aircraft/parachute model are also outstanding.
+
+### Scene setup for safe landing
+
+On the aircraft deployment authoring object:
+1. Assign the two route endpoints.
+2. Assign a **Landing Center** transform for the playable map. If left empty, the route midpoint is used.
+3. Set **Landing Radius** to the playable map boundary (default 1,800 m).
+4. Set **Parachute Open Height** (default 120 m).
+
+The server and predicted KCC path both use this baked boundary. Landing requires actual KCC grounding and an XZ position inside the configured circle. This is a broad playable-area check, not a replacement for detailed terrain, water, slope, or obstacle validation.
