@@ -2,6 +2,7 @@
 // Deploy as a Unity Cloud Code JavaScript script named RECONPartyMatchmaking.
 // Required Cloud Code service integrations: Lobby 1.2, Matchmaker 2.0, Cloud Save 1.4.
 // The script uses the caller's authenticated Player ID; never accept a player list or ticket ID
+// A Found ticket is not connection-ready until the recovery coordinator reports a fresh active server heartbeat.
 // from the client as authority.
 
 const { LobbyApi } = require("@unity-services/lobby-1.2");
