@@ -73,6 +73,7 @@ namespace RECON.Entities
             }
 
             float deltaTime = SystemAPI.Time.DeltaTime;
+            bool hasRecommissionArena = SystemAPI.TryGetSingleton<RECONRecommissionArenaConfig>(out var recommissionArena);
             float routeDistance = math.distance(config.RouteStart, config.RouteEnd);
             float passDuration = routeDistance / math.max(1f, config.SpeedMetersPerSecond);
             if (passDuration <= 0f)
@@ -135,12 +136,11 @@ namespace RECON.Entities
 
                 // Recommission winners return immediately, above both the aircraft altitude
                 // and their recorded elimination position. This is not an aircraft wait.
-                if (flow.FlowState == 5 && deployment.State == 0 &&
-                    SystemAPI.TryGetSingleton<RECONRecommissionArenaConfig>(out var recommission))
+                if (runtime.State == 2 && flow.FlowState == 5 && deployment.State == 0 && hasRecommissionArena)
                 {
                     float returnAltitude = math.max(
-                        config.Altitude + recommission.ReturnAboveAircraftMeters,
-                        flow.LastEliminationPosition.y + recommission.ReturnAboveEliminationMeters);
+                        config.Altitude + recommissionArena.ReturnAboveAircraftMeters,
+                        flow.LastEliminationPosition.y + recommissionArena.ReturnAboveEliminationMeters);
                     playerTransform.Position = new float3(
                         flow.LastEliminationPosition.x, returnAltitude, flow.LastEliminationPosition.z);
                     deployment.State = 2;
