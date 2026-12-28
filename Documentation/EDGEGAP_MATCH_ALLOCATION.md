@@ -2,11 +2,11 @@
 
 ## Status
 
-Architecture contract prepared; live allocation is **not enabled** yet. The existing RECON backend can deploy and inspect Edgegap servers for recovery, but the Unity Matchmaker party ticket flow does not yet provide a verified source of each player's public IP or a complete match-assignment callback. Do not connect these systems by guessing an IP, trusting a client-supplied address, or treating a Unity Matchmaker ticket ID as an Edgegap deployment ID.
+The consented placement-hint publisher and durable allocation journal are now implemented in source. Live allocation is **not enabled** and has not been tested end-to-end. The remaining blockers include verifying Cloud Code access to private Lobby player data, completing the Matchmaker assignment handoff to the client/server, and validating a real non-production Edgegap deployment. Do not treat a client-supplied address as trusted identity or a Unity Matchmaker ticket ID as an Edgegap deployment ID.
 
 ## Confirmed Edgegap API contract
 
-The coordinator must call Edgegap from the trusted backend only:
+The current server-side Unity Cloud Code Matchmaker allocator calls Edgegap. It reads the Edgegap API token from Unity Secret Manager; the token is not embedded in source code, Unity client assets, Android builds, or the dedicated server. The coordinator separately holds its own Edgegap token for recovery operations. Both are backend-only secrets:
 
 - Create: `POST https://api.edgegap.com/v2/deployments`
 - Auth header: `Authorization: token <EDGEGAP_API_TOKEN>`
@@ -17,16 +17,16 @@ The coordinator must call Edgegap from the trusted backend only:
 - A usable endpoint requires `current_status = "Ready"`, a public IP/FQDN, and the named external UDP port mapping. External ports are assigned dynamically; clients must use the external port, not the internal listener port.
 - Stop: `DELETE https://api.edgegap.com/v1/stop/{request_id}`.
 
-The Edgegap API token stays in the coordinator secret store. It must never be embedded in Unity, Cloud Code, the Android client, or the dedicated server. Edgegap documents its management API as backend-only and warns that its secret token grants broad account access.
+Edgegap documents its management API as backend-only and warns that its secret token grants broad account access. Keep the token in a server-side secret manager and never place it in source code, client builds, or the dedicated-server container.
 
 ## Required allocation sequence
 
 1. Unity Cloud Code validates the authoritative party roster and creates one Unity Matchmaker ticket for the party.
 2. The trusted matchmaking backend observes the authoritative matched state and obtains the complete match roster.
-3. The backend supplies Edgegap with placement inputs sourced from a trusted server-side source. Preferred input is the public IP observed by a trusted ingress/service for each authenticated player. If that is unavailable, use an explicitly configured, documented geo-placement policy; do not infer a location from the user's device, account ID, or an untrusted client field.
-4. The coordinator creates one Edgegap deployment for the match. It persists a durable allocation record before making the provider request and never blindly repeats an ambiguous create request.
-5. The coordinator polls the exact Edgegap request ID until Ready, Error, or a bounded timeout. On Ready, it validates application, version, public endpoint and the configured UDP mapping.
-6. A trusted Cloud Code/server-to-server callback publishes `recon_match_id`, `recon_server_ip`, and `recon_server_port` to the party session. The existing Unity client bridge already consumes these assignment properties.
+3. Each player explicitly opts in through the online lobby. Their own device publishes a public IPv4 placement hint to their own private Lobby player data. Cloud Code validates the format and copies each player's hint into Matchmaker custom data. This hint is client-controlled and spoofable; it is for placement only. A trusted ingress-observed address remains a possible future improvement.
+4. The Cloud Code allocator sends the Matchmaker roster's placement hints to the trusted Edgegap API. Before the provider call, it asks the coordinator to reserve a durable allocation row keyed by Matchmaker match ID and a hash of the sorted placement hints. It never blindly repeats an ambiguous create request.
+5. After Edgegap returns HTTP 202, the Cloud Code allocator stores the exact provider request ID in the coordinator journal. The allocator then polls that exact Edgegap request ID. The current poller validates Ready state, public IPv4 and the configured external UDP mapping; app/version verification and live endpoint validation remain part of non-production testing.
+6. Matchmaker must attach the resulting connection assignment to the matched tickets. The current Unity party bridge can consume `recon_match_id`, `recon_server_ip`, and `recon_server_port` session properties, but the Matchmaker result-to-party-session publication/consumption path is not yet wired.
 7. Every client connects to the same dedicated server. The server verifies each player's signed admission credential and match membership; knowing the IP/port is not admission.
 8. At match end, the authoritative server reports completion and the coordinator stops the deployment. A TTL/max-duration remains a cost-safety backstop.
 
@@ -36,17 +36,17 @@ The Edgegap API token stays in the coordinator secret store. It must never be em
 - A player IP is a placement hint only, never identity or proof of admission.
 - Never use one party member's IP as if it represented all 100 players. Include the complete authenticated match roster when available.
 - Do not start a deployment until the matchmaking result is authoritative and the match roster is final.
-- Use a durable unique allocation key `(environmentId, matchId)`; a repeated request for the same match returns its existing state.
+- Use a durable unique allocation key based on the Matchmaker `matchId`; a repeated request for the same match returns its existing request ID or is blocked by its `creating`/`uncertain` state.
 - Persist the provider request ID as soon as the Edgegap create response is received. If the request times out after transmission and the outcome is ambiguous, mark it `uncertain` and reconcile it; do not issue a second deployment automatically.
 - Only publish a connection assignment after Edgegap reports Ready and the endpoint passes app/version/UDP-port validation.
 - Treat Edgegap `request_id` as the deployment identifier; do not confuse it with the Unity Matchmaker ticket ID.
 - Keep player IPs short-lived, encrypted at rest where retained, access-restricted, and out of logs. Prefer minimizing retention after placement completes.
 
-## Integration blocker to resolve before enabling allocation
+## Integration blockers to resolve before enabling allocation
 
-The party ticket script now expects each player to publish `recon_placement_ip` in their own Lobby player data and copies a validated public IPv4 value to Matchmaker custom data as `player_ip`. This follows the placement-hint pattern used by the official Unity Edgegap allocator sample. It is **not a trusted source**: the value is client-controlled and spoofable, so it may influence placement only and must never be used for player identity, authorization, anti-cheat, or admission. The game must explain this public-IP use in its privacy notice and implement the required user-facing choice before collecting/sharing the value. The Lobby publisher and consent/notice UI are not yet implemented, so the integration remains incomplete.
+The lobby now displays a public-IP placement disclosure and explicit **Allow Server Placement** / **Withdraw Placement Consent** controls. Each player publishes only their own `recon_placement_ip` property, marked private, and withdrawal clears it and resets readiness. Cloud Code validates each member's hint and fails closed when one is missing. The value is still client-controlled and spoofable, so it may influence placement only; it must never be used for identity, authorization, anti-cheat, or admission. Verify in a two-client Unity test that Cloud Code's Lobby integration can read the private property. Do not change it to squad-visible to work around a permissions issue.
 
-The Cloud Code module execution context exposes authenticated player/project/environment identity but does not document a caller source-IP field. Do not assume `IExecutionContext` provides a trusted player IP. A future trusted ingress could replace client-supplied placement hints if stronger provenance is required. The Cloud Code script still does not publish the party-session assignment after Edgegap becomes Ready. Complete the Lobby property publisher, privacy notice/choice, durable allocation state machine, server-to-server assignment publication, timeout/reconciliation and deployment cleanup before enabling live allocation.
+The client placement provider and lobby bridge have not been compiled or exercised in Unity. The configured HTTPS endpoint and consent withdrawal behavior still need Android testing. The Cloud Code module execution context does not document a trusted caller source-IP field, so do not assume `IExecutionContext` provides one. The durable journal now blocks duplicate deployments and provides operator-only pending/resolve endpoints with immutable evidence audit. It does not automatically search Edgegap for orphan deployments; operators must inspect Edgegap and resolve `creating`/`uncertain` rows using verified evidence. The Matchmaker result-to-party-session assignment handoff, server admission, deployment cleanup, and full non-production tests remain outstanding.
 
 ## Deployment prerequisites
 
