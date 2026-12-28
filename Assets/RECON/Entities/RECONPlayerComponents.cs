@@ -28,6 +28,7 @@ namespace RECON.Entities
     {
         [GhostField] public int Health;
         [GhostField] public int MaxHealth;
+        [GhostField] public int MatchCash; // Per-match gameplay currency only; never sourced from lobby/account balances.
         [GhostField] public int Armor;
         [GhostField] public int MaxArmor;
         [GhostField] public bool IsEliminated;
