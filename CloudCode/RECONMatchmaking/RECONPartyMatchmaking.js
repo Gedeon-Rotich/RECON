@@ -34,6 +34,30 @@ function isReady(player) {
   return raw === true || raw === "true" || raw === 1 || raw === "1";
 }
 
+
+function publicIpv4PlacementHint(value) {
+  if (typeof value !== "string" || value.length > 45) return null;
+  const parts = value.split(".");
+  if (parts.length !== 4) return null;
+  const octets = parts.map((part) => {
+    if (!/^(0|[1-9][0-9]{0,2})$/.test(part)) return -1;
+    const number = Number(part);
+    return number <= 255 ? number : -1;
+  });
+  if (octets.some((part) => part < 0)) return null;
+  const [a, b, c] = octets;
+  const blocked =
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2) || (b === 88 && c === 99))) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113) ||
+    (a === 255 && b === 255 && c === 255 && octets[3] === 255);
+  return blocked ? null : octets.join(".");
+}
+
 function parseInteger(value, fallback) {
   const parsed = Number.parseInt(value, 10);
   return Number.isInteger(parsed) ? parsed : fallback;
@@ -151,13 +175,20 @@ async function startPartySearch({ params, context, logger, secretManager }) {
     reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
   }, secretManager);
 
-  const players = lobby.players.map((player, index) => ({
-    id: player.id,
-    customData: {
-      partySessionId, partySlot: index, squadSize,
-      operatorId: String(propertyValue(player.data, "recon_operator") || "default")
-    }
-  }));
+  const players = lobby.players.map((player, index) => {
+    // Each member publishes their own optional placement hint in their Lobby player data.
+    // It is client-controlled and spoofable: placement only, never identity/admission proof.
+    const playerIp = publicIpv4PlacementHint(propertyValue(player.data, "recon_placement_ip"));
+    if (!playerIp) fail("Every party member must publish a valid public IPv4 placement hint before matchmaking.");
+    return {
+      id: player.id,
+      customData: {
+        partySessionId, partySlot: index, squadSize,
+        operatorId: String(propertyValue(player.data, "recon_operator") || "default"),
+        player_ip: playerIp
+      }
+    };
+  });
   let created;
   try {
     created = await ticketsApi.createTicket(callerId, {
