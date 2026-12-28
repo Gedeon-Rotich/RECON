@@ -2,12 +2,14 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
+using Unity.Transforms;
 
 namespace RECON.Entities
 {
     /// <summary>
     /// Server-owned aircraft route and pass scheduler. It publishes the plane's
-    /// position and schedule to player Ghosts; it does not yet board, jump, or move players.
+    /// position and schedule to player Ghosts; it boards the initial roster and accepts
+    /// one jump request per player during the active pass. Descent is simulated by the movement system.
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
@@ -26,6 +28,11 @@ namespace RECON.Entities
         {
             players = state.GetEntityQuery(
                 ComponentType.ReadWrite<RECONMatchRuntime>(),
+                ComponentType.ReadWrite<RECONAircraftPlayerState>(),
+                ComponentType.ReadWrite<RECONPlayerMovementState>(),
+                ComponentType.ReadWrite<LocalTransform>(),
+                ComponentType.ReadOnly<RECONPlayerInput>(),
+                ComponentType.ReadOnly<GhostOwner>(),
                 ComponentType.ReadOnly<RECONPlayerTag>());
             state.RequireForUpdate<NetworkStreamInGame>();
         }
@@ -38,7 +45,17 @@ namespace RECON.Entities
 
             using var entities = players.ToEntityArray(Allocator.Temp);
             var runtimeLookup = state.GetComponentLookup<RECONMatchRuntime>(false);
+            var deploymentLookup = state.GetComponentLookup<RECONAircraftPlayerState>(false);
+            var transformLookup = state.GetComponentLookup<LocalTransform>(false);
+            var movementLookup = state.GetComponentLookup<RECONPlayerMovementState>(false);
+            var inputLookup = state.GetComponentLookup<RECONPlayerInput>(true);
+            var ownerLookup = state.GetComponentLookup<GhostOwner>(true);
             runtimeLookup.Update(ref state);
+            deploymentLookup.Update(ref state);
+            transformLookup.Update(ref state);
+            movementLookup.Update(ref state);
+            inputLookup.Update(ref state);
+            ownerLookup.Update(ref state);
 
             var runtime = runtimeLookup[entities[0]];
             for (int i = 1; i < entities.Length; i++)
@@ -102,7 +119,43 @@ namespace RECON.Entities
             }
 
             for (int i = 0; i < entities.Length; i++)
-                runtimeLookup[entities[i]] = runtime;
+            {
+                Entity player = entities[i];
+                var deployment = deploymentLookup[player];
+                var playerTransform = transformLookup[player];
+                var movement = movementLookup[player];
+
+                // All players board the first transport pass. Their server Ghosts follow
+                // the aircraft until they submit a valid jump request or the pass ends.
+                if (runtime.AircraftPassSequence == 1 && runtime.AircraftPhase == InitialPass && deployment.State == 0)
+                {
+                    deployment.State = 1;
+                    deployment.DeploymentSequence = runtime.AircraftPassSequence;
+                    movement.VerticalVelocity = 0f;
+                }
+
+                if (deployment.State == 1)
+                {
+                    var owner = ownerLookup[player];
+                    int networkId = math.max(0, owner.NetworkId);
+                    float lateral = ((networkId % 8) - 3.5f) * 2f;
+                    float longitudinal = ((networkId / 8) % 8) * 2f;
+                    playerTransform.Position = runtime.AircraftPosition + new float3(lateral, -2f, longitudinal);
+
+                    bool jumpWindowOpen = runtime.AircraftJumpWindowRemaining > 0f &&
+                        (runtime.AircraftPhase == InitialPass || runtime.AircraftPhase == RedeploymentPass);
+                    if ((jumpWindowOpen && inputLookup[player].AircraftJump.IsSet) || !jumpWindowOpen)
+                    {
+                        deployment.State = 2;
+                        movement.VerticalVelocity = -12f;
+                    }
+                }
+
+                deploymentLookup[player] = deployment;
+                transformLookup[player] = playerTransform;
+                movementLookup[player] = movement;
+                runtimeLookup[player] = runtime;
+            }
         }
 
         private static void BeginPass(ref RECONMatchRuntime runtime,
