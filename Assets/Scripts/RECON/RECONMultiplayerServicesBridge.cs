@@ -247,6 +247,8 @@ namespace RECON
                 return false;
             if (currentSession != null)
                 return Complete(false, "Leave the current party session before creating another.");
+            if (HasSavedPartySession)
+                return Complete(false, "A previous party membership is saved. Reconnect to it or resolve the stale membership before creating another party.");
 
             isBusy = true;
             SetStatus("Creating RECON party...");
@@ -296,6 +298,8 @@ namespace RECON
                 return false;
             if (currentSession != null)
                 return Complete(false, "Leave the current party session before joining another.");
+            if (HasSavedPartySession)
+                return Complete(false, "A previous party membership is saved. Reconnect to it or resolve the stale membership before joining another party.");
 
             isBusy = true;
             SetStatus("Joining RECON party...");
