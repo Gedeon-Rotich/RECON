@@ -158,6 +158,23 @@ async function startPartySearch({ params, context, logger, secretManager }) {
   if (![1, 2, 4].includes(squadSize)) fail("Party session has an invalid squad-size setting.");
   if (playerIds.length > squadSize) fail("The party is larger than the selected squad size.");
 
+  // Validate the entire placement roster before reserving/locking a ticket attempt.
+  // Invalid consent or IP data must not strand a durable reservation in "creating".
+  const players = lobby.players.map((player, index) => {
+    // Each member publishes their own optional placement hint in their Lobby player data.
+    // It is client-controlled and spoofable: placement only, never identity/admission proof.
+    const playerIp = publicIpv4PlacementHint(propertyValue(player.data, "recon_placement_ip"));
+    if (!playerIp) fail("Every party member must publish a valid public IPv4 placement hint before matchmaking.");
+    return {
+      id: player.id,
+      customData: {
+        partySessionId, partySlot: index, squadSize,
+        operatorId: String(propertyValue(player.data, "recon_operator") || "default"),
+        player_ip: playerIp
+      }
+    };
+  });
+
   const identity = {
     environmentId: context.environmentId, hostPlayerId: callerId, partySessionId,
     rosterCanonical: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
@@ -175,20 +192,6 @@ async function startPartySearch({ params, context, logger, secretManager }) {
     reservationId: reservation.reservationId, reservationToken: reservation.reservationToken
   }, secretManager);
 
-  const players = lobby.players.map((player, index) => {
-    // Each member publishes their own optional placement hint in their Lobby player data.
-    // It is client-controlled and spoofable: placement only, never identity/admission proof.
-    const playerIp = publicIpv4PlacementHint(propertyValue(player.data, "recon_placement_ip"));
-    if (!playerIp) fail("Every party member must publish a valid public IPv4 placement hint before matchmaking.");
-    return {
-      id: player.id,
-      customData: {
-        partySessionId, partySlot: index, squadSize,
-        operatorId: String(propertyValue(player.data, "recon_operator") || "default"),
-        player_ip: playerIp
-      }
-    };
-  });
   let created;
   try {
     created = await ticketsApi.createTicket(callerId, {
