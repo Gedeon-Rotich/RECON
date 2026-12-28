@@ -25,11 +25,11 @@ namespace RECON.Entities
                 var prop = propRef.ValueRW;
                 var p = transform.ValueRO.Position;
                 var position = new Vector3(p.x, p.y, p.z);
+                var q = transform.ValueRO.Rotation.value;
+                var rotation = new Quaternion(q.x, q.y, q.z, q.w);
                 RECONDestructibleVisualRegistry.MarkSeen(entity);
                 RECONDestructibleVisualRegistry.PresentInitial(entity, prop.Kind,
                     prop.DamageStage, prop.IsDestroyed, position, rotation, transform.ValueRO.Scale);
-                var q = transform.ValueRO.Rotation.value;
-                var rotation = new Quaternion(q.x, q.y, q.z, q.w);
 
                 // Baseline on first observation so late joiners do not replay old damage.
                 if (!prop.ClientHasPresentedDamage)
