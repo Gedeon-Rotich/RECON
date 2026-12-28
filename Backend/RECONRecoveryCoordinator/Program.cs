@@ -864,6 +864,27 @@ static void AddMatchParams(NpgsqlCommand cmd, string match, string env, int gen,
     cmd.Parameters.Add(new NpgsqlParameter("lon", NpgsqlDbType.Double) { Value = (object?)lon ?? DBNull.Value });
 }
 
+
+static async Task EnqueueEdgegapStopAsync(NpgsqlDataSource db, string deploymentId,
+    string matchId, string environmentId, string reason, CancellationToken ct)
+{
+    if (!SafeId(deploymentId) || !SafeId(matchId) || !SafeId(environmentId) ||
+        (reason != "match-completed" && reason != "server-aborted"))
+        throw new InvalidOperationException("Invalid Edgegap stop-queue identity.");
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var cmd = new NpgsqlCommand("""
+        INSERT INTO recon_edgegap_stop_queue
+          (deployment_id, match_id, environment_id, reason, status, attempts, created_at_utc, updated_at_utc)
+        VALUES (@d,@m,@e,@r,'pending',0,now(),now())
+        ON CONFLICT (deployment_id) DO NOTHING
+        """, conn);
+    cmd.Parameters.AddWithValue("d", deploymentId);
+    cmd.Parameters.AddWithValue("m", matchId);
+    cmd.Parameters.AddWithValue("e", environmentId);
+    cmd.Parameters.AddWithValue("r", reason);
+    await cmd.ExecuteNonQueryAsync(ct);
+}
+
 static async Task<MatchRow?> ReadMatchAsync(NpgsqlConnection conn, NpgsqlTransaction? tx,
     string match, string env, CancellationToken ct, bool forUpdate = false)
 {
@@ -1167,7 +1188,7 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                     save.Parameters.AddWithValue("g", next);
                     int registered = await save.ExecuteNonQueryAsync(ct);
                     if (registered != 1)
-                        await edgegap.StopDeploymentAsync(allocatedRequestId, ct);
+                        await EnqueueEdgegapStopAsync(db, allocatedRequestId, item.Match, item.Env, "server-aborted", ct);
                 }
                 catch (Exception ex)
                 {
@@ -1175,8 +1196,8 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                         allocationAttempt, item.Match);
                     if (!string.IsNullOrWhiteSpace(allocatedRequestId))
                     {
-                        try { await edgegap.StopDeploymentAsync(allocatedRequestId, ct); }
-                        catch (Exception stopException) { logger.LogWarning(stopException, "Could not stop unregistered replacement {DeploymentId}", allocatedRequestId); }
+                        try { await EnqueueEdgegapStopAsync(db, allocatedRequestId, item.Match, item.Env, "server-aborted", ct); }
+                        catch (Exception stopException) { logger.LogError(stopException, "Could not queue unregistered replacement {DeploymentId} for cleanup", allocatedRequestId); }
                     }
                     await using var releaseFailedAllocation = new NpgsqlCommand("""
                         UPDATE recon_matches SET
@@ -1219,8 +1240,9 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 bool closed = await closeExpired.ExecuteNonQueryAsync(ct) == 1;
                 if (closed && !string.IsNullOrWhiteSpace(expiredMatch.Deployment))
                 {
-                    try { await edgegap.StopDeploymentAsync(expiredMatch.Deployment, ct); }
-                    catch (Exception ex) { logger.LogWarning(ex, "Could not stop expired replacement deployment {DeploymentId}", expiredMatch.Deployment); }
+                    try { await EnqueueEdgegapStopAsync(db, expiredMatch.Deployment, expiredMatch.Match,
+                        expiredMatch.Env, "server-aborted", ct); }
+                    catch (Exception ex) { logger.LogError(ex, "Could not queue expired replacement deployment {DeploymentId}", expiredMatch.Deployment); }
                 }
             }
         }
