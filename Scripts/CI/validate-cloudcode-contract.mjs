@@ -105,7 +105,7 @@ assert.match(partyBridge, /TryParsePublicIPv4\(ip/,
 assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
   /case "verifyAssignment":[\s\S]*verifyPartyAssignment/ ,
   "Cloud Code must expose authenticated party assignment verification");
-assert.match(readFileSync("Assets/Scripts/RECON/RECONPartyMatchmaking.js", "utf8"),
+assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
   /ticketsApi\.getTicketStatus\(reservation\.ticketId, hostPlayerId\)/,
   "Assignment verification must read the host-owned group ticket from trusted Matchmaker status");
 assert.match(matchmakingClient, /action", "verifyAssignment"/,
