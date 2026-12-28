@@ -104,6 +104,10 @@ assert.match(partyBridge, /TryParsePublicIPv4\(serverIp/,
   "Only public IPv4 addresses may be published as party server endpoints");
 assert.match(partyBridge, /TryParsePublicIPv4\(ip/,
   "Party session endpoints must be validated before notifying clients");
+assert.match(partyBridge, /alreadyPublished[\s\S]*existingPhase\.Value, "assigned"/,
+  "Retrying the same endpoint publication must be idempotent and avoid redundant session writes");
+assert.match(partyBridge, /TryGetValue\(MatchPhasePropertyKey, out var phaseProperty\)[\s\S]*phaseProperty\.Value, "assigned"[\s\S]*lastPublishedAssignmentKey = string\.Empty/,
+  "Cached endpoint properties must never be emitted unless the party phase is assigned");
 assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
   /case "verifyAssignment":[\s\S]*verifyPartyAssignment/ ,
   "Cloud Code must expose authenticated party assignment verification");

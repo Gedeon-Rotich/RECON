@@ -864,12 +864,27 @@ namespace RECON
 
             try
             {
-                IHostSession host = currentSession.AsHost();
-                host.SetProperty("recon_match_id", new SessionProperty(matchId, VisibilityOptions.Member));
-                host.SetProperty("recon_server_ip", new SessionProperty(normalizedIp, VisibilityOptions.Member));
-                host.SetProperty("recon_server_port", new SessionProperty(externalUdpPort.ToString(), VisibilityOptions.Member));
-                host.SetProperty(MatchPhasePropertyKey, new SessionProperty("assigned", VisibilityOptions.Member));
-                await host.SavePropertiesAsync();
+                string portText = externalUdpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                bool alreadyPublished =
+                    currentSession.Properties.TryGetValue("recon_match_id", out var existingMatch) &&
+                    currentSession.Properties.TryGetValue("recon_server_ip", out var existingIp) &&
+                    currentSession.Properties.TryGetValue("recon_server_port", out var existingPort) &&
+                    currentSession.Properties.TryGetValue(MatchPhasePropertyKey, out var existingPhase) &&
+                    string.Equals(existingMatch.Value, matchId, StringComparison.Ordinal) &&
+                    string.Equals(existingIp.Value, normalizedIp, StringComparison.Ordinal) &&
+                    string.Equals(existingPort.Value, portText, StringComparison.Ordinal) &&
+                    string.Equals(existingPhase.Value, "assigned", StringComparison.Ordinal);
+
+                if (!alreadyPublished)
+                {
+                    IHostSession host = currentSession.AsHost();
+                    host.SetProperty("recon_match_id", new SessionProperty(matchId, VisibilityOptions.Member));
+                    host.SetProperty("recon_server_ip", new SessionProperty(normalizedIp, VisibilityOptions.Member));
+                    host.SetProperty("recon_server_port", new SessionProperty(portText, VisibilityOptions.Member));
+                    host.SetProperty(MatchPhasePropertyKey, new SessionProperty("assigned", VisibilityOptions.Member));
+                    await host.SavePropertiesAsync();
+                }
+
                 PublishMatchPhase();
                 PublishMatchAssignment();
                 SetStatus("Match server assigned. Joining squad...");
@@ -949,6 +964,16 @@ namespace RECON
         {
             if (currentSession == null)
                 return;
+
+            // Endpoint properties can outlive a failed/cancelled search or a stale
+            // client cache. They are usable only while the host marks this session
+            // as actively assigned; Cloud Code still verifies the Matchmaker ticket.
+            if (!currentSession.Properties.TryGetValue(MatchPhasePropertyKey, out var phaseProperty) ||
+                !string.Equals(phaseProperty.Value, "assigned", StringComparison.Ordinal))
+            {
+                lastPublishedAssignmentKey = string.Empty;
+                return;
+            }
 
             if (!currentSession.Properties.TryGetValue("recon_match_id", out var matchProperty) ||
                 !currentSession.Properties.TryGetValue("recon_server_ip", out var ipProperty) ||
