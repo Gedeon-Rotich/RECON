@@ -19,13 +19,15 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
 - `RECON_MATCHMAKING_API_URL`: public HTTPS base URL of this coordinator, stored in Unity Secret Manager for Cloud Code.
 - `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
-- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server. All six coordinator API tokens must be distinct and at least 32 UTF-8 bytes.
+- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server.
+- `RECON_EDGEGAP_JOURNAL_API_TOKEN`: separate 32+ character bearer token used by the trusted Unity Cloud Code Edgegap allocator to journal initial deployments with this coordinator.
+- `RECON_EDGEGAP_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving uncertain Edgegap allocations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server. All six coordinator API tokens must be distinct and at least 32 UTF-8 bytes.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
 - `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
 - `UNITY_PROJECT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`. The exact Unity environment ID is carried per match and injected into each replacement.
 
-The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token, matchmaking reservation token and Edgegap journal token only where needed; none is exposed to clients. Both reconciliation tokens are reserved for trusted operators and must not be shared with Cloud Code.
+The coordinator's Edgegap management token and Unity service-account secret stay only in the coordinator. The initial-allocation Cloud Code module separately reads its own `EDGEGAP_API_TOKEN` from Unity Secret Manager; that token must be different from the coordinator token. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token, matchmaking reservation token and Edgegap journal token only where needed; none is exposed to clients. Both reconciliation tokens are reserved for trusted operators and must not be shared with Cloud Code.
 
 ## Run locally
 
@@ -71,7 +73,7 @@ The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placem
 - This reference service does not yet terminate a fenced old Edgegap deployment; the old process disconnects clients after its next rejected heartbeat. Add provider stop/cleanup and authenticated webhook handling before production.
 - The replacement uses the previous server's last known Edgegap coordinates. Player-IP geo placement and multi-region policy are not included.
 - Replacement allocation failures are retried up to three times, with a 10-second backoff; the match is closed after the third failed allocation rather than retrying indefinitely and increasing hosting cost.
-- The Edgegap API token is highly privileged; use a dedicated least-privilege OAuth token with `deployments:read` and `deployments:write` scopes if enabled for your account.
+- Edgegap management tokens are highly privileged; verify the permissions available for your account and keep separate credentials for the coordinator and Cloud Code allocator.
 - The .NET coordinator build and PostgreSQL integration tests pass in GitHub Actions (run 36, commit `9e1caa9`). No Edgegap deployment, Unity compile or real failover test has been performed.
 
 ## Recovery lifecycle
@@ -142,7 +144,7 @@ Before enabling recovery, the Edgegap app version must:
 - Have a maximum deployment duration long enough for the full match plus the 60-second recovery window and post-match results.
 - Include hidden initial-allocation variables for `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN` and `RECON_ADMISSION_HMAC_SECRET`.
 - Include the Unity service-account key ID/secret and project/environment/match identity required by the existing admission bootstrap/UGS allocator.
-- Keep the Edgegap management API token only in the coordinator service; never inject it into the game server.
+- Keep the coordinator's Edgegap management API token only in the coordinator service; the Cloud Code allocator uses a separate `EDGEGAP_API_TOKEN` from Unity Secret Manager. Neither token belongs in the game client or dedicated-server gameplay code.
 
 The Edgegap API token uses the provider's `Authorization: token <token>` scheme. The coordinator's server API uses its own `Authorization: Bearer <token>` scheme. These are separate credentials with separate privileges.
 
