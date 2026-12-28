@@ -95,6 +95,11 @@ namespace RECON.Entities
                 if (aircraft.State == 4)
                 {
                     aircraft.LandedRemaining = math.max(0f, aircraft.LandedRemaining - SystemAPI.Time.DeltaTime);
+                    movementSettings.Gravity = float3.zero;
+                    movementSettings.AirMaxSpeed = 0f;
+                    movementSettings.AirAcceleration = 0f;
+                    movementSettings.AirDrag = 0f;
+                    body.RelativeVelocity = float3.zero;
                     control.ValueRW.MoveVector = float3.zero;
                     control.ValueRW.Jump = false;
                     if (aircraft.LandedRemaining <= 0f)
