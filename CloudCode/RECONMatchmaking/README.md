@@ -11,7 +11,8 @@ Use Unity's current Cloud Code C# module project scaffold and deployment workflo
 The module function uses:
 - `IExecutionContext.PlayerId` as the authenticated caller identity.
 - `IExecutionContext.ServiceToken` to retrieve the official Matchmaker result.
-- `IGameApiClient.SecretManager.GetSecret` to retrieve the signing key.
+- `IGameApiClient.SecretManager.GetSecret` to retrieve the signing key and read-only coordinator lookup credentials.
+- The recovery coordinator's `/recovery-assignment` endpoint to require a fresh `active` heartbeat and resolve the current endpoint/generation before signing.
 
 Official setup references:
 - https://docs.unity.com/en-us/cloud-code/3.2/modules
@@ -27,13 +28,18 @@ Create a Secret Manager secret named `RECON_ADMISSION_HMAC_SECRET` containing at
 Deploy the module endpoint as `ClaimAdmissionCredential`. Configure access control so only authenticated Unity players can invoke it. The caller supplies only the assigned `matchId`; the module obtains the caller's player ID from the authenticated execution context and verifies that ID appears exactly once in Matchmaker's stored results before signing a credential.
 
 Response fields are lower camel case:
-- `version`
+- `version` (currently 2)
 - `matchId`
 - `playerId`
+- `generation`
+- `ip`
+- `port`
 - `expiresAtUnixSeconds`
 - `credential`
 
-The client must pass `playerId`, `credential`, and `expiresAtUnixSeconds` to `RECONConnectionCredentials.SetAdmissionCredential(...)` before connecting.
+The v2 HMAC payload includes the match ID, coordinator-authoritative server generation, authenticated player ID and expiry. The dedicated server verifies that signature against its own `RECON_SERVER_GENERATION`. Credentials minted for an older generation therefore fail on a promoted replacement server. The client connects only to the endpoint returned with that signed credential and refreshes its in-memory endpoint on every reconnect.
+
+**Deployment must be coordinated:** deploy the v2 server verifier and its `RECON_SERVER_GENERATION` environment configuration together with the updated Cloud Code module and client. An older server build that only understands v1 credentials will reject v2 admission requests.
 
 ## Deployment status
 

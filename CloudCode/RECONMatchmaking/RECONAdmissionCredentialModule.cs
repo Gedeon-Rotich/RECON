@@ -30,6 +30,7 @@ namespace RECONAdmission
             if (string.IsNullOrWhiteSpace(context.PlayerId))
                 throw new Exception("An authenticated Unity player is required.");
             if (string.IsNullOrWhiteSpace(context.ProjectId) ||
+                string.IsNullOrWhiteSpace(context.EnvironmentId) ||
                 string.IsNullOrWhiteSpace(context.ServiceToken))
                 throw new Exception("Cloud Code service context is unavailable.");
             if (!IsSafeMatchId(matchId))
