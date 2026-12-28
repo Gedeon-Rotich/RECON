@@ -674,8 +674,8 @@ const cosmeticPresentationRegistry = readFileSync(
   "Assets/Scripts/RECON/RECONCosmeticGhostPresentationRegistry.cs", "utf8");
 const cosmeticPresentationSystem = readFileSync(
   "Assets/RECON/Entities/RECONCosmeticGhostPresentationSystem.cs", "utf8");
-assert.match(cosmeticPresentationSystem, /ComponentType\.ReadOnly<RECONPlayerMovementState>[\s\S]*ComponentType\.ReadOnly<RECONWeaponInventory>[\s\S]*ComponentType\.ReadOnly<RECONAircraftPlayerState>/,
-  "Presentation bridge must consume replicated movement, weapon and aircraft states");
+assert.match(cosmeticPresentationSystem, /HasComponent<RECONPlayerMovementState>[\s\S]*HasComponent<RECONWeaponInventory>[\s\S]*HasComponent<RECONAircraftPlayerState>/,
+  "Presentation bridge must safely read optional movement, weapon and aircraft states");
 assert.match(cosmeticPresentationSystem, /SelectedWeaponType[\s\S]*cosmetics\.WeaponSkinId[\s\S]*cosmetics\.ParachuteId/,
   "Equipped weapon and parachute cosmetics must be routed from replicated Ghost state");
 assert.match(cosmeticPresentationRegistry, /SyncAnimator[\s\S]*SetFloat[\s\S]*SetBool[\s\S]*SetInteger/,

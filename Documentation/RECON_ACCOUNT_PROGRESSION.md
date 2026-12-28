@@ -54,7 +54,7 @@ No XP has been awarded to live accounts by this source change. Cosmetics, premiu
 
 
 ## Animator, weapon and parachute visual bridge
-- Client presentation reads replicated movement, weapon inventory/state and aircraft state for every visible player Ghost.
+- Client presentation reads replicated movement, weapon inventory/state and aircraft state for every visible player Ghost when those optional components are present; the visual proxy still renders if a prefab omits one of them.
 - Animator parameters are configurable for proxy horizontal speed, vertical speed, grounded, crouched, aiming, selected weapon type and parachute visibility. Horizontal speed is estimated from successive synchronized Ghost transforms and is visual-only.
 - The selected weapon type is read from the replicated three-slot inventory. The equipped weapon-skin prefab, or a configured default weapon prefab, is instantiated at the configured hand socket.
 - The equipped parachute prefab, or a configured default, is attached only while aircraft state is 3 (parachute deployed) and removed after landing.

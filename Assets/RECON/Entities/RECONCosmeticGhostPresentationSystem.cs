@@ -18,11 +18,7 @@ namespace RECON.Entities
             playerQuery=GetEntityQuery(
                 ComponentType.ReadOnly<GhostOwner>(),
                 ComponentType.ReadOnly<LocalTransform>(),
-                ComponentType.ReadOnly<RECONPlayerCosmeticState>(),
-                ComponentType.ReadOnly<RECONPlayerMovementState>(),
-                ComponentType.ReadOnly<RECONWeaponInventory>(),
-                ComponentType.ReadOnly<RECONWeaponState>(),
-                ComponentType.ReadOnly<RECONAircraftPlayerState>());
+                ComponentType.ReadOnly<RECONPlayerCosmeticState>());
         }
         protected override void OnUpdate()
         {
@@ -34,10 +30,18 @@ namespace RECON.Entities
             {
                 var transform=EntityManager.GetComponentData<LocalTransform>(entity);
                 var cosmetics=EntityManager.GetComponentData<RECONPlayerCosmeticState>(entity);
-                var movement=EntityManager.GetComponentData<RECONPlayerMovementState>(entity);
-                var inventory=EntityManager.GetComponentData<RECONWeaponInventory>(entity);
-                var weapon=EntityManager.GetComponentData<RECONWeaponState>(entity);
-                var aircraft=EntityManager.GetComponentData<RECONAircraftPlayerState>(entity);
+                var movement=EntityManager.HasComponent<RECONPlayerMovementState>(entity)
+                    ? EntityManager.GetComponentData<RECONPlayerMovementState>(entity)
+                    : default;
+                var inventory=EntityManager.HasComponent<RECONWeaponInventory>(entity)
+                    ? EntityManager.GetComponentData<RECONWeaponInventory>(entity)
+                    : default;
+                var weapon=EntityManager.HasComponent<RECONWeaponState>(entity)
+                    ? EntityManager.GetComponentData<RECONWeaponState>(entity)
+                    : default;
+                var aircraft=EntityManager.HasComponent<RECONAircraftPlayerState>(entity)
+                    ? EntityManager.GetComponentData<RECONAircraftPlayerState>(entity)
+                    : default;
                 int weaponType=SelectedWeaponType(inventory);
                 bool parachuteVisible=aircraft.State==3;
                 livePlayers.Add(entity);
