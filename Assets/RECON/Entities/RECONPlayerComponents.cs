@@ -144,7 +144,7 @@ namespace RECON.Entities
         [GhostField] public int ConnectedPlayers;
         [GhostField] public int ExpectedPlayers;
         [GhostField] public bool RosterReady;
-        public int ParticipantsAtStart;
+        [GhostField] public int ParticipantsAtStart;
         [GhostField] public bool SafeZoneActive;
         [GhostField] public bool SafeZoneShrinking;
         [GhostField] public int SafeZonePhase;
