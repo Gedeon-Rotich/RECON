@@ -29,6 +29,43 @@ namespace RECON.Entities
                 ComponentType.ReadOnly<LocalTransform>());
             var propEntities = propsQuery.ToEntityArray(Allocator.Temp);
 
+            // A destroyed support node can invalidate explicitly linked dependent
+            // sections. Process each source once; dependent failures can cascade next tick.
+            for (int i = 0; i < propEntities.Length; i++)
+            {
+                Entity supportEntity = propEntities[i];
+                if (!state.EntityManager.Exists(supportEntity))
+                    continue;
+                var support = state.EntityManager.GetComponentData<RECONDestructible>(supportEntity);
+                if (!support.IsDestroyed || support.StructuralNodeId <= 0 ||
+                    support.SupportFailureProcessed)
+                    continue;
+
+                support.SupportFailureProcessed = true;
+                state.EntityManager.SetComponentData(supportEntity, support);
+
+                for (int j = 0; j < propEntities.Length; j++)
+                {
+                    Entity dependentEntity = propEntities[j];
+                    if (dependentEntity == supportEntity || !state.EntityManager.Exists(dependentEntity))
+                        continue;
+                    var dependent = state.EntityManager.GetComponentData<RECONDestructible>(dependentEntity);
+                    if (dependent.IsDestroyed ||
+                        dependent.RequiredSupportNodeId != support.StructuralNodeId)
+                        continue;
+
+                    dependent.Health = 0;
+                    dependent.IsDestroyed = true;
+                    dependent.DestructionSequence++;
+                    dependent.DamageSequence++;
+                    dependent.DamageStage = 3;
+                    dependent.DespawnRemaining = 0.65f;
+                    state.EntityManager.SetComponentData(dependentEntity, dependent);
+                    if (state.EntityManager.HasComponent<PhysicsCollider>(dependentEntity))
+                        ecb.RemoveComponent<PhysicsCollider>(dependentEntity);
+                }
+            }
+
             // Keep destroyed non-explosive Ghosts alive briefly so clients can render
             // the destruction event before the server despawns them.
             foreach (var (propRef, propEntity) in

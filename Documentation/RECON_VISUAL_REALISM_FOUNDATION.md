@@ -152,3 +152,14 @@ Destructible prefabs can optionally define one spherical weak-point region in lo
 - The fields are Ghost-replicated for consistent configuration/state visibility, but the client cannot claim a weak-point hit or choose the multiplier. Explosive area damage does not receive the direct-hit weak-point bonus.
 
 Use this for authored weak panels, exposed support joints or vulnerable machinery housings. Keep the radius smaller than the target feature and validate the prefab pivot/scale. This is a single spherical zone per prop, not arbitrary per-triangle hit zones or a structural engineering simulation. No Unity physics/runtime validation has been performed yet.
+
+
+## Structural support propagation
+A destructible can optionally participate in a hand-authored support graph:
+- Give a support section a unique positive **Structural Node Id**.
+- On each section that depends on it, set **Required Support Node Id** to that support's node ID.
+- When the support is destroyed, the dedicated server marks matching dependent sections destroyed, removes their physics colliders, and retains their Ghost destruction state briefly for client mesh/effect presentation.
+- A dependent section can itself have a Structural Node Id, allowing a controlled multi-stage cascade on subsequent simulation updates. Each source is processed once.
+- Leave both IDs at zero for ordinary independent props. IDs must be unique within the match's loaded destructible set; avoid reusing IDs for unrelated buildings.
+
+This is an explicit one-parent support-link graph, not automatic structural analysis, force simulation or arbitrary mesh fracture. Cascades are intentionally authored and server-owned. Validate graph IDs and prefab collision in Unity before enabling this on a live map. No Unity compile, physics runtime or multiplayer test has been performed.

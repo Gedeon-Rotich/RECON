@@ -939,3 +939,17 @@ assert.ok(weakPointWeapon.includes("selectedHit.Position - propTransform.Positio
   weakPointWeapon.includes("math.distancesq(localHit, prop.WeakPointLocalCenter)") &&
   weakPointWeapon.includes("weaponConfig.Damage * damageMultiplier * weakPointMultiplier"),
   "Only the dedicated server's actual physics hit position may activate a destructible weak-point damage bonus");
+
+
+const structuralAuthoring = readFileSync("Assets/RECON/Entities/RECONDestructibleAuthoring.cs", "utf8");
+const structuralSystem = readFileSync("Assets/RECON/Entities/RECONServerDestructibleSystem.cs", "utf8");
+assert.ok(structuralAuthoring.includes("StructuralNodeId") &&
+  structuralAuthoring.includes("RequiredSupportNodeId") &&
+  structuralAuthoring.includes("structuralNodeId") &&
+  structuralAuthoring.includes("requiredSupportNodeId"),
+  "Destructible prefabs must expose optional structural node/support links");
+assert.ok(structuralSystem.includes("support.SupportFailureProcessed") &&
+  structuralSystem.includes("dependent.RequiredSupportNodeId != support.StructuralNodeId") &&
+  structuralSystem.includes("dependent.IsDestroyed = true") &&
+  structuralSystem.includes("ecb.RemoveComponent<PhysicsCollider>"),
+  "Only server simulation may propagate destroyed supports to explicitly linked structural sections and remove their collision");
