@@ -68,3 +68,8 @@ Do not enable production recovery until a real failure drill demonstrates that c
 ## Seasonal leaderboard client deployment
 
 Deploy the updated RECONAdmissionCredentialModule containing GetSeasonLeaderboard alongside the existing authenticated match-history function. Cloud Code Secret Manager must contain RECON_CHECKPOINT_API_URL and RECON_RECOVERY_LOOKUP_API_TOKEN. The Unity lobby exposes the leaderboard screen with Solo, Duo and Squad categories. Until a trusted display-name source is integrated, rows show shortened authenticated Player IDs. The coordinator migration 006 must be applied before enabling the screen against a production database.
+
+
+## Player profile database migration
+
+For an existing coordinator database, apply `Backend/RECONRecoveryCoordinator/migrations/007_player_profiles.sql` after `006_persistent_leaderboards.sql`, following the backup and maintenance procedure above. Deploy the updated coordinator and Cloud Code profile module together. Configure the existing `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN` secrets for the module; no new client-side secret is required. Verify two test accounts cannot claim the same callsign, including case-only variants.
