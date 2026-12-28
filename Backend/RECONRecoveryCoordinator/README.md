@@ -19,21 +19,44 @@ A .NET 8 + PostgreSQL service implementing the HTTPS contract used by the Unity 
 - `RECON_RECOVERY_LOOKUP_API_TOKEN`: separate read-only bearer token for Cloud Code recovery lookup.
 - `RECON_MATCHMAKING_API_URL`: public HTTPS base URL of this coordinator, stored in Unity Secret Manager for Cloud Code.
 - `RECON_MATCHMAKING_API_TOKEN`: separate 32+ character bearer token used only by the trusted Cloud Code matchmaking script to call the private reservation API. Store it in Unity Secret Manager as `RECON_MATCHMAKING_API_TOKEN`; never expose it to clients or dedicated servers.
-- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server. All four coordinator API tokens must be distinct and at least 32 UTF-8 bytes.
+- `RECON_MATCHMAKING_RECONCILIATION_TOKEN`: separate 32+ character operator-only bearer token for inspecting and resolving stuck `creating`/`uncertain` reservations. Keep it in an operator secret manager; never put it in Unity, Cloud Code, game clients or the Edgegap server. All six coordinator API tokens must be distinct and at least 32 UTF-8 bytes.
 - `RECON_CHECKPOINT_API_URL`: public HTTPS base URL of this service.
 - `RECON_ADMISSION_HMAC_SECRET`: same 32+ byte signing secret used by dedicated servers.
 - `EDGEGAP_API_TOKEN`, `EDGEGAP_APPLICATION`, `EDGEGAP_VERSION`, optional `EDGEGAP_PORT_NAME` (default `gameport`).
 - `UNITY_PROJECT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`. The exact Unity environment ID is carried per match and injected into each replacement.
 
-The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token plus the separate matchmaking reservation token; neither is exposed to clients. The reconciliation token is reserved for trusted operators and must not be shared with Cloud Code.
+The Edgegap API token and Unity service account secret stay only in the coordinator. The server API token and admission HMAC secret are injected as hidden variables into the replacement allocation. Cloud Code receives the read-only recovery-lookup token, matchmaking reservation token and Edgegap journal token only where needed; none is exposed to clients. Both reconciliation tokens are reserved for trusted operators and must not be shared with Cloud Code.
 
 ## Run locally
 
-1. Create a PostgreSQL database and apply `schema.sql`. For an existing database that already has the reservation table, apply `migrations/002_matchmaking_reconciliation.sql` before deploying this coordinator version.
-2. Set the environment variables above.
-3. Run `dotnet restore`, `dotnet publish -c Release -o publish`, then build the Docker image.
-4. Expose the service over HTTPS. Do not expose the container's plain HTTP port directly to the internet.
-5. Set `RECON_CHECKPOINT_API_URL` to the public HTTPS URL. Configure Cloud Code secrets `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN`.
+1. For a new database, create an empty PostgreSQL database; the Compose initialization mounts the current `schema.sql` and creates the complete current schema on the first volume initialization. For an existing database, take and verify a backup, then apply migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql` in order before deploying this coordinator version. Migration 002 assumes the matchmaking reservation table from the earlier schema already exists.
+2. Set every variable in `.env.example` to a fresh value. The six API tokens must be distinct random values of at least 32 UTF-8 bytes. `RECON_ADMISSION_HMAC_SECRET` is a separate shared 32+ byte secret. Never commit `.env` or paste secrets into GitHub issues or chat.
+3. Run `dotnet restore RECON.RecoveryCoordinator.csproj`, `dotnet publish RECON.RecoveryCoordinator.csproj -c Release -o publish`, then build the Docker image.
+4. Expose the service over HTTPS through a managed TLS load balancer or reverse proxy. Do not expose the container's plain HTTP port directly to the internet. Keep PostgreSQL private and persistent.
+5. Set `RECON_CHECKPOINT_API_URL` to the public HTTPS coordinator URL. Configure Cloud Code secrets `RECON_CHECKPOINT_API_URL`, `RECON_RECOVERY_LOOKUP_API_TOKEN`, `RECON_MATCHMAKING_API_URL`, `RECON_MATCHMAKING_API_TOKEN`, `RECON_EDGEGAP_JOURNAL_API_URL`, and `RECON_EDGEGAP_JOURNAL_API_TOKEN` as required by the respective scripts/modules. Keep both reconciliation tokens in an operator-only secret manager.
+
+
+## Existing-database migration order
+
+The Compose initialization script runs `schema.sql` only when PostgreSQL initializes a brand-new data volume. It does **not** upgrade an existing named volume. Before upgrading an existing environment:
+
+1. Stop coordinator writes or place the service in maintenance mode.
+2. Take a PostgreSQL backup and verify that it can be restored.
+3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, and `migrations/004_match_completion_and_edgegap_cleanup.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
+4. Start the new coordinator image and check `/healthz`, database connectivity, and the stop/reconciliation queues.
+5. Keep the prior image and backup until a restore drill has succeeded.
+
+For a local Compose deployment, run each migration from this directory using:
+```sh
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/002_matchmaking_reconciliation.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/003_edgegap_allocation_journal.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/004_match_completion_and_edgegap_cleanup.sql
+```
+These commands are intentionally explicit and ordered; do not blindly apply them to a fresh volume already initialized from the current full `schema.sql`.
+
+## Checkpoint durability boundary
+
+The current coordinator stores signed checkpoint envelopes in its PostgreSQL `recon_checkpoints` table. There is no separate S3/object-storage adapter configured in this repository. Production durability therefore depends on managed PostgreSQL persistence, automated backups, point-in-time recovery where available, private networking, and tested restore procedures. `RECON_CHECKPOINT_API_URL` points to this coordinator's HTTPS API; it is not an external object-store URL.
 
 ## Edgegap assumptions
 
