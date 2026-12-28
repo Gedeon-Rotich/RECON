@@ -120,3 +120,13 @@ The structural-collapse emitter can optionally spawn a small set of supplied fra
 - All fragment colliders are disabled before physics begins. These fragments therefore cannot block players, bullets or vehicles and do not replicate gameplay state.
 - Keep fragment prefabs low-poly, small and visually distinct from intact building parts. Leave the array empty to use dust/debris particle effects only.
 - The cap is per client emitter, so a busy firefight cannot create an unbounded debris population. This is a bounded instantiate/destroy implementation, not an object pool; profile allocation spikes on target Android devices before increasing the cap.
+
+
+## Staged destructible mesh overlays
+Add `RECONDestructibleVisualRegistry` to the gameplay presentation scene and configure one binding per destructible kind:
+- Stage 1, 2 and 3 overlay prefabs correspond to light, heavy and critical damage. Use cracked plaster, splintered wood, fractured concrete, bent metal or progressively shattered glass overlays.
+- The optional destroyed overlay prefab can represent a broken window frame, fractured wall face or other damaged-state detail. It is spawned when the server-replicated destruction sequence changes.
+- Each binding supports a local offset and rotation so overlays can be aligned to the supplied prop mesh.
+- Overlays are client-side, have colliders disabled, are removed when their Ghost disappears, and are subject to a scene-wide active-overlay cap (default 64).
+- Assign transparent/decal materials carefully for the active render pipeline. For wall holes, author a broken-state overlay mesh with an actual opening in its geometry; a flat decal cannot create a physical or visual opening by itself.
+- This stage overlays supplied art assets; it does not automatically fracture arbitrary meshes, hide the original Entities Graphics renderer, alter server collision, or generate wall geometry. The authoritative collider is still removed on server destruction. True intact-to-broken mesh replacement requires a separately authored renderer-state workflow and validation against the installed Entities Graphics package.

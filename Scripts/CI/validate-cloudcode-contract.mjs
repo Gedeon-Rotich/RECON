@@ -888,3 +888,17 @@ assert.ok(collapseFragmentAudio.includes("fragmentCollider.enabled = false") &&
 assert.ok(collapseFragmentAudio.includes("body.AddForce") &&
   collapseFragmentAudio.includes("body.AddTorque"),
   "Client debris fragments must receive a bounded visual impulse and spin");
+
+const destructibleVisualRegistry = readFileSync("Assets/Scripts/RECON/RECONDestructibleVisualRegistry.cs", "utf8");
+const destructibleVisualSystem = readFileSync("Assets/RECON/Entities/RECONClientDestructionPresentationSystem.cs", "utf8");
+assert.ok(destructibleVisualRegistry.includes("damageStagePrefabs") &&
+  destructibleVisualRegistry.includes("destroyedOverlayPrefab") &&
+  destructibleVisualRegistry.includes("maximumActiveOverlays"),
+  "Destructible visual registry must support staged damage overlays, destroyed variants and a bounded overlay budget");
+assert.ok(destructibleVisualRegistry.includes("collider.enabled = false") &&
+  destructibleVisualRegistry.includes("RemoveMissing"),
+  "Destructible overlays must be non-blocking and cleaned up when Ghosts disappear");
+assert.ok(destructibleVisualSystem.includes("PresentDamage(entity, prop.Kind") &&
+  destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind") &&
+  destructibleVisualSystem.includes("RemoveMissing(visibleDestructibles)"),
+  "Client destruction presentation must drive visual stages from replicated damage and destruction events");

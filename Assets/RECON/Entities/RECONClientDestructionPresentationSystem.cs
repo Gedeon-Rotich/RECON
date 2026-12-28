@@ -2,6 +2,7 @@ using Unity.Entities;
 using Unity.NetCode;
 using Unity.Transforms;
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace RECON.Entities
 {
@@ -11,6 +12,7 @@ namespace RECON.Entities
     public partial struct RECONClientDestructionPresentationSystem : ISystem
     {
         private const byte MaximumDamageStage = 3;
+        private readonly HashSet<Entity> visibleDestructibles = new HashSet<Entity>();
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<NetworkStreamInGame>();
@@ -18,12 +20,17 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (propRef, transform) in
-                     SystemAPI.Query<RefRW<RECONDestructible>, RefRO<LocalTransform>>())
+            visibleDestructibles.Clear();
+            foreach (var (propRef, transform, entity) in
+                     SystemAPI.Query<RefRW<RECONDestructible>, RefRO<LocalTransform>>()
+                         .WithEntityAccess())
             {
                 var prop = propRef.ValueRW;
                 var p = transform.ValueRO.Position;
                 var position = new Vector3(p.x, p.y, p.z);
+                var q = transform.ValueRO.Rotation.value;
+                var rotation = new Quaternion(q.x, q.y, q.z, q.w);
+                visibleDestructibles.Add(entity);
 
                 // Baseline on first observation so late joiners do not replay old damage.
                 if (!prop.ClientHasPresentedDamage)
@@ -40,6 +47,8 @@ namespace RECON.Entities
                     prop.ClientPresentedDamageSequence = prop.DamageSequence;
                     RECONWorldAudioEmitter.PlayPropDamageAt(
                         prop.SurfaceMaterial, prop.DamageStage, position);
+                    RECONDestructibleVisualRegistry.PresentDamage(entity, prop.Kind,
+                        prop.DamageStage, position, rotation, transform.ValueRO.Scale);
                 }
 
                 if (prop.IsDestroyed && prop.Kind != 4 &&
@@ -47,9 +56,12 @@ namespace RECON.Entities
                 {
                     prop.ClientPresentedSequence = prop.DestructionSequence;
                     RECONWorldAudioEmitter.PlayStructuralCollapseAt(prop.Kind, position);
+                    RECONDestructibleVisualRegistry.PresentDestroyed(entity, prop.Kind,
+                        position, rotation, transform.ValueRO.Scale);
                 }
                 propRef.ValueRW = prop;
             }
+            RECONDestructibleVisualRegistry.RemoveMissing(visibleDestructibles);
         }
     }
 }
