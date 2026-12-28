@@ -252,6 +252,7 @@ namespace RECON
                 {
                     operationInProgress = false;
                     hasConnectedThisMatch = true;
+                    automaticReconnectAttempts = 0;
                     SetState(RECONServerConnectionState.Connected, "Connected to the RECON match server.");
                     OnConnected?.Invoke();
                     monitorRoutine = StartCoroutine(MonitorActiveConnection());
@@ -290,7 +291,9 @@ namespace RECON
 
         private void ScheduleAutomaticReconnect()
         {
-            if (!automaticReconnectEnabled || intentionalDisconnect || !hasConnectedThisMatch ||
+            // Initial admission can race server startup/recovery too. Use the same
+            // bounded retry budget for initial join and post-connect transport recovery.
+            if (!automaticReconnectEnabled || intentionalDisconnect ||
                 lastAssignment == null || reconnectRoutine != null)
                 return;
 
@@ -303,7 +306,9 @@ namespace RECON
             }
 
             SetState(RECONServerConnectionState.Reconnecting,
-                "Connection lost. Preparing secure match recovery...");
+                hasConnectedThisMatch
+                    ? "Connection lost. Preparing secure match recovery..."
+                    : "Server is not ready yet. Retrying secure match admission...");
             reconnectRoutine = StartCoroutine(AutomaticReconnectRoutine());
         }
 
@@ -315,7 +320,7 @@ namespace RECON
                 Mathf.Max(1f, reconnectMaximumDelaySeconds));
             yield return new WaitForSecondsRealtime(delay);
 
-            if (intentionalDisconnect || !hasConnectedThisMatch || lastAssignment == null)
+            if (intentionalDisconnect || lastAssignment == null)
             {
                 reconnectRoutine = null;
                 yield break;
@@ -325,8 +330,8 @@ namespace RECON
             reconnectRoutine = null;
             OnReconnectAttemptStarted?.Invoke(automaticReconnectAttempts);
 
-            // ConnectToAssignmentAsync obtains a fresh, one-use credential from Cloud Code.
-            // A failed handshake schedules the next bounded attempt through the same path.
+            // This also handles the first join: every attempt obtains a fresh, one-use
+            // credential from Cloud Code, which re-resolves the active server generation.
             Task<bool> connectTask = ConnectToAssignmentAsync(lastAssignment);
             while (!connectTask.IsCompleted)
                 yield return null;

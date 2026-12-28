@@ -159,6 +159,14 @@ assert.match(connectionManager, /ScheduleAutomaticReconnect\(\)/,
   "Unexpected active-match transport loss must enter the bounded reconnect flow");
 assert.match(connectionManager, /ConnectToAssignmentAsync\(lastAssignment\)/,
   "Reconnect must reuse only the saved, verified match assignment");
+assert.match(connectionManager, /if \(!automaticReconnectEnabled \|\| intentionalDisconnect \|\|[\s\S]*lastAssignment == null/,
+  "Initial admission failures and post-connect losses must both enter the bounded retry path");
+assert.match(connectionManager, /if \(intentionalDisconnect \|\| lastAssignment == null\)/,
+  "Initial-join retries must not be cancelled merely because the player has not connected yet");
+assert.match(connectionManager, /Server is not ready yet\. Retrying secure match admission/,
+  "Initial join retries must communicate server startup/recovery waiting state");
+assert.match(connectionManager, /hasConnectedThisMatch = true;\s*automaticReconnectAttempts = 0;/,
+  "A successful connection must reset the bounded retry counter");
 assert.match(connectionManager, /CallModuleEndpointAsync<RECONAdmissionCredentialResponse>/,
   "Every reconnect must claim a fresh admission credential from Cloud Code");
 assert.match(connectionManager, /maximumAutomaticReconnectAttempts, 0, 2/,
