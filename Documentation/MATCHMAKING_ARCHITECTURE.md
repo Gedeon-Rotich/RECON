@@ -59,8 +59,9 @@ The game client must never call a provider's privileged allocation API. The serv
 5. The backend creates **one Matchmaker ticket containing every party member's authenticated player ID**. The party is one indivisible ticket, so its members are assigned together.
 6. Matchmaker groups compatible party tickets into a 100-player Battle Royale match and invokes the configured hosting allocation function.
 7. The Edgegap allocator deploys a dedicated server and returns the match allocation/connection information. Keep the allocator replaceable so GameLift can be integrated later.
-8. The backend publishes the ticket/match state to the party session. Every client sees the same state and can acknowledge the assignment.
-9. Each client joins the allocated match session/server using the Netcode for Entities network connection path. The dedicated server validates the expected player list before spawning anyone.
+8. The party host may publish the Matchmaker endpoint into member-visible party properties as a notification only. Those properties are not trusted as proof of allocation.
+9. Every client calls the authenticated Cloud Code `verifyAssignment` action. Cloud Code verifies the caller is still a party member, resolves the host-owned group ticket through the durable reservation, and reads the authoritative Matchmaker ticket status while impersonating the authenticated party host. It returns the endpoint only when the ticket is `Found` and its match ID and public IPv4/UDP port are valid.
+10. The client connects using only that verified endpoint and claims its own short-lived admission credential. The dedicated server validates the signed credential and the expected Matchmaker roster before spawning anyone.
 10. On cancel, the backend verifies the party leader and deletes the active ticket. If allocation has already completed, cancellation becomes a controlled leave/abort flow rather than pretending the ticket was still queued.
 
 ## Matchmaker queue proposal
@@ -138,7 +139,7 @@ The party session and match session are separate session types. A player can rem
 5. Deploy the `recon-br-100` Matchmaker queue and Android pool.
 6. Implement Cloud Code party validation, multi-player ticket creation, status, and cancellation.
 7. Add client calls and a visible queue timer/status to the lobby.
-8. Add assignment publication and reconnect handling.
+8. Add verified assignment retrieval for every party member, then reconnect handling.
 9. Test with 2–4 party clients, then load-test 100 players on dedicated infrastructure.
 10. If Edgegap cannot meet capacity, latency, or cost targets, implement the same allocation contract using GameLift.
 
