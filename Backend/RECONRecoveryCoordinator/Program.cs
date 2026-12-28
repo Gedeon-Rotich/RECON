@@ -750,6 +750,8 @@ app.MapPost("/v1/matches/{matchId}/participants", async (
         body.participants.Count is < 1 or > 100)
         return Results.BadRequest(new { error = "Invalid participant batch identity, timestamp or roster size." });
 
+    if (body.participants.Any(p => p is null))
+        return Results.BadRequest(new { error = "Participant rows cannot be null." });
     var ordered = body.participants.OrderBy(p => p.playerId, StringComparer.Ordinal).ToArray();
     if (ordered.Any(p => !SafeId(p.playerId) || p.squadId < 0 || p.squadId > 100 ||
         p.networkId < 0 || p.kills < 0 || p.kills > 100 ||

@@ -44,7 +44,7 @@ The Compose initialization script runs `schema.sql` only when PostgreSQL initial
 
 1. Stop coordinator writes or place the service in maintenance mode.
 2. Take a PostgreSQL backup and verify that it can be restored.
-3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, and `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`, and `migrations/005_match_participant_results.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
+3. Apply, in order, `migrations/002_matchmaking_reconciliation.sql`, `migrations/003_edgegap_allocation_journal.sql`, `migrations/004_match_completion_and_edgegap_cleanup.sql`, and `migrations/005_match_participant_results.sql`. Migration 002 assumes the base matchmaking reservation table is already present.
 4. Start the new coordinator image and check `/healthz` for process liveness, `/readyz` for database-backed readiness, and the stop/reconciliation queues.
 5. Keep the prior image and backup until a restore drill has succeeded.
 
@@ -53,6 +53,7 @@ For a local Compose deployment, run each migration from this directory using:
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/002_matchmaking_reconciliation.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/003_edgegap_allocation_journal.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/004_match_completion_and_edgegap_cleanup.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recon -d recon < migrations/005_match_participant_results.sql
 ```
 These commands are intentionally explicit and ordered; do not blindly apply them to a fresh volume already initialized from the current full `schema.sql`.
 
