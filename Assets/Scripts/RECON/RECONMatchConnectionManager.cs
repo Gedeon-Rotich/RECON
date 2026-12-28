@@ -83,9 +83,10 @@ namespace RECON
                 assignment.ExternalUdpPort < 1 || assignment.ExternalUdpPort > 65535)
                 return FailStart("The Matchmaker assignment is missing a valid match ID, server IP, or external UDP port.");
 
-            if (!IPAddress.TryParse(assignment.ServerIp.Trim(), out IPAddress parsedAddress) ||
+            if (!RECONPlacementHintProvider.TryParsePublicIPv4(assignment.ServerIp, out string normalizedAddress) ||
+                !IPAddress.TryParse(normalizedAddress, out IPAddress parsedAddress) ||
                 parsedAddress.AddressFamily != AddressFamily.InterNetwork)
-                return FailStart("The allocated server address must be a valid IPv4 address.");
+                return FailStart("The allocated server address must be a valid public IPv4 address.");
 
             operationInProgress = true;
             RECONConnectionCredentials.Clear();
