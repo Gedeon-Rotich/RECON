@@ -622,7 +622,8 @@ namespace RECON
                 armorText.text = "ARMOR  " + ecsSnapshot.Armor + " / " + ecsSnapshot.MaxArmor;
                 healthFill.fillAmount = ecsSnapshot.MaxHealth > 0 ? Mathf.Clamp01((float)ecsSnapshot.Health / ecsSnapshot.MaxHealth) : 0f;
                 armorFill.fillAmount = ecsSnapshot.MaxArmor > 0 ? Mathf.Clamp01((float)ecsSnapshot.Armor / ecsSnapshot.MaxArmor) : 0f;
-                UpdateCrosshair(ecsSnapshot.RecoilPitch, ecsSnapshot.IsAiming, ecsSnapshot.SelectedOptic);\n                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
+                UpdateCrosshair(ecsSnapshot.RecoilPitch, ecsSnapshot.IsAiming, ecsSnapshot.SelectedOptic);
+                ammoText.text = WeaponLabel(GetSelectedWeaponType(ecsSnapshot)) + "   " + ecsSnapshot.MagazineAmmo + " / " + ecsSnapshot.ReserveAmmo + (ecsSnapshot.IsReloading ? "   RELOADING" : "") + (ecsSnapshot.IsAiming ? "   ADS" : "") + "\n" + BuildSlotLine(ecsSnapshot) + "\n" + BuildAttachmentLine(ecsSnapshot);
                 combatText.text = "KILLS  " + ecsSnapshot.Kills + "   DAMAGE  " + Mathf.RoundToInt(ecsSnapshot.DamageDealt) + "\nKEYCARDS  " + BuildKeycardLine(ecsSnapshot.KeycardMask);
                 supplyDropText.text = ecsSnapshot.SupplyDropVisible
                     ? (ecsSnapshot.SupplyDropOpened ? "SUPPLY DROP OPENED  " :
@@ -709,7 +710,8 @@ namespace RECON
             }
             else
             {
-                UpdateCrosshair(0f, false, 0);\n                if (playerHealth != null)
+                UpdateCrosshair(0f, false, 0);
+                if (playerHealth != null)
                 {
                     bool lowHealth = playerHealth.MaxHealth > 0f && playerHealth.CurrentHealth > 0f &&
                         playerHealth.CurrentHealth <= playerHealth.MaxHealth * 0.25f;
@@ -747,8 +749,10 @@ namespace RECON
                 supplyDropText.text = string.Empty;
             }
 
-            if (!hasEcsSnapshot && battleRoyaleController != null &&
-                (matchManager == null || matchManager.CurrentGameMode == GameMode.BattleRoyale))
+            if (hasEcsSnapshot)
+                aliveText.text = "ALIVE  " + Mathf.Max(0, ecsSnapshot.AlivePlayers);
+            else if (battleRoyaleController != null &&
+                     (matchManager == null || matchManager.CurrentGameMode == GameMode.BattleRoyale))
                 aliveText.text = "ALIVE  " + battleRoyaleController.AlivePlayerCount;
             else
                 aliveText.text = "ALIVE  --";
