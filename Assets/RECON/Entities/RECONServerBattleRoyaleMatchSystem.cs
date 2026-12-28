@@ -33,8 +33,8 @@ namespace RECON.Entities
                 return;
 
             var query = SystemAPI.QueryBuilder()
-                .WithAll<RECONPlayerTag, RECONPlayerVitals, RECONMatchRuntime,
-                    RECONMatchConfig, GhostOwner>()
+                .WithAll<RECONPlayerTag, RECONPlayerVitals, RECONCombatStats,
+                    RECONMatchRuntime, RECONMatchConfig, GhostOwner>()
                 .Build();
 
             using var entities = query.ToEntityArray(Allocator.Temp);
