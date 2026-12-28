@@ -95,6 +95,15 @@ namespace RECON.Entities
         public bool FlashbangHeld;
         public bool ProximityMineHeld;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
+        public InputEvent AircraftJump;
+    }
+
+    /// <summary>Replicated aircraft insertion state. 0 ground, 1 aboard, 2 freefall, 3 parachute, 4 landed.</summary>
+    [System.Serializable]
+    public struct RECONAircraftPlayerState : IComponentData
+    {
+        [GhostField] public byte State;
+        [GhostField] public int DeploymentSequence;
     }
 
     /// <summary>Server-owned weapon tuning baked onto each player Ghost.</summary>
