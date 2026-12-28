@@ -22,6 +22,8 @@ namespace RECON
             public Animator animator;
             public int operatorId=int.MinValue, weaponSkinId=int.MinValue, weaponType=int.MinValue, parachuteId=int.MinValue;
             public bool parachuteVisible;
+            public int lastCoverTransitionSequence;
+            public bool hasCoverTransitionSequence;
             public Vector3 lastPosition;
             public bool hasLastPosition;
         }
@@ -42,30 +44,34 @@ namespace RECON
         [SerializeField] private string verticalSpeedParameter="VerticalSpeed";
         [SerializeField] private string groundedParameter="Grounded";
         [SerializeField] private string crouchedParameter="Crouched";
+        [SerializeField] private string inCoverParameter="InCover";
+        [SerializeField] private string coverTransitionParameter="CoverTransition";
         [SerializeField] private string aimingParameter="Aiming";
         [SerializeField] private string weaponTypeParameter="WeaponType";
         [SerializeField] private string parachuteParameter="Parachute";
 
         private readonly Dictionary<Entity,Instance> instances=new Dictionary<Entity,Instance>();
-        private int speedHash, verticalSpeedHash, groundedHash, crouchedHash, aimingHash, weaponTypeHash, parachuteHash;
+        private int speedHash, verticalSpeedHash, groundedHash, crouchedHash, inCoverHash, coverTransitionHash, aimingHash, weaponTypeHash, parachuteHash;
 
         private void Awake()
         {
             speedHash=Hash(speedParameter); verticalSpeedHash=Hash(verticalSpeedParameter);
             groundedHash=Hash(groundedParameter); crouchedHash=Hash(crouchedParameter);
+            inCoverHash=Hash(inCoverParameter); coverTransitionHash=Hash(coverTransitionParameter);
             aimingHash=Hash(aimingParameter); weaponTypeHash=Hash(weaponTypeParameter);
             parachuteHash=Hash(parachuteParameter);
         }
 
         public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,int parachuteId,
             bool parachuteVisible,bool crouched,bool grounded,bool aiming,float verticalSpeed,
-            float3 position,quaternion rotation,float scale)
+            bool inCover,int coverTransitionSequence,float3 position,quaternion rotation,float scale)
         {
             var operatorPrefab=Resolve(operatorSkins,operatorSkinId,0)??defaultOperatorPrefab;
             if(operatorPrefab==null){Remove(player);return;}
             if(!instances.TryGetValue(player,out var instance))
             {
-                instance=new Instance{root=new GameObject("RECON_PlayerVisual_"+player.Index)};
+                instance=new Instance{root=new GameObject("RECON_PlayerVisual_"+player.Index),
+                    lastCoverTransitionSequence=coverTransitionSequence,hasCoverTransitionSequence=true};
                 instances.Add(player,instance);
             }
             if(instance.model==null||instance.operatorId!=operatorSkinId)
@@ -86,7 +92,8 @@ namespace RECON
             instance.root.transform.SetPositionAndRotation(next,new Quaternion(rotation.value.x,rotation.value.y,rotation.value.z,rotation.value.w));
             float safeScale=math.isfinite(scale)&&scale>0.01f?scale:1f;
             instance.root.transform.localScale=Vector3.one*safeScale;
-            SyncAnimator(instance.animator,speed,verticalSpeed,grounded,crouched,aiming,weaponType,parachuteVisible);
+            SyncAnimator(instance,speed,verticalSpeed,grounded,crouched,aiming,weaponType,parachuteVisible,
+                inCover,coverTransitionSequence);
             SyncWeapon(instance,weaponSkinId,weaponType);
             SyncParachute(instance,parachuteId,parachuteVisible);
         }
@@ -127,13 +134,27 @@ namespace RECON
             foreach(var pair in instances)if(pair.Value.root!=null)Destroy(pair.Value.root);
             instances.Clear();
         }
-        private void SyncAnimator(Animator animator,float speed,float verticalSpeed,bool grounded,bool crouched,bool aiming,int weaponType,bool parachute)
+        private void SyncAnimator(Instance instance,float speed,float verticalSpeed,bool grounded,bool crouched,
+            bool aiming,int weaponType,bool parachute,bool inCover,int coverTransitionSequence)
         {
+            var animator=instance.animator;
             if(animator==null||!animator.isActiveAndEnabled)return;
             if(speedHash!=0)animator.SetFloat(speedHash,Mathf.Clamp(speed,0f,12f));
             if(verticalSpeedHash!=0)animator.SetFloat(verticalSpeedHash,Mathf.Clamp(verticalSpeed,-30f,20f));
             if(groundedHash!=0)animator.SetBool(groundedHash,grounded);
             if(crouchedHash!=0)animator.SetBool(crouchedHash,crouched);
+            if(inCoverHash!=0)animator.SetBool(inCoverHash,inCover);
+            if(instance.hasCoverTransitionSequence &&
+                instance.lastCoverTransitionSequence!=coverTransitionSequence)
+            {
+                instance.lastCoverTransitionSequence=coverTransitionSequence;
+                if(coverTransitionHash!=0)animator.SetTrigger(coverTransitionHash);
+            }
+            else if(!instance.hasCoverTransitionSequence)
+            {
+                instance.lastCoverTransitionSequence=coverTransitionSequence;
+                instance.hasCoverTransitionSequence=true;
+            }
             if(aimingHash!=0)animator.SetBool(aimingHash,aiming);
             if(weaponTypeHash!=0)animator.SetInteger(weaponTypeHash,Mathf.Clamp(weaponType,0,5));
             if(parachuteHash!=0)animator.SetBool(parachuteHash,parachute);
