@@ -100,8 +100,7 @@ namespace RECON.Entities
                 if (!vitals.IsEliminated && vitals.Health > 0)
                 {
                     if (flow.FlowState == EliminatedAwaitingSponsor ||
-                        flow.FlowState == AwaitingSoloAircraft ||
-                        flow.FlowState == ReturnSkyfall)
+                        flow.FlowState == AwaitingSoloAircraft)
                         flow.FlowState = Active;
                     flow.HasObservedElimination = false;
                     flowLookup[player] = flow;
