@@ -63,6 +63,10 @@ assert.match(cloudCode, /client-controlled and spoofable/,
 
 const placementProvider = readFileSync(
   "Assets/Scripts/RECON/Networking/RECONPlacementHintProvider.cs", "utf8");
+const placementBridge = readFileSync(
+  "Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
+const placementHud = readFileSync(
+  "Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 assert.match(placementProvider, /GetPlacementIPv4Async\(bool playerConsented\)/,
   "Placement hint collection must require explicit player consent");
 assert.match(placementProvider, /uri\.Scheme != Uri\.UriSchemeHttps/,
@@ -71,5 +75,17 @@ assert.match(placementProvider, /TryParsePublicIPv4/,
   "Placement hint provider must validate public IPv4 syntax");
 assert.match(placementProvider, /client-controlled and spoofable/,
   "Placement hint provider must prohibit identity/admission use");
+assert.match(placementBridge, /SetLocalPlacementConsentAsync\(bool consent\)/,
+  "Party bridge must expose explicit placement consent");
+assert.match(placementBridge, /GetPlacementIPv4Async\(true\)/,
+  "Placement IP may only be collected through the consent-gated provider");
+assert.match(placementBridge, /recon_placement_ip[\s\S]*VisibilityOptions\.Private/,
+  "Placement IP must be stored as private player data");
+assert.match(placementBridge, /ClearLocalPlacementHintPropertyAsync\(true\)/,
+  "Withdrawing consent must clear the hint and reset readiness");
+assert.match(placementHud, /ALLOW SERVER PLACEMENT/,
+  "Lobby must present an explicit placement-consent control");
+assert.match(placementHud, /WITHDRAW PLACEMENT CONSENT/,
+  "Lobby must allow placement consent withdrawal");
 
 console.log("RECON Cloud Code syntax/contract checks passed.");
