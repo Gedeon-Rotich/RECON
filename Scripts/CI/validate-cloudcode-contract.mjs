@@ -1,4 +1,5 @@
 // Static contract guard for the Unity client and trusted Cloud Code entry point.
+// Includes active-match reconnect, lease, snapshot, and safe-restore invariants.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
