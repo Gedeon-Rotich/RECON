@@ -12,6 +12,9 @@ namespace RECON.Entities
         [GhostField] public int MaxHealth;
         [GhostField] public bool IsDestroyed;
         [GhostField] public int DestructionSequence;
+        [GhostField] public int SurfaceMaterial; // 0 concrete, 1 wood, 2 glass, 3 metal
+        [GhostField] public int DamageSequence;
+        [GhostField] public byte DamageStage; // 0 pristine, 1 light, 2 heavy, 3 critical
         [GhostField] public float BlastRadius;
         [GhostField] public int BlastDamage;
         [GhostField] public float ChainReactionRadius;
@@ -20,6 +23,8 @@ namespace RECON.Entities
         [GhostField] public int RequiredKeycard; // 0 none, 1 blue, 2 red, 3 gold
         [GhostField] public float DespawnRemaining;
         public int ClientPresentedSequence;
+        public int ClientPresentedDamageSequence;
+        public bool ClientHasPresentedDamage;
     }
 
     /// <summary>
@@ -30,6 +35,7 @@ namespace RECON.Entities
     public sealed class RECONDestructibleAuthoring : MonoBehaviour
     {
         [SerializeField, Range(1, 4)] private int kind = 1;
+        [SerializeField, Range(0, 3)] private int surfaceMaterial;
         [SerializeField, Min(1)] private int health = 150;
         [SerializeField, Min(1f)] private float blastRadius = 8f;
         [SerializeField, Min(1)] private int blastDamage = 100;
@@ -45,6 +51,7 @@ namespace RECON.Entities
                 AddComponent(entity, new RECONDestructible
                 {
                     Kind = Mathf.Clamp(authoring.kind, 1, 4),
+                    SurfaceMaterial = Mathf.Clamp(authoring.surfaceMaterial, 0, 3),
                     Health = Mathf.Max(1, authoring.health),
                     MaxHealth = Mathf.Max(1, authoring.health),
                     BlastRadius = Mathf.Max(1f, authoring.blastRadius),

@@ -814,3 +814,19 @@ assert.ok(buildingInterior.includes("RECONDestructibleAuthoring") &&
 assert.ok(buildingInterior.includes("PrefabUtility.InstantiatePrefab") &&
   buildingInterior.includes("PlaceFurniture"),
   "Building shell and furniture must be built from supplied prefabs");
+
+const destructibleAuthoring = readFileSync("Assets/RECON/Entities/RECONDestructibleAuthoring.cs", "utf8");
+const destructibleWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+const destructiblePresentation = readFileSync("Assets/RECON/Entities/RECONClientDestructionPresentationSystem.cs", "utf8");
+const worldAudio = readFileSync("Assets/Scripts/RECON/RECONWorldAudioEmitter.cs", "utf8");
+assert.ok(destructibleAuthoring.includes("SurfaceMaterial") && destructibleAuthoring.includes("DamageSequence") &&
+  destructibleAuthoring.includes("DamageStage"),
+  "Destructible Ghost must replicate surface material and damage progression");
+assert.ok(destructibleWeapon.includes("prop.DamageSequence++") && destructibleWeapon.includes("prop.DamageStage"),
+  "Only accepted server weapon hits may advance prop damage state");
+assert.ok(destructiblePresentation.includes("ClientHasPresentedDamage") &&
+  destructiblePresentation.includes("PlayPropDamageAt"),
+  "Client must baseline replicated damage counters and present material impacts without replaying old events");
+assert.ok(worldAudio.includes("materialDamageClips") && worldAudio.includes("damageStageVfxPrefabs") &&
+  worldAudio.includes("PlayPropDamageAt"),
+  "World audio emitter must support configurable material-specific impact audio and staged damage effects");

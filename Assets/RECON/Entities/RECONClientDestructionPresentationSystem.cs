@@ -10,6 +10,7 @@ namespace RECON.Entities
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial struct RECONClientDestructionPresentationSystem : ISystem
     {
+        private const byte MaximumDamageStage = 3;
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<NetworkStreamInGame>();
@@ -21,15 +22,33 @@ namespace RECON.Entities
                      SystemAPI.Query<RefRW<RECONDestructible>, RefRO<LocalTransform>>())
             {
                 var prop = propRef.ValueRW;
-                if (!prop.IsDestroyed || prop.Kind == 4 ||
-                    prop.ClientPresentedSequence == prop.DestructionSequence)
-                    continue;
-
-                prop.ClientPresentedSequence = prop.DestructionSequence;
-                propRef.ValueRW = prop;
                 var p = transform.ValueRO.Position;
-                RECONWorldAudioEmitter.PlayDestructionAt(
-                    prop.Kind, new Vector3(p.x, p.y, p.z));
+                var position = new Vector3(p.x, p.y, p.z);
+
+                // Baseline on first observation so late joiners do not replay old damage.
+                if (!prop.ClientHasPresentedDamage)
+                {
+                    prop.ClientHasPresentedDamage = true;
+                    prop.ClientPresentedDamageSequence = prop.DamageSequence;
+                    prop.ClientPresentedSequence = prop.DestructionSequence;
+                    propRef.ValueRW = prop;
+                    continue;
+                }
+
+                if (prop.DamageSequence != prop.ClientPresentedDamageSequence)
+                {
+                    prop.ClientPresentedDamageSequence = prop.DamageSequence;
+                    RECONWorldAudioEmitter.PlayPropDamageAt(
+                        prop.SurfaceMaterial, prop.DamageStage, position);
+                }
+
+                if (prop.IsDestroyed && prop.Kind != 4 &&
+                    prop.ClientPresentedSequence != prop.DestructionSequence)
+                {
+                    prop.ClientPresentedSequence = prop.DestructionSequence;
+                    RECONWorldAudioEmitter.PlayDestructionAt(prop.Kind, position);
+                }
+                propRef.ValueRW = prop;
             }
         }
     }

@@ -67,3 +67,17 @@ Run **RECON → World → Generate Enterable Building** in the Unity Editor.
 For server-authoritative doors, the door prefab must be authored as a Netcode Ghost with the correct physics collider and `RECONDestructibleAuthoring` configured as kind 2. The server door system validates interaction distance, match state, player survival and keycard requirements. A visual door prefab without that Ghost/collider setup is decorative only.
 
 This is a modular layout starter, not an architectural solver: inspect wall pivots and segment dimensions, ensure the door opening aligns, add interior navigation and lighting, and validate stair traversal. Furniture is placed with simple random positions; manually refine clipping and gameplay cover. No finished building art or interior assets are included.
+
+
+## Material-specific environmental damage
+Destructible Ghost prefabs now expose a replicated surface material:
+- `0`: concrete
+- `1`: wood
+- `2`: glass
+- `3`: metal
+
+Every accepted server-side weapon hit advances a damage sequence and computes a damage stage from remaining structural health (light, heavy, critical). Client presentation baselines counters on first observation to avoid replaying historical damage effects after a late join. Configure the scene's `RECONWorldAudioEmitter` with four matching impact clips and three optional staged crack/deformation VFX prefabs.
+
+The existing destruction sequence still owns the final break event; windows use the window-break audio/VFX slot, while other structures use the structure-break slot. Effects are client-only and do not modify health, collision or match outcomes.
+
+Important limitations: staged effects are currently spawned at the Ghost root, not the precise ray-hit point; the server does not yet replicate a surface normal or per-hit contact position. A stage event is sequence-based, so multiple hits between network snapshots may be represented by the latest stage only. Glass shard physics, debris pooling, material-specific penetration, persistent damaged meshes and structural collapse simulation are not implemented. Supply lightweight, short-lived VFX suitable for Android.

@@ -41,6 +41,10 @@ namespace RECON
         [SerializeField] private GameObject windowBreakVfxPrefab;
         [SerializeField] private AudioClip structureBreakClip;
         [SerializeField] private GameObject structureBreakVfxPrefab;
+        [Header("Material Damage Presentation (0 concrete, 1 wood, 2 glass, 3 metal)")]
+        [SerializeField] private AudioClip[] materialDamageClips = new AudioClip[4];
+        [SerializeField] private GameObject[] damageStageVfxPrefabs = new GameObject[3];
+        [SerializeField, Min(0.1f)] private float damageStageVfxLifetime = 1.25f;
 
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
@@ -210,6 +214,24 @@ namespace RECON
             if (prefab == null) return;
             GameObject effect = Instantiate(prefab, worldPosition, Quaternion.identity);
             Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
+        }
+
+        /// <summary>Plays a local material-specific impact and optional crack/deformation stage effect.</summary>
+        public static void PlayPropDamageAt(int surfaceMaterial, int damageStage, Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            int material = Mathf.Clamp(surfaceMaterial, 0, 3);
+            int stage = Mathf.Clamp(damageStage, 0, 3);
+            AudioClip clip = instance.materialDamageClips != null &&
+                material < instance.materialDamageClips.Length
+                ? instance.materialDamageClips[material] : null;
+            instance.PlayAt(clip, worldPosition);
+            if (stage <= 0 || instance.damageStageVfxPrefabs == null ||
+                stage > instance.damageStageVfxPrefabs.Length) return;
+            GameObject prefab = instance.damageStageVfxPrefabs[stage - 1];
+            if (prefab == null) return;
+            GameObject effect = Instantiate(prefab, worldPosition, Quaternion.identity);
+            Destroy(effect, Mathf.Max(0.1f, instance.damageStageVfxLifetime));
         }
 
         private static AudioClip GetWeaponClip(AudioClip[] clips, int weaponType)

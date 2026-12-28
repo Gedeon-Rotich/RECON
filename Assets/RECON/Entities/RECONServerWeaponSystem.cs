@@ -227,22 +227,20 @@ namespace RECON.Entities
                                     {
                                         prop.Health = math.max(0, prop.Health -
                                             math.max(1, (int)math.round(weaponConfig.Damage)));
+                                        prop.DamageSequence++;
+                                        float remaining = prop.MaxHealth > 0
+                                            ? (float)prop.Health / prop.MaxHealth : 0f;
+                                        prop.DamageStage = remaining <= 0.15f ? (byte)3 :
+                                            remaining <= 0.40f ? (byte)2 :
+                                            remaining < 1f ? (byte)1 : (byte)0;
                                         if (prop.Health == 0)
                                         {
                                             prop.IsDestroyed = true;
                                             prop.DestructionSequence++;
                                             if (prop.Kind != 4)
-                                            {
                                                 prop.DespawnRemaining = 0.65f;
-                                                SystemAPI.SetComponent(hitEntity, prop);
-                                            }
-                                            else
-                                                SystemAPI.SetComponent(hitEntity, prop);
                                         }
-                                        else
-                                        {
-                                            SystemAPI.SetComponent(hitEntity, prop);
-                                        }
+                                        SystemAPI.SetComponent(hitEntity, prop);
                                     }
                                 }
                                 // A separately baked child hitbox points back to its owning player Ghost.
