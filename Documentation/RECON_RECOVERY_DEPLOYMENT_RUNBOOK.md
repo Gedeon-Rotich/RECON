@@ -63,3 +63,8 @@ For a new empty database volume, the current `schema.sql` initializes the full s
 9. Verify stop/reconciliation queues, PostgreSQL backups, restore drills and operator audit trails.
 
 Do not enable production recovery until a real failure drill demonstrates that clients can resume the same match from the replacement server. A successful source build or CI run is not evidence of live Edgegap recovery.
+
+
+## Seasonal leaderboard client deployment
+
+Deploy the updated RECONAdmissionCredentialModule containing GetSeasonLeaderboard alongside the existing authenticated match-history function. Cloud Code Secret Manager must contain RECON_CHECKPOINT_API_URL and RECON_RECOVERY_LOOKUP_API_TOKEN. The Unity lobby exposes the leaderboard screen with Solo, Duo and Squad categories. Until a trusted display-name source is integrated, rows show shortened authenticated Player IDs. The coordinator migration 006 must be applied before enabling the screen against a production database.

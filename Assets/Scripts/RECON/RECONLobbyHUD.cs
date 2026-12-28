@@ -16,6 +16,7 @@ namespace RECON
         [SerializeField] private RECONMultiplayerServicesBridge multiplayerServices;
 
         private RECONPlayerProfileHUD profileHUD;
+        private RECONLeaderboardHUD leaderboardHUD;
         private Text titleText;
         private Text statusText;
         private Text partyText;
@@ -49,6 +50,9 @@ namespace RECON
             profileHUD = GetComponent<RECONPlayerProfileHUD>();
             if (profileHUD == null)
                 profileHUD = gameObject.AddComponent<RECONPlayerProfileHUD>();
+            leaderboardHUD = GetComponent<RECONLeaderboardHUD>();
+            if (leaderboardHUD == null)
+                leaderboardHUD = gameObject.AddComponent<RECONLeaderboardHUD>();
 
             if (lobbyManager != null && characterSelectionManager != null)
                 lobbyManager.SetCharacterSelectionManager(characterSelectionManager);
@@ -129,6 +133,7 @@ namespace RECON
             titleText = CreateText(root, "RECON // DEPLOYMENT LOBBY", 32, 64);
             HorizontalLayoutGroup profileRow = CreateRow(root, 48);
             CreateButton(profileRow.transform, "PLAYER PROFILE / MATCH HISTORY", OnOpenPlayerProfile);
+            CreateButton(profileRow.transform, "SEASON LEADERBOARDS", OnOpenLeaderboards);
             statusText = CreateText(root, "STATE: MAIN MENU", 19, 38);
             partyText = CreateText(root, "SQUAD", 22, 180);
             operatorText = CreateText(root, "OPERATOR: NONE", 20, 38);
@@ -305,7 +310,19 @@ namespace RECON
         private void OnOpenPlayerProfile()
         {
             if (profileHUD != null)
+            {
+                if (leaderboardHUD != null) leaderboardHUD.SetVisible(false);
                 profileHUD.Toggle();
+            }
+        }
+
+        private void OnOpenLeaderboards()
+        {
+            if (leaderboardHUD != null)
+            {
+                if (profileHUD != null) profileHUD.SetVisible(false);
+                leaderboardHUD.Toggle();
+            }
         }
 
         private async void OnCreateOnlineParty()

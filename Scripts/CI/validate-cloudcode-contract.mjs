@@ -567,6 +567,26 @@ assert.match(historyModuleSource, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_C
 const historyFunction = historyModuleSource.slice(historyModuleSource.indexOf('[CloudCodeFunction("GetMyMatchHistory")'), historyModuleSource.indexOf("private static bool IsSafePlayerId"));
 assert.doesNotMatch(historyFunction, /string playerId|playerId\s*,/,
   "History function must not accept a caller-selected player ID");
+const leaderboardModuleSource = readFileSync("CloudCode/RECONMatchmaking/RECONAdmissionCredentialModule.cs", "utf8");
+assert.match(leaderboardModuleSource, /CloudCodeFunction\("GetSeasonLeaderboard"\)/,
+  "Seasonal leaderboard must be exposed through Cloud Code");
+assert.match(leaderboardModuleSource, /GetSeasonLeaderboard\([\s\S]*IExecutionContext context[\s\S]*IGameApiClient gameApiClient[\s\S]*string category[\s\S]*string season/,
+  "Leaderboard environment and caller must come from authenticated execution context");
+assert.match(leaderboardModuleSource, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_CHECKPOINT_API_URL[\s\S]*\/v1\/leaderboards\//,
+  "Cloud Code must proxy leaderboard reads using the private lookup token");
+const leaderboardClient = readFileSync("Assets/Scripts/RECON/RECONLeaderboardClient.cs", "utf8");
+assert.match(leaderboardClient, /CallModuleEndpointAsync<RECONSeasonLeaderboardResponse>[\s\S]*GetSeasonLeaderboard/,
+  "Unity leaderboard client must call the authenticated Cloud Code endpoint");
+assert.match(leaderboardClient, /category != "solo"[\s\S]*category != "duo"[\s\S]*category != "squad"/,
+  "Unity client must restrict categories to Solo, Duo and Squad");
+const leaderboardHud = readFileSync("Assets/Scripts/RECON/RECONLeaderboardHUD.cs", "utf8");
+assert.match(leaderboardHud, /SOLO[\s\S]*DUO[\s\S]*SQUAD[\s\S]*LoadAsync/,
+  "Leaderboard UI must support all three categories and load selected standings");
+assert.match(leaderboardHud, /playerId\.Substring\(0,12\)/,
+  "Leaderboard UI must show a bounded account identifier until display-name resolution exists");
+const lobbyLeaderboard = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+assert.match(lobbyLeaderboard, /SEASON LEADERBOARDS[\s\S]*OnOpenLeaderboards[\s\S]*leaderboardHUD\.Toggle/,
+  "Lobby must expose the seasonal leaderboard screen");
 const historyClient = readFileSync("Assets/Scripts/RECON/RECONMatchHistoryClient.cs", "utf8");
 assert.match(historyClient, /CallModuleEndpointAsync<RECONPlayerMatchHistoryResponse>[\s\S]*moduleName, endpointName, args/,
   "The Unity client must call the authenticated Cloud Code history module");

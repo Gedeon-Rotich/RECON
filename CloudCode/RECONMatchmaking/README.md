@@ -77,3 +77,8 @@ The heartbeat system, Cloud Code lookup and client reconnect flow are source int
 ## Verified assignment handoff
 
 The party host can publish a member-visible endpoint property to notify squad members that a match was found. Treat those properties as an untrusted notification only. Every client must call the `verifyAssignment` action before connecting. The action confirms current party membership, reads the host-owned ticket ID from the trusted reservation coordinator, retrieves Matchmaker status using the party host's authenticated player ID, and returns the endpoint only when Matchmaker reports `Found` for the same match ID with a valid public IPv4 and UDP port. The client connects only to that returned endpoint and then claims its own admission credential. Never remove this verification step or treat party-session properties as proof of server allocation.
+
+
+## Authenticated seasonal leaderboard client
+
+The module exposes GetSeasonLeaderboard(category, season). It requires an authenticated Unity player, derives environment from the execution context, accepts only solo/duo/squad and UTC YYYY-MM, and reads RECON_RECOVERY_LOOKUP_API_TOKEN plus RECON_CHECKPOINT_API_URL from Secret Manager. The lookup token is sent only server-to-server. It validates returned category, environment, season and a maximum of 100 rows. The response contains stable Player IDs, not display names; the game must not invent names. The Unity lobby leaderboard UI calls this module endpoint and offers Solo, Duo and Squad tabs.

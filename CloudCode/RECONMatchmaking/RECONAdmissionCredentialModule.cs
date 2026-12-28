@@ -267,6 +267,55 @@ namespace RECONAdmission
             }
         }
 
+
+        [CloudCodeFunction("GetSeasonLeaderboard")]
+        public async Task<RECONSeasonLeaderboardResponse> GetSeasonLeaderboard(
+            IExecutionContext context, IGameApiClient gameApiClient, string category, string season)
+        {
+            if (string.IsNullOrWhiteSpace(context.PlayerId) || string.IsNullOrWhiteSpace(context.EnvironmentId))
+                throw new Exception("An authenticated Unity player and environment are required.");
+            category = (category ?? string.Empty).Trim().ToLowerInvariant();
+            if (category != "solo" && category != "duo" && category != "squad")
+                throw new Exception("Choose Solo, Duo or Squad.");
+            season = (season ?? string.Empty).Trim();
+            if (season.Length != 7 || season[4] != '-' ||
+                !int.TryParse(season.Substring(0, 4), out var year) ||
+                !int.TryParse(season.Substring(5, 2), out var month) ||
+                year < 2026 || month < 1 || month > 12 ||
+                season != year.ToString("D4") + "-" + month.ToString("D2"))
+                throw new Exception("Season must use UTC YYYY-MM format.");
+
+            var tokenSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_RECOVERY_LOOKUP_API_TOKEN");
+            var baseUrlSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_URL");
+            string token = tokenSecret == null ? null : tokenSecret.Value;
+            string baseUrl = baseUrlSecret == null ? null : baseUrlSecret.Value;
+            if (string.IsNullOrWhiteSpace(token) || Encoding.UTF8.GetByteCount(token) < 32 ||
+                !Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
+                baseUri.Scheme != Uri.UriSchemeHttps)
+                throw new Exception("Season leaderboard access is not configured in Cloud Code Secret Manager.");
+
+            string url = baseUri.AbsoluteUri.TrimEnd('/') + "/v1/leaderboards/" +
+                Uri.EscapeDataString(category) + "?environmentId=" +
+                Uri.EscapeDataString(context.EnvironmentId) + "&season=" + Uri.EscapeDataString(season);
+            using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using (var response = await Http.SendAsync(request))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new Exception("Season leaderboard is temporarily unavailable. Please try again.");
+                    string json = await response.Content.ReadAsStringAsync();
+                    var board = JsonSerializer.Deserialize<RECONSeasonLeaderboardResponse>(json,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (board == null || board.entries == null || board.entries.Count > 100 ||
+                        board.category != category || board.environmentId != context.EnvironmentId ||
+                        board.season != season)
+                        throw new Exception("Leaderboard service returned an invalid or mismatched board.");
+                    return board;
+                }
+            }
+        }
+
         private static bool IsSafePlayerId(string value)
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length > 64) return false;
@@ -284,6 +333,28 @@ namespace RECONAdmission
         }
     }
 
+
+
+    public sealed class RECONSeasonLeaderboardResponse
+    {
+        public string category { get; set; }
+        public string environmentId { get; set; }
+        public string season { get; set; }
+        public string rankingPolicy { get; set; }
+        public List<RECONSeasonLeaderboardEntry> entries { get; set; }
+    }
+
+    public sealed class RECONSeasonLeaderboardEntry
+    {
+        public int rank { get; set; }
+        public string playerId { get; set; }
+        public int matchesPlayed { get; set; }
+        public int victories { get; set; }
+        public int topFive { get; set; }
+        public int totalKills { get; set; }
+        public double averagePlacement { get; set; }
+        public double damageDealt { get; set; }
+    }
 
     public sealed class RECONPlayerMatchHistoryResponse
     {
