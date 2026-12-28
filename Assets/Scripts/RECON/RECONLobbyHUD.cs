@@ -138,7 +138,7 @@ namespace RECON
             CreateButton(onlineActionRow.transform, "LEAVE ONLINE PARTY", OnLeaveOnlineParty);
             HorizontalLayoutGroup reconnectRow = CreateRow(root, 48);
             reconnectPartyButton = CreateButton(
-                reconnectRow.transform, "RECONNECT SAVED PARTY", OnReconnectSavedParty);
+                reconnectRow.transform, "RECONNECT SAVED PARTY", OnReconnectParty);
 
             HorizontalLayoutGroup joinRow = CreateRow(root, 52);
             joinCodeInput = CreateInputField(joinRow.transform, "Enter invite code");
@@ -261,7 +261,10 @@ namespace RECON
             bool hasOnlineParty = multiplayerServices != null && multiplayerServices.HasPartySession;
             if (reconnectPartyButton != null)
                 reconnectPartyButton.interactable = multiplayerServices != null &&
-                    multiplayerServices.HasSavedPartySession && !hasOnlineParty && !multiplayerServices.IsBusy;
+                    (hasOnlineParty || multiplayerServices.HasSavedPartySession) && !multiplayerServices.IsBusy;
+            if (reconnectPartyButton != null)
+                reconnectPartyButton.GetComponentInChildren<Text>().text = hasOnlineParty
+                    ? "RECONNECT PARTY" : "RECONNECT SAVED PARTY";
             bool placementConsented = hasOnlineParty && multiplayerServices.HasLocalPlacementConsent;
             placementConsentButton.interactable = hasOnlineParty && !multiplayerServices.IsBusy;
             placementConsentButton.GetComponentInChildren<Text>().text = placementConsented
@@ -386,11 +389,11 @@ namespace RECON
             Refresh();
         }
 
-        private async void OnReconnectSavedParty()
+        private async void OnReconnectParty()
         {
             if (multiplayerServices == null)
                 return;
-            await multiplayerServices.TryReconnectToSavedPartyAsync();
+            await multiplayerServices.TryReconnectPartyAsync();
             Refresh();
         }
 
