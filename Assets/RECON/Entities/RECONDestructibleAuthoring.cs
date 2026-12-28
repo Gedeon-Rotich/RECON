@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.NetCode;
 using UnityEngine;
 
@@ -62,7 +63,7 @@ namespace RECON.Entities
                     Kind = Mathf.Clamp(authoring.kind, 1, 4),
                     SurfaceMaterial = Mathf.Clamp(authoring.surfaceMaterial, 0, 3),
                     PenetrationResistance = Mathf.Max(0.05f, authoring.penetrationResistance),
-                    WeakPointLocalCenter = authoring.weakPointLocalCenter,
+                    WeakPointLocalCenter = new float3(authoring.weakPointLocalCenter.x, authoring.weakPointLocalCenter.y, authoring.weakPointLocalCenter.z),
                     WeakPointRadius = Mathf.Max(0f, authoring.weakPointRadius),
                     WeakPointDamageMultiplier = Mathf.Max(1f, authoring.weakPointDamageMultiplier),
                     Health = Mathf.Max(1, authoring.health),
