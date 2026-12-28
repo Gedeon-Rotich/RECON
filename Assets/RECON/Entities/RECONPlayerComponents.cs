@@ -385,6 +385,7 @@ namespace RECON.Entities
                 {
                     Health = Mathf.Max(1, authoring.startingHealth),
                     MaxHealth = Mathf.Max(1, authoring.startingHealth),
+                    MatchCash = 0,
                     Armor = Mathf.Clamp(authoring.startingArmor, 0, Mathf.Max(0, authoring.maximumArmor)),
                     MaxArmor = Mathf.Max(0, authoring.maximumArmor),
                     IsEliminated = false
