@@ -338,4 +338,15 @@ assert.match(cashHudSnapshot, /MatchCash = health\.MatchCash/,
 assert.match(cashHud, /MATCH CASH[\s\S]*ecsSnapshot\.MatchCash/,
   "The gameplay HUD must display match-only cash separately from lobby currency");
 
-console.log("RECON Cloud Code, party recovery, capacity, and match-cash contract checks passed.");
+
+const recommissionArena = readFileSync("Assets/RECON/Entities/RECONRecommissionArenaAuthoring.cs", "utf8");
+assert.match(recommissionArena, /RECONRecommissionArenaConfig/,
+  "Recommission must have a baked dedicated arena configuration");
+assert.match(recommissionArena, /PlayerOneSpawn[\\s\\S]*PlayerTwoSpawn[\\s\\S]*DuelTimeLimitSeconds/,
+  "Recommission arena must define two duel spawn points and a duel time limit");
+assert.match(recommissionArena, /ReturnAboveAircraftMeters[\\s\\S]*ReturnAboveEliminationMeters/,
+  "Recommission victory redeployment must be configured above aircraft altitude and the prior elimination position");
+assert.match(recommissionArena, /spawnOne, spawnTwo[\\s\\S]*minimumSeparation/,
+  "Recommission arena baking must reject overlapping duel spawn points");
+
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, and Recommission arena contract checks passed.");
