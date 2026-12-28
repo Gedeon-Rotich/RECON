@@ -606,7 +606,7 @@ public sealed class RecoveryDatabaseIntegrationTests
         }
 
         await using (var retry = new NpgsqlCommand("""
-            UPDATE recon_edgegap_stop_queue SET attempts=attempts+1, last_error='temporary provider error'
+            UPDATE recon_edgegap_stop_queue SET attempts=attempts+1, last_error='temporary provider error', next_attempt_at_utc=now() + interval '3 seconds'
             WHERE deployment_id=@d AND status='pending'
             """, connection))
         {
