@@ -81,14 +81,8 @@ public sealed class RECONEdgegapAllocator(
                 journalUri.Scheme != Uri.UriSchemeHttps)
                 return new AllocateResponse(AllocateStatus.Error) { Message = "The trusted allocation journal URL must use HTTPS." };
 
-            var playerIps = ExtractPublicPlayerIps(request.MatchmakingResults.MatchProperties);
-            if (playerIps.Count == 0)
-                return new AllocateResponse(AllocateStatus.Error)
-                {
-                    Message = "No valid public player_ip placement hints were present. Allocation is stopped rather than deploying to a fabricated location."
-                };
-            if (playerIps.Count > MaxPlayers)
-                return new AllocateResponse(AllocateStatus.Error) { Message = "Match roster exceeds the configured 100-player limit." };
+            if (!TryExtractPublicPlayerIps(request.MatchmakingResults.MatchProperties, out var playerIps, out var rosterError))
+                return new AllocateResponse(AllocateStatus.Error) { Message = rosterError };
 
             var canonicalRoster = string.Join("\n", playerIps.Select(ip => ip.ToString()).OrderBy(ip => ip, StringComparer.Ordinal));
             rosterHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRoster))).ToLowerInvariant();
@@ -322,47 +316,92 @@ public sealed class RECONEdgegapAllocator(
         return secret.Value;
     }
 
-    private static List<IPAddress> ExtractPublicPlayerIps(Dictionary<string, object> properties)
+    private static bool TryExtractPublicPlayerIps(
+        Dictionary<string, object> properties,
+        out List<IPAddress> playerIps,
+        out string error)
     {
-        var result = new HashSet<string>(StringComparer.Ordinal);
+        playerIps = new List<IPAddress>();
+        error = "Matchmaker did not provide a complete player placement roster.";
+
         if (!properties.TryGetValue("Players", out var playersObject) || playersObject == null)
-            return new List<IPAddress>();
+            return false;
 
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(playersObject));
         if (document.RootElement.ValueKind != JsonValueKind.Array)
-            return new List<IPAddress>();
+            return false;
 
-        foreach (var player in document.RootElement.EnumerateArray())
+        var players = document.RootElement;
+        if (players.GetArrayLength() == 0)
         {
-            if (!player.TryGetProperty("CustomData", out var custom) &&
-                !player.TryGetProperty("customData", out custom))
-                continue;
-            if (custom.ValueKind != JsonValueKind.Object ||
+            error = "Matchmaker returned an empty player roster; allocation is refused.";
+            return false;
+        }
+        if (players.GetArrayLength() > MaxPlayers)
+        {
+            error = "Match roster exceeds the configured 100-player limit.";
+            return false;
+        }
+
+        var index = 0;
+        foreach (var player in players.EnumerateArray())
+        {
+            index++;
+            if (player.ValueKind != JsonValueKind.Object ||
+                (!player.TryGetProperty("CustomData", out var custom) &&
+                 !player.TryGetProperty("customData", out custom)) ||
+                custom.ValueKind != JsonValueKind.Object ||
                 !custom.TryGetProperty("player_ip", out var ipElement) ||
                 ipElement.ValueKind != JsonValueKind.String)
-                continue;
+            {
+                error = "Player " + index + " has no valid consented player_ip placement hint; the complete roster is required.";
+                playerIps.Clear();
+                return false;
+            }
 
             var value = ipElement.GetString();
             if (!IPAddress.TryParse(value, out var ip) ||
                 ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
-                IPAddress.IsLoopback(ip) || IsPrivateOrReserved(ip))
-                continue;
+                !IsPublicIpv4(ip))
+            {
+                error = "Player " + index + " has an invalid or non-public IPv4 placement hint; allocation is refused.";
+                playerIps.Clear();
+                return false;
+            }
 
-            result.Add(ip.ToString());
+            // Keep one placement entry per player. Multiple players can legitimately share
+            // one public NAT address; deduplicating IPs would shrink the Edgegap user roster.
+            playerIps.Add(ip);
         }
 
-        return result.Select(IPAddress.Parse).ToList();
+        error = string.Empty;
+        return true;
     }
 
-    private static bool IsPrivateOrReserved(IPAddress address)
+    private static bool IsPublicIpv4(IPAddress address)
     {
-        var bytes = address.GetAddressBytes();
-        return bytes[0] == 10 ||
-               bytes[0] == 127 ||
-               (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-               (bytes[0] == 192 && bytes[1] == 168) ||
-               (bytes[0] == 169 && bytes[1] == 254) ||
-               bytes[0] == 0 || bytes[0] >= 224;
+        var b = address.GetAddressBytes();
+        if (b.Length != 4)
+            return false;
+
+        // Reject non-global, private, loopback, link-local, shared, documentation,
+        // benchmarking, multicast and reserved IPv4 ranges.
+        return !(
+            b[0] == 0 ||
+            b[0] == 10 ||
+            b[0] == 127 ||
+            (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
+            (b[0] == 169 && b[1] == 254) ||
+            (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+            (b[0] == 192 && b[1] == 0 && b[2] == 0) ||
+            (b[0] == 192 && b[1] == 0 && b[2] == 2) ||
+            (b[0] == 192 && b[1] == 88 && b[2] == 99) ||
+            (b[0] == 192 && b[1] == 168) ||
+            (b[0] == 198 && (b[1] == 18 || b[1] == 19)) ||
+            (b[0] == 198 && b[1] == 51 && b[2] == 100) ||
+            (b[0] == 203 && b[1] == 0 && b[2] == 113) ||
+            b[0] >= 224
+        );
     }
 
     private static string SafeTag(string value) =>
