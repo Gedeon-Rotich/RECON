@@ -910,3 +910,18 @@ assert.ok(destructibleVisualSystem.includes("WithEntityAccess()") &&
   destructibleVisualSystem.includes("PresentDamage(entity, prop.Kind") &&
   destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind"),
   "Client destruction presentation must initialize late-join visuals and drive mesh states from replicated damage and destruction events");
+
+const specializedBreakAudio = readFileSync("Assets/Scripts/RECON/RECONWorldAudioEmitter.cs", "utf8");
+const specializedBreakClient = readFileSync("Assets/RECON/Entities/RECONClientDestructionPresentationSystem.cs", "utf8");
+assert.ok(specializedBreakAudio.includes("glassShatterClip") &&
+  specializedBreakAudio.includes("glassShatterVfxPrefab") &&
+  specializedBreakAudio.includes("PlayGlassShatterAt") &&
+  specializedBreakAudio.includes("doorHingeBreakClip") &&
+  specializedBreakAudio.includes("doorHingeBreakVfxPrefab") &&
+  specializedBreakAudio.includes("PlayDoorHingeBreakAt"),
+  "World presentation must expose distinct glass-shatter and door-hinge break audio/VFX hooks");
+assert.ok(specializedBreakClient.includes("prop.SurfaceMaterial == 2 || prop.Kind == 3") &&
+  specializedBreakClient.includes("PlayGlassShatterAt(position)") &&
+  specializedBreakClient.includes("prop.Kind == 2") &&
+  specializedBreakClient.includes("PlayDoorHingeBreakAt(position)"),
+  "Only server-replicated destroyed glass and door Ghosts may trigger their specialized client break presentation");

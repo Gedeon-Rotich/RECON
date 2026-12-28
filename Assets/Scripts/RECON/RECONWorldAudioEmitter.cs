@@ -45,6 +45,12 @@ namespace RECON
         [SerializeField] private GameObject collapseDustVfxPrefab;
         [SerializeField] private GameObject collapseDebrisVfxPrefab;
         [SerializeField, Min(0.1f)] private float collapseVfxLifetime = 3f;
+        [Header("Specialized Structural Breaks")]
+        [SerializeField] private AudioClip glassShatterClip;
+        [SerializeField] private GameObject glassShatterVfxPrefab;
+        [SerializeField] private AudioClip doorHingeBreakClip;
+        [SerializeField] private GameObject doorHingeBreakVfxPrefab;
+        [SerializeField, Min(0.1f)] private float specializedBreakVfxLifetime = 2.5f;
         [SerializeField] private GameObject[] collapseFragmentPrefabs = new GameObject[0];
         [SerializeField, Range(0, 12)] private int collapseFragmentsPerEvent = 6;
         [SerializeField, Range(1, 96)] private int maximumActiveCollapseFragments = 48;
@@ -225,6 +231,24 @@ namespace RECON
             if (prefab == null) return;
             GameObject effect = Instantiate(prefab, worldPosition, Quaternion.identity);
             Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
+        }
+
+        /// <summary>Plays a sharp glass-shatter cue and optional shard burst for a server-confirmed glass break.</summary>
+        public static void PlayGlassShatterAt(Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.glassShatterClip, worldPosition);
+            instance.SpawnTimedEffect(instance.glassShatterVfxPrefab, worldPosition,
+                instance.specializedBreakVfxLifetime);
+        }
+
+        /// <summary>Plays a hinge-failure cue and optional falling-door visual for a server-confirmed door break.</summary>
+        public static void PlayDoorHingeBreakAt(Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            instance.PlayAt(instance.doorHingeBreakClip, worldPosition);
+            instance.SpawnTimedEffect(instance.doorHingeBreakVfxPrefab, worldPosition,
+                instance.specializedBreakVfxLifetime);
         }
 
         /// <summary>Plays replicated break audio plus optional dust and lightweight debris visuals.</summary>

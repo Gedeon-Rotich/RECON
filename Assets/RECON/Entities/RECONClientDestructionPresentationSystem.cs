@@ -54,7 +54,12 @@ namespace RECON.Entities
                     prop.ClientPresentedSequence != prop.DestructionSequence)
                 {
                     prop.ClientPresentedSequence = prop.DestructionSequence;
-                    RECONWorldAudioEmitter.PlayStructuralCollapseAt(prop.Kind, position);
+                    if (prop.SurfaceMaterial == 2 || prop.Kind == 3)
+                        RECONWorldAudioEmitter.PlayGlassShatterAt(position);
+                    else if (prop.Kind == 2)
+                        RECONWorldAudioEmitter.PlayDoorHingeBreakAt(position);
+                    else
+                        RECONWorldAudioEmitter.PlayStructuralCollapseAt(prop.Kind, position);
                     RECONDestructibleVisualRegistry.PresentDestroyed(entity, prop.Kind,
                         position, rotation, transform.ValueRO.Scale);
                 }

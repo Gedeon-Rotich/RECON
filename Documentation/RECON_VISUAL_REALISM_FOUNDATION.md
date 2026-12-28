@@ -130,3 +130,14 @@ Add `RECONDestructibleVisualRegistry` to the gameplay presentation scene and con
 - Replacement models are client-side, have colliders disabled and are subject to a scene-wide active visual cap (default 256). Proxies follow Ghost transforms and are removed when their Ghost disappears. The registry reuses its entity tracking buffers to avoid allocating a new tracking set every simulation frame.
 - The proxy prefab supplies the complete visible mesh; the ECS Ghost retains the authoritative physics collider and health. Do not put gameplay scripts, Ghost components or active colliders on visual prefabs. The server remains responsible for collision removal, health and match outcomes.
 - This does not procedurally fracture arbitrary meshes. Broken-state geometry must be authored and licensed, and the scene must not also render the original Ghost mesh.
+
+
+## Specialized glass and door break presentation
+The client destruction presenter now selects a dedicated break effect from the replicated Ghost state:
+- Glass surfaces (material ID 2) and window props (kind 3) trigger a configurable sharp shatter cue and optional shard-burst VFX.
+- Door props (kind 2) trigger a configurable hinge-failure cue and optional falling-door visual.
+- Other structural props continue using the general collapse audio, dust and bounded debris path.
+- Configure the two new audio clips and render-only VFX prefabs on the scene's `RECONWorldAudioEmitter`. Keep shard/falling-door effects short-lived and lightweight; they must not carry gameplay colliders, Ghosts or damage scripts.
+- The effects only play after the client observes the server-replicated destruction sequence. Clients cannot break doors or glass by invoking these methods; health and collider removal remain server-owned.
+
+This is a presentation milestone, not a physical hinge simulation: the supplied falling-door prefab must animate its own visual fall. The server currently removes the destroyed door collider rather than simulating hinge joints, and glass shards are visual-only. Validate prefab pivots, animation timing, audio distance and Android particle cost in Unity.
