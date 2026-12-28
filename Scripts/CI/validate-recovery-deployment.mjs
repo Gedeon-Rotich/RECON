@@ -31,7 +31,8 @@ for (const name of requiredEnvironment) {
     program.includes('GetEnvironmentVariable("' + name + '")'),
     "Coordinator must declare required configuration " + name);
   assert.ok(compose.includes(name + ":"), "Compose must pass " + name + " into the coordinator");
-  assert.ok(envExample.includes(name + "="), ".env.example must document " + name);
+  if (name !== "DATABASE_CONNECTION_STRING")
+    assert.ok(envExample.includes(name + "="), ".env.example must document " + name);
 }
 
 for (const token of [
@@ -42,12 +43,13 @@ for (const token of [
   "RECON_EDGEGAP_JOURNAL_API_TOKEN",
   "RECON_EDGEGAP_RECONCILIATION_TOKEN"
 ]) {
-  assert.match(compose, new RegExp(token + ": \\u0024\\{"+token+"\\?:"), "Compose must fail closed when " + token + " is absent");
+  assert.ok(compose.includes(token + ": ${" + token + ":?"), "Compose must fail closed when " + token + " is absent");
 }
 assert.match(program, /apiTokens\.Distinct\(StringComparer\.Ordinal\)\.Count\(\) != apiTokens\.Length/,
   "All six API tokens must be unique");
 assert.match(program, /apiTokens\.Any\(token => Encoding\.UTF8\.GetByteCount\(token\) < 32\)/,
   "All six API tokens must be at least 32 UTF-8 bytes");
+assert.ok(envExample.includes("POSTGRES_PASSWORD="), ".env.example must define the PostgreSQL password");
 assert.match(compose, /recon-postgres:\n/,
   "PostgreSQL data must persist in a named volume");
 assert.match(compose, /expose:\n\s+- "8080"/,
