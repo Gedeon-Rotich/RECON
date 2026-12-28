@@ -453,6 +453,11 @@ namespace RECON
         public bool ReturnToParty()
         {
             if (lobbyState != RECONLobbyState.InMatch &&
+                lobbyState != RECONLobbyState.LoadingMatch &&
+                lobbyState != RECONLobbyState.Connecting &&
+                lobbyState != RECONLobbyState.MatchFound &&
+                lobbyState != RECONLobbyState.ReturningToParty &&
+                lobbyState != RECONLobbyState.InParty &&
                 lobbyState != RECONLobbyState.Error)
                 return Fail("There is no active match to return from.");
 
