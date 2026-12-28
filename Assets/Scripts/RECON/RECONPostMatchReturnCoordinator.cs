@@ -19,6 +19,7 @@ namespace RECON
         [SerializeField] private RECONMatchmakingClient matchmakingClient;
         [SerializeField] private RECONLobbyManager lobbyManager;
         [SerializeField] private RECONMultiplayerServicesBridge partyBridge;
+        [SerializeField] private RECONLobbyHUD lobbyHud;
 
         private bool isReturning;
 
@@ -37,6 +38,8 @@ namespace RECON
                 lobbyManager = FindFirstObjectByType<RECONLobbyManager>();
             if (partyBridge == null)
                 partyBridge = FindFirstObjectByType<RECONMultiplayerServicesBridge>();
+            if (lobbyHud == null)
+                lobbyHud = FindFirstObjectByType<RECONLobbyHUD>();
         }
 
         private void OnEnable()
@@ -58,7 +61,7 @@ namespace RECON
 
             if (resultsHud == null || connectionManager == null ||
                 matchmakingClient == null || lobbyManager == null ||
-                partyBridge == null || !partyBridge.HasPartySession)
+                partyBridge == null || lobbyHud == null || !partyBridge.HasPartySession)
             {
                 ReportFailure("Post-match return is not configured. Check the HUD, networking, lobby, matchmaking, and online party references.");
                 return;
@@ -81,6 +84,7 @@ namespace RECON
                     throw new InvalidOperationException("The online party could not record your return.");
 
                 resultsHud.HideResults();
+                lobbyHud.ShowAfterMatchReturn();
                 OnReturnToPartyPrepared?.Invoke();
                 Debug.Log("[RECON] Returned to the persistent party session. Waiting for any remaining squad members to return.", this);
             }
