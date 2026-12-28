@@ -993,7 +993,8 @@ assert.ok(coverProbeWeapon.includes("movementState.ValueRW.LeanDirection = (sbyt
 assert.ok(coverProbeCamera.includes("validatedLean") && coverProbeCamera.includes("float targetLean = aiming ? validatedLean : 0f"), "Camera lean must follow server-validated lean state");
 
 const coverSlideInput = readFileSync("Assets/RECON/Entities/RECONCharacterControllerInputSystem.cs", "utf8");
+const coverSlideCamera = readFileSync("Assets/Scripts/RECON/RECONEntityThirdPersonCamera.cs", "utf8");
 assert.ok(coverSlideInput.includes("ProjectMovementAlongCover") && coverSlideInput.includes("physicsWorld.CollisionWorld"), "Character-controller movement must query the physics world for nearby cover");
-assert.ok(coverSlideInput.includes("candidate.Entity == playerEntity") && coverSlideInput.includes("candidate.SurfaceNormal"), "Cover movement must ignore the owning player and use the nearest surface normal");
-assert.ok(coverSlideInput.includes("if (entityManager.HasComponent<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity))\\n            {"), "Camera movement-state reads must use a scoped block so crouch and validated lean compile and remain conditional");
+assert.ok(coverSlideInput.includes("candidate.Entity != playerEntity") && coverSlideInput.includes("candidate.SurfaceNormal"), "Cover movement must ignore the owning player and use the nearest surface normal");
+assert.ok(coverSlideCamera.includes("if (entityManager.HasComponent<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity))\\n            {"), "Camera movement-state reads must use a scoped block so crouch and validated lean compile and remain conditional");
 assert.ok(coverSlideInput.includes("if (intoWall < 0f)") && coverSlideInput.includes("planarMove -= wallNormal * intoWall"), "Movement into a wall must be projected away while preserving movement along the surface");
