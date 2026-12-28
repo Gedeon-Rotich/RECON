@@ -66,4 +66,8 @@ for (const migration of [
 }
 assert.match(readme, /There is no separate S3\/object-storage adapter/,
   "Checkpoint storage must be described accurately");
+assert.match(program, /app\\.MapGet\\("\/healthz"/,
+  "Liveness endpoint must remain available independently of database readiness");
+assert.match(program, /app\\.MapGet\\("\/readyz"[\\s\\S]*?OpenConnectionAsync[\\s\\S]*?SELECT 1[\\s\\S]*?Status503ServiceUnavailable/,
+  "Readiness must verify PostgreSQL connectivity and return 503 when unavailable");
 console.log("RECON recovery deployment configuration contract checks passed.");
