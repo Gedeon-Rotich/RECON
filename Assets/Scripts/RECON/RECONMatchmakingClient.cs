@@ -442,6 +442,26 @@ namespace RECON
             }
         }
 
+        /// <summary>
+        /// Stops reconnect/recovery activity after the player chooses to leave a
+        /// completed match. This does not cancel a Matchmaker ticket or leave the party.
+        /// </summary>
+        public void PrepareForPartyReturn()
+        {
+            searchCancellation?.Cancel();
+            recoveryCancellation?.Cancel();
+            recoveryCancellation?.Dispose();
+            recoveryCancellation = null;
+            recoveryInProgress = false;
+            assignmentConnectionInProgress = false;
+            isStartingOrPolling = false;
+            activeTicketId = string.Empty;
+            currentAssignment = null;
+            currentServerGeneration = 0;
+            handledAssignmentKey = string.Empty;
+            SetState(RECONMatchmakingClientState.Idle, "Returning to the party lobby.");
+        }
+
         private void HandleConnectionState(RECONServerConnectionState state, string message)
         {
             if (state == RECONServerConnectionState.Connected)
