@@ -19,6 +19,9 @@ namespace RECON
         public static bool AimHeld { get; set; }
         public static bool SprintHeld { get; private set; }
         public static bool CrouchHeld { get; private set; }
+        public static bool LeanLeftHeld { get; private set; }
+        public static bool LeanRightHeld { get; private set; }
+        public static float LeanDirection => (LeanRightHeld ? 1f : 0f) - (LeanLeftHeld ? 1f : 0f);
 
         public static bool JumpPressed { get; set; }
         public static bool AircraftJumpPressed { get; private set; }
@@ -71,6 +74,8 @@ namespace RECON
         public static void SetAimHeld(bool held) => AimHeld = held;
         public static void SetSprintHeld(bool held) => SprintHeld = held;
         public static void SetCrouchHeld(bool held) => CrouchHeld = held;
+        public static void SetLeanLeftHeld(bool held) => LeanLeftHeld = held;
+        public static void SetLeanRightHeld(bool held) => LeanRightHeld = held;
 
         public static void PressJump() => JumpPressed = true;
         public static void PressAircraftJump() => AircraftJumpPressed = true;
@@ -128,6 +133,8 @@ namespace RECON
             AimHeld = false;
             SprintHeld = false;
             CrouchHeld = false;
+            LeanLeftHeld = false;
+            LeanRightHeld = false;
             JumpPressed = false;
             AircraftJumpPressed = false;
             SponsorRedeployPressed = false;

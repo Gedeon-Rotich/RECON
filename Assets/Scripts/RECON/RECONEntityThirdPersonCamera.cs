@@ -20,6 +20,11 @@ namespace RECON
         [SerializeField] private float minimumPitch = -35f;
         [SerializeField] private float maximumPitch = 70f;
         [SerializeField, Min(0f)] private float cameraHeight = 1.45f;
+        [SerializeField, Min(0f)] private float crouchCameraDrop = 0.42f;
+        [SerializeField, Min(0f)] private float crouchCameraSharpness = 12f;
+        [SerializeField, Range(0f, 15f)] private float maximumLeanAngle = 8f;
+        [SerializeField, Min(0f)] private float leanCameraOffset = 0.22f;
+        [SerializeField, Min(0f)] private float leanSharpness = 12f;
 
         [Header("Third Person")]
         [SerializeField, Min(0.2f)] private float followDistance = 3.6f;
@@ -54,15 +59,17 @@ namespace RECON
         private int selectedOptic;
         private float visualRecoilPitch;
         private float visualRecoilYaw;
+        private float currentLean;
+        private float currentCameraHeight;
 
         private void OnEnable()
         {
             RECONClientHudEvents.SnapshotUpdated += OnHudSnapshotUpdated;
         }
 
-        private void OnDisable()
+        private void OnEnable()
         {
-            RECONClientHudEvents.SnapshotUpdated -= OnHudSnapshotUpdated;
+            RECONClientHudEvents.SnapshotUpdated += OnHudSnapshotUpdated;
         }
 
         private void OnHudSnapshotUpdated(RECONClientHudSnapshot snapshot)
@@ -76,12 +83,13 @@ namespace RECON
         {
             targetCamera = GetComponent<Camera>();
             currentFov = thirdPersonFov;
+            currentCameraHeight = cameraHeight;
             targetCamera.fieldOfView = currentFov;
         }
 
         private void LateUpdate()
         {
-            if (!TryGetLocalPlayer(out LocalTransform playerTransform))
+            if (!TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching))
                 return;
 
             // The ECS movement system owns body yaw. The camera owns only pitch.
@@ -109,13 +117,27 @@ namespace RECON
             float recoilFactor = GetSharpnessFactor(recoilPresentationSharpness);
             visualRecoilPitch = Mathf.Lerp(visualRecoilPitch, replicatedRecoilPitch, recoilFactor);
             visualRecoilYaw = Mathf.Lerp(visualRecoilYaw, replicatedRecoilYaw, recoilFactor);
+            float targetLean = MobileInput.LeanDirection;
+            if (targetLean == 0f)
+            {
+                if (Input.GetKey(KeyCode.Q)) targetLean = -1f;
+                else if (Input.GetKey(KeyCode.E)) targetLean = 1f;
+            }
+            float leanFactor = GetSharpnessFactor(leanSharpness);
+            currentLean = Mathf.Lerp(currentLean, targetLean, leanFactor);
+            currentCameraHeight = Mathf.Lerp(currentCameraHeight,
+                cameraHeight - (isCrouching ? crouchCameraDrop : 0f),
+                GetSharpnessFactor(crouchCameraSharpness));
+            float leanAngle = -currentLean * maximumLeanAngle;
             Quaternion orbitRotation = Quaternion.Euler(
-                pitch - visualRecoilPitch, yaw + visualRecoilYaw, 0f);
+                pitch - visualRecoilPitch, yaw + visualRecoilYaw, leanAngle);
             Vector3 playerPosition = new Vector3(
                 playerTransform.Position.x,
                 playerTransform.Position.y,
                 playerTransform.Position.z);
-            Vector3 pivot = playerPosition + Vector3.up * cameraHeight;
+            Vector3 pivot = playerPosition + Vector3.up * currentCameraHeight;
+            pivot += Quaternion.Euler(0f, yaw, 0f) * Vector3.right *
+                (currentLean * leanCameraOffset);
             Vector3 localOffset = new Vector3(offset.x, offset.y, -desiredDistance);
             Vector3 desiredPosition = pivot + orbitRotation * localOffset;
 
@@ -155,9 +177,10 @@ namespace RECON
                 : 1f - Mathf.Exp(-sharpness * Time.deltaTime);
         }
 
-        private bool TryGetLocalPlayer(out LocalTransform playerTransform)
+        private bool TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching)
         {
             playerTransform = default;
+            isCrouching = false;
             World world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
                 return false;
@@ -196,11 +219,14 @@ namespace RECON
                 return false;
 
             playerTransform = entityManager.GetComponentData<LocalTransform>(localPlayerEntity);
+            if (entityManager.HasComponent<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity))
+                isCrouching = entityManager.GetComponentData<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity).IsCrouching;
             return true;
         }
 
         private void OnDisable()
         {
+            RECONClientHudEvents.SnapshotUpdated -= OnHudSnapshotUpdated;
             if (queryCreated && cachedWorld != null && cachedWorld.IsCreated)
                 localPlayerQuery.Dispose();
 

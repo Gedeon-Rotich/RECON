@@ -9,6 +9,8 @@ namespace RECON
         Aim,
         Sprint,
         Crouch,
+        LeanLeft,
+        LeanRight,
         Jump,
         Reload,
         Pickup,
@@ -69,6 +71,8 @@ namespace RECON
                 case MobileControlAction.Aim: MobileInput.SetAimHeld(true); break;
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(true); break;
                 case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(true); break;
+                case MobileControlAction.LeanLeft: MobileInput.SetLeanLeftHeld(true); break;
+                case MobileControlAction.LeanRight: MobileInput.SetLeanRightHeld(true); break;
                 case MobileControlAction.Jump: MobileInput.PressJump(); break;
                 case MobileControlAction.Reload: MobileInput.PressReload(); break;
                 case MobileControlAction.Pickup: MobileInput.PressPickup(); break;
@@ -85,7 +89,6 @@ namespace RECON
                 case MobileControlAction.DeployBarricade: MobileInput.PressDeployBarricade(); break;
                 case MobileControlAction.DoorInteract: MobileInput.PressDoorInteract(); break;
                 case MobileControlAction.SupplyDropInteract: MobileInput.PressOpenSupplyDrop(); break;
-                case MobileControlAction.SupplyDropInteract: MobileInput.PressOpenSupplyDrop(); break;
             }
         }
 
@@ -97,6 +100,8 @@ namespace RECON
                 case MobileControlAction.Aim: MobileInput.SetAimHeld(false); break;
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(false); break;
                 case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(false); break;
+                case MobileControlAction.LeanLeft: MobileInput.SetLeanLeftHeld(false); break;
+                case MobileControlAction.LeanRight: MobileInput.SetLeanRightHeld(false); break;
                 case MobileControlAction.Grenade: MobileInput.SetGrenadeHeld(false); break;
                 case MobileControlAction.SmokeGrenade: MobileInput.SetSmokeGrenadeHeld(false); break;
                 case MobileControlAction.Flashbang: MobileInput.SetFlashbangHeld(false); break;

@@ -963,3 +963,15 @@ assert.ok(barricadeComponent.includes("public int DamageSequence;") && barricade
 assert.ok(barricadeWeapon.includes("barricade.DamageSequence++") && barricadeWeapon.includes("structuralEcb.RemoveComponent<PhysicsCollider>(hitEntity)") && barricadeWeapon.includes("barricade.DespawnRemaining = 0.65f"), "Server weapon hits must stage barricade damage and remove destroyed cover collision before delayed despawn");
 assert.ok(barricadeServer.includes("deployable.DespawnRemaining -= SystemAPI.Time.DeltaTime") && barricadeServer.includes("ecb.DestroyEntity(deployableEntity)"), "Server must own bounded cleanup of destroyed barricade Ghosts");
 assert.ok(barricadeClient.includes("deployable.ClientPresentedDamageSequence") && barricadeClient.includes("PlayPropDamageAt(1, deployable.DamageStage"), "Client presentation must play material damage effects from replicated barricade damage sequence");
+
+const tacticalCamera = readFileSync("Assets/Scripts/RECON/RECONEntityThirdPersonCamera.cs", "utf8");
+const tacticalMobileInput = readFileSync("Assets/Scripts/RECON/MobileInput.cs", "utf8");
+const tacticalButtons = readFileSync("Assets/Scripts/RECON/MobileControlButton.cs", "utf8");
+const tacticalHudBuilder = readFileSync("Assets/Editor/RECONMobileHUDBuilder.cs", "utf8");
+assert.ok(tacticalCamera.includes("RECONPlayerMovementState") && tacticalCamera.includes("crouchCameraDrop") && tacticalCamera.includes("currentCameraHeight"), "ECS camera must lower smoothly using locally owned replicated crouch state");
+assert.ok(tacticalCamera.includes("maximumLeanAngle") && tacticalCamera.includes("MobileInput.LeanDirection") && tacticalCamera.includes("leanCameraOffset"), "ECS camera must support smoothed left/right shoulder lean with lateral camera offset");
+assert.ok(tacticalMobileInput.includes("LeanLeftHeld") && tacticalMobileInput.includes("LeanRightHeld") && tacticalMobileInput.includes("LeanDirection"), "Mobile input must expose independent held lean controls");
+assert.ok(tacticalButtons.includes("MobileControlAction.LeanLeft") && tacticalButtons.includes("MobileControlAction.LeanRight"), "Mobile control buttons must set and release both lean directions");
+assert.ok(tacticalHudBuilder.includes('"LEAN L", MobileControlAction.LeanLeft') && tacticalHudBuilder.includes('"LEAN R", MobileControlAction.LeanRight'), "Generated mobile HUD must include both lean controls");
+assert.equal((tacticalCamera.match(/private void OnDisable\(\)/g) || []).length, 1, "ECS camera must have one combined OnDisable lifecycle method");
+assert.equal((tacticalButtons.match(/case MobileControlAction.SupplyDropInteract:/g) || []).length, 1, "Mobile control switch must not contain duplicate supply-drop cases");
