@@ -27,6 +27,30 @@ Configure the RECON Battle Royale queue's pool with **Hosting via Cloud Code**, 
 
 The party ticket script now reads each member's `recon_placement_ip` Lobby player-data property and copies a validated public IPv4 value into that player's Matchmaker `customData.player_ip`. Each member must publish this property from their own device after explicit lobby consent; missing or invalid values cause matchmaking to fail closed. This is a **client-controlled, spoofable placement hint**, not a trusted identity signal, anti-cheat input, or admission proof. Never use it to authorize a player or select their account. The runtime lobby now displays a disclosure and explicit placement-consent control. Before production, verify that Cloud Code can read the private Lobby property, test the HTTPS provider on Android, and approve a privacy policy and retention schedule. Do not enable this allocator in the live pool until those checks and the full Matchmaker-to-server assignment path pass in a non-production environment. The dedicated server must still validate RECON's signed admission credential and expected roster.
 
+## Manual reconciliation of ambiguous allocations
+
+Use the coordinator's operator-only token, never the Cloud Code journal token, for these endpoints:
+
+- `GET /v1/edgegap/allocations/reconciliation/pending` lists up to 100 rows still in `creating` or `uncertain`.
+- `POST /v1/edgegap/allocations/reconciliation/resolve` accepts one of two resolutions after an operator has inspected Edgegap:
+  - `deployment-found`: provide the verified `providerRequestId`; the row becomes `created` and later callbacks reuse that exact request ID.
+  - `no-deployment-confirmed`: omit `providerRequestId`; the row becomes terminal `rejected`. It is not automatically retried under the same match ID.
+
+Example request body for a deployment that was found:
+
+```json
+{
+  "matchId": "match-id-from-matchmaker",
+  "rosterHash": "64-character-lowercase-sha256",
+  "operatorId": "your-operator-id",
+  "resolution": "deployment-found",
+  "providerRequestId": "verified-edgegap-request-id",
+  "evidenceReference": "incident-or-dashboard-reference"
+}
+```
+
+The evidence reference is operator-supplied audit metadata, not cryptographic proof. Allocation audit rows are immutable. Never resolve an uncertain allocation as `no-deployment-confirmed` merely because the original request timed out.
+
 ## Important integration boundaries
 
 - This allocator returns connection IP/port through Matchmaker's allocation response; Matchmaker then updates the matched tickets. It does not publish the endpoint through the party-session properties in `RECONMultiplayerServicesBridge`. The client flow must use the assigned Matchmaker result or a separately authenticated server-to-server bridge.
