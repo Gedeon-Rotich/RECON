@@ -81,3 +81,10 @@ This is display/coordination data, not an entitlement check. The dedicated match
 ## Match server squad identity boundary
 
 Party session membership and ready properties remain the source for the trusted backend's ticket composition. They are not copied directly from the Android client into a player Ghost. The dedicated server now has a separate `RECONMatchAdmissionEntry` buffer contract mapping each admitted Netcode `NetworkId` to a server-assigned squad ID. The trusted allocator/identity adapter must validate the authenticated player ID against the allocation roster before inserting an entry. Until that adapter is deployed, this is a server-side admission contract rather than an end-to-end matchmaking flow. See [MATCHMAKING_ARCHITECTURE.md](MATCHMAKING_ARCHITECTURE.md).
+
+
+## Post-match return visibility and host changes
+
+The member-visible player property `recon_returned` is read into the live roster as `HasReturnedFromMatch`. The lobby HUD displays whether each member has recorded their return. A player clears their own marker when creating or joining a party session, and readiness-up also clears that player's marker. The current session host is read from the Multiplayer Services session snapshot; host-change events refresh roster, settings, and any valid match assignment, then the new host rechecks whether all current members have returned. The bridge clears its local assignment de-duplication key when leaving or being removed from a session so a later session can publish the same assignment again.
+
+This is a coordination display, not a heartbeat or proof that a disconnected player is online. A player who is absent from the current session roster is not counted by the host's all-current-members-returned check. Validate the intended behavior during temporary disconnects and host migration with multiple live clients before release.
