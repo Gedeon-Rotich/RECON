@@ -12,6 +12,8 @@ The implementation follows Unity's official Cloud Code Matchmaker allocator cont
 ## Required Unity Secret Manager secrets
 
 - `EDGEGAP_API_TOKEN` — Edgegap API token.
+- `RECON_EDGEGAP_JOURNAL_API_URL` — HTTPS base URL of the trusted RECON recovery coordinator.
+- `RECON_EDGEGAP_JOURNAL_API_TOKEN` — bearer token matching the coordinator's `RECON_EDGEGAP_JOURNAL_API_TOKEN`; keep it in Unity Secret Manager.
 - `RECON_EDGEGAP_APPLICATION` — exact Edgegap application name.
 - `RECON_EDGEGAP_VERSION` — exact deployed version.
 - `RECON_EDGEGAP_PORT_NAME` — exact Edgegap UDP port mapping name, usually `gameport`.
@@ -28,9 +30,11 @@ The party ticket script now reads each member's `recon_placement_ip` Lobby playe
 
 - This allocator returns connection IP/port through Matchmaker's allocation response; Matchmaker then updates the matched tickets. It does not publish the endpoint through the party-session properties in `RECONMultiplayerServicesBridge`. The client flow must use the assigned Matchmaker result or a separately authenticated server-to-server bridge.
 - The current RECON party Cloud Code JS flow creates a party group ticket. Before production, confirm its ticket queue is configured to use this allocator and verify that the Matchmaker results expose the complete party-expanded roster.
-- This module does not implement durable allocation idempotency/reconciliation for an ambiguous Edgegap create timeout. An ambiguous create outcome must be reconciled operationally; do not blindly invoke a second allocation.
-- The coordinator's existing recovery deployment path remains separate and unchanged.
-- This source has not yet been exercised against an Edgegap account or deployed Cloud Code module. The first CI build exposed an invalid factory-interface member; that compile issue has been corrected. Deploy and test in a non-production app first.
+- Before calling Edgegap, the module reserves a durable row in `recon_edgegap_allocations` keyed by Matchmaker match ID and a hash of the sorted placement roster.
+- A repeated allocation callback reuses the exact stored Edgegap request ID when the row is already `created`; rows in `creating` or `uncertain` block all further create attempts.
+- A definitive Edgegap 4xx rejection is recorded as `rejected`. Network exceptions, 5xx responses, or a 202 response without a request ID are treated as `uncertain` and require operator reconciliation. The system never guesses that an ambiguous request failed.
+- The coordinator's existing recovery deployment path remains separate and unchanged. Apply `Backend/RECONRecoveryCoordinator/migrations/003_edgegap_allocation_journal.sql` to an existing database and add a distinct `RECON_EDGEGAP_JOURNAL_API_TOKEN` to coordinator configuration before deploying this module.
+- This source has not yet been exercised against an Edgegap account or deployed Cloud Code module. The journal is a duplicate-prevention fence, not automatic provider-side discovery: operators must inspect Edgegap by match tag/dashboard and resolve ambiguous rows before any manual retry. The first CI build exposed an invalid factory-interface member; that compile issue has been corrected. Deploy and test in a non-production app first.
 
 ## References
 
