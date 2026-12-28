@@ -933,6 +933,58 @@ app.MapGet("/v1/profiles/{playerId}", async (
     });
 });
 
+app.MapGet("/v1/profiles/{playerId}/achievements",async(string playerId,HttpRequest request,NpgsqlDataSource db,CoordinatorConfig config,CancellationToken ct)=>{
+ if(!Auth(request,config.LookupToken))return Results.Unauthorized();if(!SafeId(playerId))return Results.BadRequest(new{error="Invalid player identity."});
+ await using var conn=await db.OpenConnectionAsync(ct);long matches,wins,kills;double damage;
+ await using(var q=new NpgsqlCommand("SELECT COALESCE(matches_played,0),COALESCE(victories,0),COALESCE(total_kills,0),COALESCE(total_damage_dealt,0) FROM (SELECT @p::text player_id) requested LEFT JOIN recon_player_career_stats c ON c.player_id=requested.player_id",conn)){
+ q.Parameters.AddWithValue("p",playerId);await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return Results.Problem("Career statistics unavailable.");
+ matches=r.GetInt64(0);wins=r.GetInt64(1);kills=r.GetInt64(2);damage=r.GetDouble(3);}
+ var medals=new List<object>();
+ await using(var q=new NpgsqlCommand("""
+ WITH catalog(code,title,description,b,s,g) AS (VALUES
+ ('combat_veteran','Combat Veteran','Complete matches and build your career.',1::bigint,10::bigint,50::bigint),
+ ('confirmed_eliminations','Confirmed Eliminations','Earn eliminations across completed matches.',10::bigint,100::bigint,500::bigint),
+ ('battle_champion','Battle Champion','Win matches against other operators.',1::bigint,5::bigint,25::bigint),
+ ('damage_dealer','Damage Dealer','Deal damage across completed matches.',1000::bigint,10000::bigint,50000::bigint))
+ SELECT c.code,c.title,c.description,COALESCE(a.highest_tier,0),COALESCE(a.progress,0),
+ CASE COALESCE(a.highest_tier,0) WHEN 0 THEN c.b WHEN 1 THEN c.s WHEN 2 THEN c.g ELSE 0 END,a.unlocked_at_utc
+ FROM catalog c LEFT JOIN recon_player_achievements a ON a.player_id=@p AND a.achievement_code=c.code ORDER BY c.code
+ """,conn)){q.Parameters.AddWithValue("p",playerId);await using var r=await q.ExecuteReaderAsync(ct);
+ while(await r.ReadAsync(ct))medals.Add(new{code=r.GetString(0),title=r.GetString(1),description=r.GetString(2),highestTier=r.GetInt32(3),progress=r.GetInt64(4),nextTarget=r.GetInt64(5),unlockedAtUnixSeconds=r.IsDBNull(6)?0L:r.GetFieldValue<DateTimeOffset>(6).ToUnixTimeSeconds()});}
+ return Results.Ok(new{playerId,matchesPlayed=matches,victories=wins,winRate=matches>0?(double)wins/matches*100:0,totalKills=kills,totalDamageDealt=damage,achievements=medals});
+});
+app.MapGet("/v1/profiles/{playerId}/cosmetics",async(string playerId,HttpRequest request,NpgsqlDataSource db,CoordinatorConfig config,CancellationToken ct)=>{
+ if(!Auth(request,config.LookupToken))return Results.Unauthorized();if(!SafeId(playerId))return Results.BadRequest(new{error="Invalid player identity."});
+ await using var conn=await db.OpenConnectionAsync(ct);
+ await using(var grant=new NpgsqlCommand("""
+ INSERT INTO recon_player_cosmetics(player_id,item_id,grant_source,granted_at_utc)
+ SELECT @p,item_id,'account-level',now() FROM recon_cosmetic_catalog
+ WHERE enabled AND required_level<=COALESCE((SELECT account_level FROM recon_player_progression WHERE player_id=@p),1)
+ ON CONFLICT(player_id,item_id) DO NOTHING
+ """,conn)){grant.Parameters.AddWithValue("p",playerId);await grant.ExecuteNonQueryAsync(ct);}
+ var items=new List<object>();
+ await using(var q=new NpgsqlCommand("""
+ SELECT c.item_id,c.slot,c.display_name,c.description,c.rarity,c.required_level,c.asset_key,(o.item_id IS NOT NULL),(e.item_id IS NOT NULL)
+ FROM recon_cosmetic_catalog c LEFT JOIN recon_player_cosmetics o ON o.player_id=@p AND o.item_id=c.item_id
+ LEFT JOIN recon_player_equipped_cosmetics e ON e.player_id=@p AND e.item_id=c.item_id
+ WHERE c.enabled ORDER BY c.required_level,c.slot,c.item_id
+ """,conn)){q.Parameters.AddWithValue("p",playerId);await using var r=await q.ExecuteReaderAsync(ct);
+ while(await r.ReadAsync(ct))items.Add(new{itemId=r.GetString(0),slot=r.GetString(1),displayName=r.GetString(2),description=r.GetString(3),rarity=r.GetString(4),requiredLevel=r.GetInt32(5),assetKey=r.GetString(6),owned=r.GetBoolean(7),equipped=r.GetBoolean(8)});}
+ return Results.Ok(new{playerId,items});
+});
+app.MapPost("/v1/profiles/{playerId}/cosmetics/{itemId}/equip",async(string playerId,string itemId,HttpRequest request,NpgsqlDataSource db,CoordinatorConfig config,CancellationToken ct)=>{
+ if(!Auth(request,config.LookupToken))return Results.Unauthorized();if(!SafeId(playerId)||!SafeId(itemId))return Results.BadRequest(new{error="Invalid player or cosmetic identity."});
+ await using var conn=await db.OpenConnectionAsync(ct);
+ await using var q=new NpgsqlCommand("""
+ INSERT INTO recon_player_equipped_cosmetics(player_id,slot,item_id,equipped_at_utc)
+ SELECT @p,c.slot,c.item_id,now() FROM recon_cosmetic_catalog c JOIN recon_player_cosmetics o ON o.item_id=c.item_id AND o.player_id=@p
+ WHERE c.item_id=@item AND c.enabled ON CONFLICT(player_id,slot) DO UPDATE SET item_id=EXCLUDED.item_id,equipped_at_utc=now()
+ RETURNING slot,item_id
+ """,conn);q.Parameters.AddWithValue("p",playerId);q.Parameters.AddWithValue("item",itemId);
+ await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return Results.Conflict(new{error="Cosmetic is not owned or unavailable."});
+ return Results.Ok(new{equipped=true,playerId,slot=r.GetString(0),itemId=r.GetString(1)});
+});
+
 app.MapGet("/v1/usernames/{username}/availability", async (
     string username, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
