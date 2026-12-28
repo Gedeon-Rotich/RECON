@@ -16,6 +16,10 @@ namespace RECON
         public string username;
         public long createdAtUnixSeconds;
         public long updatedAtUnixSeconds;
+        public long totalXp;
+        public int accountLevel;
+        public long xpIntoLevel;
+        public long xpForNextLevel;
     }
 
     [Serializable]

@@ -115,6 +115,10 @@ namespace RECONAdmission
         public string username { get; set; }
         public long createdAtUnixSeconds { get; set; }
         public long updatedAtUnixSeconds { get; set; }
+        public long totalXp { get; set; }
+        public int accountLevel { get; set; }
+        public long xpIntoLevel { get; set; }
+        public long xpForNextLevel { get; set; }
     }
 
     public sealed class RECONCallsignAvailabilityResponse

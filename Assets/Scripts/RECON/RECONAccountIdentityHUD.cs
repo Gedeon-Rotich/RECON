@@ -10,8 +10,9 @@ namespace RECON
     {
         private RECONAccountProfileClient client;
         private GameObject panel;
-        private Text currentText, statusText;
+        private Text currentText, statusText, progressionText;
         private InputField usernameInput;
+        private Slider xpProgressBar;
         private Button checkButton, claimButton;
         private bool open;
 
@@ -48,6 +49,9 @@ namespace RECON
             layout.childForceExpandWidth = true; layout.childForceExpandHeight = false;
             AddText(root,"RECON // ACCOUNT IDENTITY",24,44,TextAnchor.MiddleCenter);
             currentText = AddText(root,"CALLSIGN: LOADING",18,42,TextAnchor.MiddleCenter);
+            progressionText = AddText(root,"LEVEL 1  •  TOTAL XP 0",16,34,TextAnchor.MiddleCenter);
+            xpProgressBar = CreateProgressBar(root);
+            AddText(root,"XP is awarded after verified match completion.",12,28,TextAnchor.MiddleCenter);
             AddText(root,"Choose a unique permanent callsign. 3-16 characters.",14,32,TextAnchor.MiddleCenter);
             var inputRect = Rect("CallsignInput",root);
             inputRect.gameObject.AddComponent<LayoutElement>().preferredHeight=48;
@@ -81,6 +85,13 @@ namespace RECON
                 var profile=await client.LoadMyProfileAsync();
                 if (!open) return;
                 currentText.text=profile.exists ? "CALLSIGN: "+profile.username : "CALLSIGN: NOT CLAIMED";
+                int level=Mathf.Clamp(profile.accountLevel,1,100);
+                progressionText.text=level>=100
+                    ? "LEVEL 100  •  MAX LEVEL  •  TOTAL XP "+profile.totalXp.ToString("N0")
+                    : "LEVEL "+level+"  •  TOTAL XP "+profile.totalXp.ToString("N0")+
+                      "  •  "+profile.xpIntoLevel.ToString("N0")+"/"+profile.xpForNextLevel.ToString("N0")+" XP";
+                xpProgressBar.value=profile.xpForNextLevel<=0 ? 1f :
+                    Mathf.Clamp01((float)profile.xpIntoLevel/profile.xpForNextLevel);
                 statusText.text=profile.exists ? "STATUS: CALLSIGN PERMANENTLY CLAIMED" :
                     "STATUS: AVAILABLE TO CLAIM ONCE";
                 claimButton.interactable=!profile.exists;
@@ -120,6 +131,25 @@ namespace RECON
                 statusText.text="STATUS: "+ex.Message;
                 checkButton.interactable=true; claimButton.interactable=true;
             }
+        }
+
+        private static Slider CreateProgressBar(Transform parent)
+        {
+            var rect=Rect("AccountXPProgress",parent);
+            rect.gameObject.AddComponent<LayoutElement>().preferredHeight=18;
+            var background=rect.gameObject.AddComponent<Image>();
+            background.color=new Color(.12f,.16f,.22f,1f);
+            var fillRect=Rect("Fill",rect);
+            fillRect.anchorMin=Vector2.zero; fillRect.anchorMax=Vector2.one;
+            fillRect.offsetMin=new Vector2(2,2); fillRect.offsetMax=new Vector2(-2,-2);
+            var fill=fillRect.gameObject.AddComponent<Image>();
+            fill.color=new Color(.15f,.72f,.92f,1f);
+            var slider=rect.gameObject.AddComponent<Slider>();
+            slider.interactable=false;
+            slider.minValue=0f; slider.maxValue=1f; slider.value=0f;
+            slider.direction=Slider.Direction.LeftToRight;
+            slider.fillRect=fillRect; slider.targetGraphic=background;
+            return slider;
         }
 
         private static RectTransform Rect(string name,Transform parent)

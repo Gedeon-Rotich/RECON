@@ -73,3 +73,8 @@ Deploy the updated RECONAdmissionCredentialModule containing GetSeasonLeaderboar
 ## Player profile database migration
 
 For an existing coordinator database, apply `Backend/RECONRecoveryCoordinator/migrations/007_player_profiles.sql` after `006_persistent_leaderboards.sql`, following the backup and maintenance procedure above. Deploy the updated coordinator and Cloud Code profile module together. Configure the existing `RECON_CHECKPOINT_API_URL` and `RECON_RECOVERY_LOOKUP_API_TOKEN` secrets for the module; no new client-side secret is required. Verify two test accounts cannot claim the same callsign, including case-only variants.
+
+
+## Account progression migration and deployment
+
+Back up PostgreSQL, then apply Backend/RECONRecoveryCoordinator/migrations/008_account_progression.sql after migration 007. Deploy the coordinator and updated RECONPlayerProfileModule together. The existing Cloud Code lookup-token secret is reused; no new client secret is introduced. Run a non-production match, confirm one XP ledger row per participant, then retry the same completion request and confirm account totals do not increase a second time. Verify the profile HUD shows the server-returned level and XP progress.

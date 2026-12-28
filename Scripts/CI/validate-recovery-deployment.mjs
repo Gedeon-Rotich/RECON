@@ -63,7 +63,8 @@ for (const migration of [
   "004_match_completion_and_edgegap_cleanup.sql",
   "005_match_participant_results.sql",
   "006_persistent_leaderboards.sql",
-  "007_player_profiles.sql"
+  "007_player_profiles.sql",
+  "008_account_progression.sql"
 ]) {
   assert.ok(readme.includes(migration), "Deployment runbook must document " + migration);
   assert.ok(schema.length > 0, "Current schema must be present");
@@ -117,3 +118,14 @@ assert.ok(program.includes('app.MapGet("/v1/profiles/{playerId}"') &&
 assert.ok(schema.includes("recon_player_profiles") &&
   schema.includes("username_normalized varchar(16) NOT NULL UNIQUE"),
   "Fresh schema must enforce case-insensitive unique account callsigns");
+
+assert.ok(program.includes("AwardMatchProgressionAsync") && program.includes("progressionAwardsApplied") &&
+  program.includes("participantGate") && program.includes("The authoritative participant batch is missing") &&
+  program.includes("ON CONFLICT (match_id, environment_id, player_id) DO NOTHING"),
+  "Match completion must require a matching authoritative participant batch and award XP idempotently");
+assert.ok(program.includes("AccountLevelForXp") && program.includes("XpThresholdForLevel") &&
+  program.includes("xpIntoLevel") && program.includes("xpForNextLevel"),
+  "Profile reads must expose server-derived account level and XP progress");
+assert.ok(schema.includes("recon_player_progression") && schema.includes("recon_player_progression_awards") &&
+  schema.includes("PRIMARY KEY (match_id, environment_id, player_id)"),
+  "Fresh schema must include persistent progression totals and unique per-match XP ledger");

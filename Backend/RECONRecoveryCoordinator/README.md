@@ -194,3 +194,10 @@ The coordinator stores one permanent public callsign per authenticated Unity Pla
 Callsigns are 3-16 ASCII letters, digits or underscores, must begin with a letter or digit, and are unique case-insensitively. Reserved system names are rejected. PostgreSQL's unique normalized-name constraint is the final concurrency guard; simultaneous claims cannot own the same callsign. The first successful claim is permanent in this milestone—rename support is not enabled. XP, levels, cosmetics and season rewards are not granted by this profile service; those require a separate server-authoritative progression ledger.
 
 Apply `migrations/007_player_profiles.sql` after migration 006 on an existing database.
+
+
+## Server-authoritative account progression
+
+Completed matches award persistent XP only when the current dedicated-server generation has submitted a complete participant result batch matching the completion report. The coordinator requires that batch before closing a non-empty match. Match completion, per-player XP ledger inserts, progression totals/levels, match closure and Edgegap cleanup are committed in one PostgreSQL transaction. The ledger primary key (match_id, environment_id, player_id) makes retries idempotent.
+
+Current tuning: 100 participation XP; 50 XP per kill, capped at 20 credited kills; placement bonus 250 for first, 175 for second/third, 125 for fourth/fifth, 75 for sixth through tenth, and 25 otherwise. Maximum award is 1,350 XP per match. Level 1 starts at zero XP; the first level requires 500 XP, and each subsequent level costs 250 more XP than the previous level. Level cap is 100. These are initial tuning values, not live economy promises. Profile reads expose total XP, level and progress to the next level. No client can submit XP, and no cosmetics, premium currency or season rewards are granted by this ledger.

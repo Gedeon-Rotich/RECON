@@ -672,6 +672,34 @@ app.MapPost("/v1/matches/{matchId}/complete", async (
         row.ActiveGeneration != generation || row.ActiveInstanceId != instance)
         return Results.Conflict(new { error = "This server instance is not the current authoritative match generation." });
 
+    // Require a complete participant batch before closing a non-empty match.
+    // Pre-match aborts with zero participants do not receive progression.
+    if (body.participantsAtStart > 0)
+    {
+        await using var participantGate = new NpgsqlCommand("""
+            SELECT COUNT(p.player_id), b.participants_at_start, b.match_sequence, b.alive_players
+            FROM recon_match_participant_batches b
+            LEFT JOIN recon_match_participant_results p
+              ON p.match_id=b.match_id AND p.environment_id=b.environment_id
+            WHERE b.match_id=@m AND b.environment_id=@e
+              AND b.server_instance_id=@i AND b.server_generation=@g
+            GROUP BY b.participants_at_start, b.match_sequence, b.alive_players
+            """, conn, tx);
+        participantGate.Parameters.AddWithValue("m", matchId);
+        participantGate.Parameters.AddWithValue("e", body.environmentId);
+        participantGate.Parameters.AddWithValue("i", instance);
+        participantGate.Parameters.AddWithValue("g", generation);
+        await using var gateReader = await participantGate.ExecuteReaderAsync(ct);
+        bool validBatch = await gateReader.ReadAsync(ct) &&
+            gateReader.GetInt64(0) == body.participantsAtStart &&
+            gateReader.GetInt32(1) == body.participantsAtStart &&
+            gateReader.GetInt32(2) == body.matchSequence &&
+            gateReader.GetInt32(3) == body.alivePlayers;
+        await gateReader.CloseAsync();
+        if (!validBatch)
+            return Results.Conflict(new { error = "The authoritative participant batch is missing or does not match this completion report." });
+    }
+
     await using (var result = new NpgsqlCommand("""
         INSERT INTO recon_match_results
           (match_id, environment_id, server_instance_id, server_generation, match_sequence,
@@ -689,6 +717,10 @@ app.MapPost("/v1/matches/{matchId}/complete", async (
         result.Parameters.AddWithValue("p", body.participantsAtStart);
         await result.ExecuteNonQueryAsync(ct);
     }
+
+    int progressionAwardsApplied = 0;
+    if (body.participantsAtStart > 0)
+        progressionAwardsApplied = await AwardMatchProgressionAsync(conn, tx, matchId, body.environmentId, ct);
 
     var deployments = new[] { row.ActiveInstanceId, row.PendingInstanceId }
         .Where(value => !string.IsNullOrWhiteSpace(value) && value != "allocating")
@@ -729,7 +761,7 @@ app.MapPost("/v1/matches/{matchId}/complete", async (
         await clear.ExecuteNonQueryAsync(ct);
     }
     await tx.CommitAsync(ct);
-    return Results.Ok(new { accepted = true, alreadyCompleted = false, cleanupQueued = true });
+    return Results.Ok(new { accepted = true, alreadyCompleted = false, cleanupQueued = true, progressionAwardsApplied });
 });
 
 
@@ -877,17 +909,27 @@ app.MapGet("/v1/profiles/{playerId}", async (
     if (!SafeId(playerId)) return Results.BadRequest(new { error = "Invalid player identity." });
     await using var conn = await db.OpenConnectionAsync(ct);
     await using var query = new NpgsqlCommand("""
-        SELECT username, created_at_utc, updated_at_utc
-        FROM recon_player_profiles WHERE player_id=@player
+        SELECT profile.username, profile.created_at_utc, profile.updated_at_utc,
+               COALESCE(progression.total_xp,0), COALESCE(progression.account_level,1)
+        FROM (SELECT @player::text AS player_id) requested
+        LEFT JOIN recon_player_profiles profile ON profile.player_id=requested.player_id
+        LEFT JOIN recon_player_progression progression ON progression.player_id=requested.player_id
         """, conn);
     query.Parameters.AddWithValue("player", playerId);
     await using var reader = await query.ExecuteReaderAsync(ct);
     if (!await reader.ReadAsync(ct))
-        return Results.Ok(new { exists = false, playerId, username = (string?)null });
+        return Results.Problem("Account progression could not be loaded.");
+    bool hasCallsign = !reader.IsDBNull(0);
+    long totalXp = reader.GetInt64(3);
+    int accountLevel = reader.GetInt32(4);
+    long levelFloor = XpThresholdForLevel(accountLevel);
+    long nextLevelFloor = accountLevel >= 100 ? levelFloor : XpThresholdForLevel(accountLevel + 1);
     return Results.Ok(new {
-        exists = true, playerId, username = reader.GetString(0),
-        createdAtUnixSeconds = reader.GetFieldValue<DateTimeOffset>(1).ToUnixTimeSeconds(),
-        updatedAtUnixSeconds = reader.GetFieldValue<DateTimeOffset>(2).ToUnixTimeSeconds()
+        exists = hasCallsign, playerId, username = hasCallsign ? reader.GetString(0) : null,
+        createdAtUnixSeconds = hasCallsign ? reader.GetFieldValue<DateTimeOffset>(1).ToUnixTimeSeconds() : 0L,
+        updatedAtUnixSeconds = hasCallsign ? reader.GetFieldValue<DateTimeOffset>(2).ToUnixTimeSeconds() : 0L,
+        totalXp, accountLevel, xpIntoLevel = totalXp - levelFloor,
+        xpForNextLevel = accountLevel >= 100 ? 0L : nextLevelFloor - levelFloor
     });
 });
 
@@ -1198,6 +1240,101 @@ app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
 });
 
 await app.RunAsync();
+
+static async Task<int> AwardMatchProgressionAsync(
+    NpgsqlConnection conn, NpgsqlTransaction tx, string matchId, string environmentId, CancellationToken ct)
+{
+    var participants = new List<(string PlayerId, int Kills, int Placement)>();
+    await using (var read = new NpgsqlCommand("""
+        SELECT player_id, kills, placement
+        FROM recon_match_participant_results
+        WHERE match_id=@m AND environment_id=@e
+        ORDER BY player_id
+        """, conn, tx))
+    {
+        read.Parameters.AddWithValue("m", matchId);
+        read.Parameters.AddWithValue("e", environmentId);
+        await using var reader = await read.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            participants.Add((reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2)));
+    }
+
+    int applied = 0;
+    foreach (var participant in participants)
+    {
+        int participationXp = 100;
+        int killXp = Math.Min(participant.Kills, 20) * 50;
+        int placementXp = participant.Placement switch
+        {
+            1 => 250,
+            <= 3 => 175,
+            <= 5 => 125,
+            <= 10 => 75,
+            _ => 25
+        };
+        int totalAward = participationXp + killXp + placementXp;
+        await using var ledger = new NpgsqlCommand("""
+            INSERT INTO recon_player_progression_awards
+              (match_id, environment_id, player_id, participation_xp, kill_xp,
+               placement_xp, xp_awarded, awarded_at_utc)
+            VALUES (@m,@e,@p,@participation,@kills,@placement,@total,now())
+            ON CONFLICT (match_id, environment_id, player_id) DO NOTHING
+            RETURNING xp_awarded
+            """, conn, tx);
+        ledger.Parameters.AddWithValue("m", matchId);
+        ledger.Parameters.AddWithValue("e", environmentId);
+        ledger.Parameters.AddWithValue("p", participant.PlayerId);
+        ledger.Parameters.AddWithValue("participation", participationXp);
+        ledger.Parameters.AddWithValue("kills", killXp);
+        ledger.Parameters.AddWithValue("placement", placementXp);
+        ledger.Parameters.AddWithValue("total", totalAward);
+        if (await ledger.ExecuteScalarAsync(ct) is null) continue;
+
+        await using var account = new NpgsqlCommand("""
+            INSERT INTO recon_player_progression(player_id,total_xp,account_level,updated_at_utc)
+            VALUES (@p,@xp,1,now())
+            ON CONFLICT (player_id) DO UPDATE
+              SET total_xp=recon_player_progression.total_xp + EXCLUDED.total_xp,
+                  updated_at_utc=now()
+            RETURNING total_xp
+            """, conn, tx);
+        account.Parameters.AddWithValue("p", participant.PlayerId);
+        account.Parameters.AddWithValue("xp", totalAward);
+        long newTotal = (long)(await account.ExecuteScalarAsync(ct)
+            ?? throw new InvalidOperationException("Progression total XP update returned no value."));
+        int newLevel = AccountLevelForXp(newTotal);
+        await using var levelUpdate = new NpgsqlCommand("""
+            UPDATE recon_player_progression
+            SET account_level=@level, updated_at_utc=now()
+            WHERE player_id=@p
+            """, conn, tx);
+        levelUpdate.Parameters.AddWithValue("level", newLevel);
+        levelUpdate.Parameters.AddWithValue("p", participant.PlayerId);
+        await levelUpdate.ExecuteNonQueryAsync(ct);
+        applied++;
+    }
+    return applied;
+}
+
+static int AccountLevelForXp(long totalXp)
+{
+    int level = 1;
+    long nextThreshold = 500;
+    while (level < 100 && totalXp >= nextThreshold)
+    {
+        level++;
+        nextThreshold += 500L + (level - 2) * 250L;
+    }
+    return level;
+}
+
+static long XpThresholdForLevel(int level)
+{
+    long threshold = 0;
+    for (int current = 1; current < Math.Clamp(level, 1, 100); current++)
+        threshold += 500L + (current - 1) * 250L;
+    return threshold;
+}
 
 static bool Auth(HttpRequest request, string expected)
 {
