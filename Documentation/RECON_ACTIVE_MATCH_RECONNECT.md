@@ -1,0 +1,46 @@
+# RECON active-match reconnect
+
+## Purpose
+
+This flow is separate from Multiplayer Services party-session recovery. Party recovery restores the player's membership in the online party; active-match recovery reconnects the Netcode for Entities client to the same allocated dedicated server and asks that server to restore the player's last server-authoritative gameplay snapshot.
+
+## Client flow
+
+1. The client receives a server assignment only after the authenticated Matchmaker assignment verification flow.
+2. `RECONMatchConnectionManager` stores a local in-memory copy of that assignment for the current match.
+3. On an unexpected transport loss, the manager enters `Reconnecting` and schedules up to two automatic retries with a short bounded delay.
+4. Each retry calls the authenticated Cloud Code admission endpoint again. It does not reuse the prior one-use credential and does not send a player ID, squad ID, inventory, position, or health as trusted data.
+5. The manager reconnects to the same public endpoint and generation. It refuses a reconnect assignment that changes the match ID, endpoint, or server generation.
+6. `OnReconnectAttemptStarted`, `OnReconnectExhausted`, and `OnStateChanged` are available for a future reconnect banner / retry UI.
+7. `DisconnectFromMatch()` intentionally suppresses reconnect, clears the saved assignment, and is used by the post-match return flow.
+
+## Server enforcement
+
+- The server admission roster binds the credential's authenticated Unity Player ID to the original Matchmaker roster entry and squad.
+- HMAC credentials are match-bound, short-lived, and one-use.
+- The server opens a 60-second reconnect lease after it detects the prior connection is gone (or an approved reconnect never reaches player spawn).
+- The server permits no more than two reconnect attempts for a player in the same match.
+- A reconnect is denied if the lease expired, the roster entry was revoked, the recovery snapshot is missing, or the player was eliminated.
+- The server snapshots current authoritative vitals, inventory, weapons, combat stats, movement and transform. The client never submits this state.
+- Before restoring the last position, the server checks bounds and tests a standing-body AABB against the current ECS physics world. It tries deterministic nearby offsets and rejects the reconnect if no safe position is found.
+- Healing, flash, reload, aim, recoil and vertical movement transient state are reset during restore.
+
+## Important limitations
+
+- This is a bounded best-effort reconnect, not a guarantee that every disconnect can be recovered. The dedicated server must still be alive and the player must reconnect before the lease and attempt limits expire.
+- The current automatic retry policy is two attempts, with delays based on the configured 2-second base and 6-second maximum. A future UI should expose the reconnect state and the exhaustion event.
+- The current snapshot is held in the live dedicated server's admission roster. It survives a client transport interruption, but not a dedicated-server process crash. Server crash recovery remains a separate durable checkpoint / replacement-server flow.
+- The current client assignment is held in memory. This implementation handles a transport interruption while the game process remains alive; it does not yet restore an active match after the player force-closes or restarts the app. Party-session recovery can restore party membership, but that alone does not recover the active Netcode match.
+- If the player is eliminated while disconnected, reconnect is intentionally refused; reconnect must never resurrect an eliminated player.
+- No live server, Netcode transport, Unity compilation, ECS baking, Android build, or multi-client reconnect test has been performed for this source change.
+
+## Required validation
+
+1. Start a dedicated match with at least two clients.
+2. Disconnect one client's network while the player is alive; verify the remaining client sees the server-authoritative player leave.
+3. Restore network within the lease; verify the client receives a fresh credential, reconnects to the same match/generation, and returns with the server snapshot.
+4. Repeat until the server's two-attempt limit is reached; verify further reconnect is denied.
+5. Disconnect intentionally through post-match CONTINUE; verify no reconnect starts.
+6. Disconnect while eliminated; verify the player cannot rejoin as alive.
+7. Test a blocked or invalid last-known position; verify server rejects recovery rather than spawning inside geometry.
+8. Kill the dedicated server; verify this client reconnect flow does not claim to restore the match from memory. Exercise the separate durable server-recovery workflow instead.
