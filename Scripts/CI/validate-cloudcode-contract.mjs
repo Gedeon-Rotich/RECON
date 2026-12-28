@@ -453,7 +453,7 @@ assert.match(teammateRedeploy, /targetFlow\.FlowState != 1[\s\S]*targetFlow\.Has
   "Only an eliminated teammate who has not used a sponsored redeployment may be selected");
 assert.match(teammateRedeploy, /sponsorVitals\.MatchCash -= RedeploymentCost[\s\S]*restoredFlow\.HasUsedSponsorRedeployment = true/,
   "The server must debit the sponsor and consume the target's one-time entitlement in one simulation transition");
-assert.match(teammateRedeploy, /restoredAircraft\.State = 2[\s\S]*sponsorPosition\.y \+ 25f[\s\S]*restoredMovement\.VerticalVelocity = -12f/,
+assert.match(teammateRedeploy, /sponsorPosition\.y \+ 25f[\s\S]*restoredAircraft\.State = 2[\s\S]*restoredMovement\.VerticalVelocity = -12f/,
   "A paid teammate redeployment must immediately start a skyfall above the living sponsor");
 assert.match(teammateInput, /SponsorRedeployTargetNetworkId[\s\S]*SponsorRedeploy\.Set\(\)/,
   "The teammate target selector and purchase request must travel through Netcode input");
