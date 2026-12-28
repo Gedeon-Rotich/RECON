@@ -112,8 +112,8 @@ namespace RECON
                 tier==QualityTier.Balanced?2:4;
             QualitySettings.anisotropicFiltering=tier==QualityTier.BatterySaver
                 ?AnisotropicFiltering.Disable:AnisotropicFiltering.Enable;
-            QualitySettings.softParticles=tier>=QualityTier.High;
-            QualitySettings.realtimeReflectionProbes=tier>=QualityTier.High;
+            QualitySettings.softParticles=(int)tier>=(int)QualityTier.High;
+            QualitySettings.realtimeReflectionProbes=(int)tier>=(int)QualityTier.High;
             QualitySettings.streamingMipmapsActive=true;
             QualitySettings.streamingMipmapsMemoryBudget=tier==QualityTier.BatterySaver?256f:
                 tier==QualityTier.Balanced?384f:tier==QualityTier.High?512f:768f;
@@ -121,7 +121,7 @@ namespace RECON
                 tier==QualityTier.Balanced?64:128;
             if(Camera.main!=null)
             {
-                Camera.main.allowHDR=tier>=QualityTier.High;
+                Camera.main.allowHDR=(int)tier>=(int)QualityTier.High;
                 Camera.main.allowMSAA=tier>=QualityTier.Balanced;
             }
             Debug.Log("RECON graphics tier: "+tier+" ("+fps+" FPS target)");
