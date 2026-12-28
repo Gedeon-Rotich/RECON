@@ -13,6 +13,9 @@ namespace RECON.Entities
         public float SpeedMetersPerSecond;
         public float RedeploymentIntervalSeconds;
         public float FinalRedeploymentCutoffSeconds;
+        public float3 LandingCenter;
+        public float LandingRadius;
+        public float ParachuteOpenHeight;
     }
 
     [DisallowMultipleComponent]
@@ -23,6 +26,11 @@ namespace RECON.Entities
         [SerializeField] private Transform routeEnd;
         [SerializeField, Min(100f)] private float altitude = 450f;
         [SerializeField, Min(1f)] private float speedMetersPerSecond = 65f;
+        [SerializeField, Min(10f)] private float parachuteOpenHeight = 120f;
+
+        [Header("Safe landing boundary")]
+        [SerializeField] private Transform landingCenter;
+        [SerializeField, Min(100f)] private float landingRadius = 1800f;
 
         [Header("Schedule")]
         [SerializeField, Min(30f)] private float redeploymentIntervalSeconds = 180f;
@@ -48,6 +56,10 @@ namespace RECON.Entities
                     return;
                 }
 
+                float3 landing = authoring.landingCenter != null
+                    ? authoring.landingCenter.position
+                    : (start + end) * 0.5f;
+                landing.y = 0f;
                 AddComponent(GetEntity(TransformUsageFlags.None), new RECONAircraftDeploymentConfig
                 {
                     RouteStart = start,
@@ -55,7 +67,10 @@ namespace RECON.Entities
                     Altitude = Mathf.Max(100f, authoring.altitude),
                     SpeedMetersPerSecond = Mathf.Max(1f, authoring.speedMetersPerSecond),
                     RedeploymentIntervalSeconds = Mathf.Max(30f, authoring.redeploymentIntervalSeconds),
-                    FinalRedeploymentCutoffSeconds = Mathf.Max(0f, authoring.finalRedeploymentCutoffSeconds)
+                    FinalRedeploymentCutoffSeconds = Mathf.Max(0f, authoring.finalRedeploymentCutoffSeconds),
+                    LandingCenter = landing,
+                    LandingRadius = Mathf.Max(100f, authoring.landingRadius),
+                    ParachuteOpenHeight = Mathf.Clamp(authoring.parachuteOpenHeight, 10f, Mathf.Max(10f, authoring.altitude - 5f))
                 });
             }
         }
