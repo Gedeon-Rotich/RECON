@@ -146,11 +146,11 @@ const activeMatchPersistenceEnd = matchmakingClient.indexOf("private void ClearS
 assert.ok(activeMatchPersistenceStart >= 0 && activeMatchPersistenceEnd > activeMatchPersistenceStart,
   "Active-match hint persistence helpers must remain explicit and separately reviewable");
 const activeMatchPersistence = matchmakingClient.slice(activeMatchPersistenceStart, activeMatchPersistenceEnd);
-assert.match(activeMatchPersistence, /PlayerPrefs\\.SetString\\(GetActiveMatchHintKey\\(activeMatchHintPlayerId\\), matchId\\)/,
+assert.match(activeMatchPersistence, /PlayerPrefs\.SetString\(GetActiveMatchHintKey\(activeMatchHintPlayerId\), matchId\)/,
   "Only the verified match ID may be persisted as the app-restart hint");
 assert.doesNotMatch(activeMatchPersistence, /ServerIp|ExternalUdpPort|credential/i,
   "Server endpoints and admission credentials must never be persisted in PlayerPrefs");
-assert.match(admissionModule, /GetMatchRecoveryAssignment[\\s\\S]*context\\.PlayerId[\\s\\S]*callerMatches !== 1[\\s\\S]*recovery-assignment/,
+assert.match(admissionModule, /GetMatchRecoveryAssignment[\s\S]*context\.PlayerId[\s\S]*callerMatches !== 1[\s\S]*recovery-assignment/,
   "Cloud Code must verify the authenticated player is exactly once in the Matchmaker roster before recovery lookup");
 assert.match(matchmakingClient, /GetMatchRecoveryAssignment/,
   "App-restart recovery must use the authenticated Cloud Code recovery lookup");
