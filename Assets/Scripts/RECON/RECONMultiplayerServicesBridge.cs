@@ -220,6 +220,7 @@ namespace RECON
 
                 PublishPartyRoster();
                 PublishPartySettings();
+                PublishMatchPhase();
                 PublishMatchAssignment();
                 string message = "Reconnected to your previous RECON party.";
                 SetStatus(message);
@@ -297,6 +298,7 @@ namespace RECON
                 await currentSession.ReconnectAsync();
                 PublishPartyRoster();
                 PublishPartySettings();
+                PublishMatchPhase();
                 PublishMatchAssignment();
                 string message = "Your online party connection is restored.";
                 SetStatus(message);
@@ -688,6 +690,7 @@ namespace RECON
                 host.SetProperty(MatchPhasePropertyKey, new SessionProperty("idle", VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
                 lastPublishedAssignmentKey = string.Empty;
+                PublishMatchPhase();
                 PublishMatchAssignment();
                 SetStatus("Every party member has returned. The old match assignment was cleared.");
             }
@@ -866,6 +869,7 @@ namespace RECON
                 host.SetProperty("recon_server_port", new SessionProperty(externalUdpPort.ToString(), VisibilityOptions.Member));
                 host.SetProperty(MatchPhasePropertyKey, new SessionProperty("assigned", VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
+                PublishMatchPhase();
                 PublishMatchAssignment();
                 SetStatus("Match server assigned. Joining squad...");
                 return true;
@@ -892,6 +896,7 @@ namespace RECON
                 host.SetProperty(MatchPhasePropertyKey, new SessionProperty("idle", VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
                 lastPublishedAssignmentKey = string.Empty;
+                PublishMatchPhase();
                 return true;
             }
             catch (Exception exception)
