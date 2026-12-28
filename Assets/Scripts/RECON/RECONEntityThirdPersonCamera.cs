@@ -152,8 +152,25 @@ namespace RECON
             float positionFactor = GetSharpnessFactor(positionSharpness);
             float rotationFactor = GetSharpnessFactor(rotationSharpness);
 
-            transform.position = Vector3.Lerp(
-                transform.position, desiredPosition, positionFactor);
+            // Pull inward immediately when an obstruction is detected; smooth only the
+            // return to the preferred orbit distance so the camera cannot visibly lag through a wall.
+            if (unobstructedDistance > 0.001f &&
+                Physics.SphereCast(pivot, collisionRadius, toCamera / unobstructedDistance,
+                    out RaycastHit safetyHit, unobstructedDistance, collisionMask,
+                    QueryTriggerInteraction.Ignore))
+            {
+                float safeDistance = Mathf.Max(0.12f, safetyHit.distance - collisionRadius);
+                Vector3 currentFromPivot = transform.position - pivot;
+                float currentDistance = currentFromPivot.magnitude;
+                if (currentDistance > safeDistance)
+                    transform.position = pivot + (toCamera / unobstructedDistance) * safeDistance;
+                else
+                    transform.position = Vector3.Lerp(transform.position, desiredPosition, positionFactor);
+            }
+            else
+            {
+                transform.position = Vector3.Lerp(transform.position, desiredPosition, positionFactor);
+            }
             transform.rotation = Quaternion.Slerp(
                 transform.rotation, orbitRotation, rotationFactor);
 

@@ -362,6 +362,23 @@ namespace RECON.Entities
                         desiredMove = ProjectMovementAlongCover(physicsWorld.CollisionWorld,
                             playerEntity, transform.ValueRO.Position, desiredMove);
                     }
+                    if (movementState.IsInCover && math.lengthsq(movementState.CoverNormal) > 0.5f)
+                    {
+                        // Face the wall while in cover. Because CoverNormal is Ghost-replicated,
+                        // predicted clients and the server converge on the same corner-facing target.
+                        float3 coverForward = -math.normalizesafe(
+                            new float3(movementState.CoverNormal.x, 0f, movementState.CoverNormal.z));
+                        quaternion targetCoverRotation = quaternion.LookRotationSafe(
+                            coverForward, new float3(0f, 1f, 0f));
+                        quaternion currentRotation = transform.ValueRO.Rotation;
+                        float dot = math.clamp(math.abs(math.dot(currentRotation.value, targetCoverRotation.value)), 0f, 1f);
+                        float angleDegrees = math.degrees(2f * math.acos(dot));
+                        float turnDegrees = 540f * SystemAPI.Time.DeltaTime;
+                        float turnFraction = angleDegrees <= 0.01f ? 1f : math.saturate(turnDegrees / angleDegrees);
+                        transform.ValueRW.Rotation = math.normalize(math.slerp(
+                            currentRotation, targetCoverRotation, turnFraction));
+                    }
+
                     control.ValueRW.MoveVector = desiredMove;
                     control.ValueRW.Jump = command.Jump.IsSet;
                     control.ValueRW.Sprint = command.Sprint;
