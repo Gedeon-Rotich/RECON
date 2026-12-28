@@ -72,7 +72,7 @@ namespace RECON.Entities
                     runtime.SafeZonePhase = 0;
                     runtime.SafeZoneTotalPhases = math.max(1, config.TotalPhases);
                     runtime.SafeZoneRadius = config.InitialRadius;
-                    runtime.SafeZoneTargetRadius = config.InitialRadius;
+                    runtime.SafeZoneTargetRadius = GetTargetRadius(config, 0);
                     runtime.SafeZoneWaitRemaining = config.InitialDelay;
                     runtime.SafeZoneShrinkRemaining = 0f;
                     runtime.SafeZoneDamageTimer = 0f;
@@ -114,9 +114,15 @@ namespace RECON.Entities
                     runtime.SafeZoneShrinking = false;
                     runtime.SafeZonePhase++;
                     if (runtime.SafeZonePhase < config.TotalPhases)
+                    {
                         runtime.SafeZoneWaitRemaining = config.InterPhaseWait;
+                        runtime.SafeZoneTargetRadius = GetTargetRadius(config, runtime.SafeZonePhase);
+                    }
                     else
+                    {
                         runtime.SafeZoneWaitRemaining = 0f;
+                        runtime.SafeZoneTargetRadius = config.FinalRadius;
+                    }
                 }
                 return;
             }
