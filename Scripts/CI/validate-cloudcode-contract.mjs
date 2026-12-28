@@ -684,5 +684,5 @@ assert.match(cosmeticPresentationRegistry, /weaponSocketPath[\s\S]*defaultWeapon
   "Selected weapon visual must attach to the configured hand socket");
 assert.match(cosmeticPresentationRegistry, /parachuteSocketPath[\s\S]*defaultParachutePrefab[\s\S]*SyncParachute/,
   "Parachute visual must attach only while the replicated parachute state is active");
-assert.match(cosmeticPresentationRegistry, /Animator\.StringToHash[\s\S]*FindSocket/,
+assert.match(cosmeticPresentationRegistry, /FindSocket[\s\S]*Animator\.StringToHash/,
   "Animator parameter hashes and explicit rig attachment sockets must be configurable");
