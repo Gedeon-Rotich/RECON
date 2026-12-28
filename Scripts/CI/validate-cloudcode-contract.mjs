@@ -114,6 +114,17 @@ assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js",
 assert.match(readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8"),
   /ticketsApi\.getTicketStatus\(reservation\.ticketId, hostPlayerId\)/,
   "Assignment verification must read the host-owned group ticket from trusted Matchmaker status");
+const partyMatchmakingCode = readFileSync("CloudCode/RECONMatchmaking/RECONPartyMatchmaking.js", "utf8");
+assert.match(partyMatchmakingCode, /getLiveMatchAssignment\(params\.matchId, identity\.environmentId, secretManager\)/,
+  "A Matchmaker Found result must be checked against the recovery coordinator before it is trusted");
+assert.match(partyMatchmakingCode, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_CHECKPOINT_API_URL[\s\S]*data\.status !== "active"/,
+  "Assignment verification must require a live coordinator status and configured read-only credentials");
+assert.match(matchmakingClient, /verification\.serverGeneration[\s\S]*verification\.serverIp[\s\S]*verification\.serverPort/,
+  "The client must connect using the live generation and endpoint returned by Cloud Code");
+assert.match(matchmakingClient, /Waiting for the dedicated server to become healthy/,
+  "The client must wait for initial server heartbeat rather than treating Matchmaker Found as liveness");
+assert.doesNotMatch(matchmakingClient, /Generation = assignment\.Generation/,
+  "The connection generation must come from the live server coordinator, not the party's stale endpoint hint");
 assert.match(matchmakingClient, /action", "verifyAssignment"/,
   "Client must verify a party endpoint against Matchmaker before connecting");
 assert.match(matchmakingClient, /verifiedStatus\.matchId, assignment\.MatchId/,

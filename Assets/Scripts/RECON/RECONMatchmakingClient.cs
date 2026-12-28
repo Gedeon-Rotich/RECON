@@ -46,6 +46,9 @@ namespace RECON
         public string message;
         public string ticketId;
         public RECONMatchmakerTicketAssignment ticketStatus;
+        public int serverGeneration;
+        public string serverIp;
+        public int serverPort;
     }
 
     [Serializable]
@@ -526,27 +529,60 @@ namespace RECON
                     { "partySessionId", partyBridge.CurrentSessionId },
                     { "matchId", assignment.MatchId }
                 };
-                RECONPartyAssignmentVerificationResponse verification =
-                    await CloudCodeService.Instance.CallEndpointAsync<RECONPartyAssignmentVerificationResponse>(
-                        cloudCodeScriptName, verifyArgs);
+                RECONPartyAssignmentVerificationResponse verification = null;
+                string verificationError = string.Empty;
+                float verificationDeadline = Time.realtimeSinceStartup + 60f;
+
+                // Matchmaker may report Found before the dedicated server has
+                // completed startup and posted its first healthy heartbeat.
+                // Retry pending/recovering states instead of publishing a dead endpoint.
+                while (Time.realtimeSinceStartup < verificationDeadline)
+                {
+                    try
+                    {
+                        verification = await CloudCodeService.Instance.CallEndpointAsync<RECONPartyAssignmentVerificationResponse>(
+                            cloudCodeScriptName, verifyArgs);
+
+                        if (verification != null && verification.verified)
+                            break;
+
+                        if (verification != null &&
+                            string.Equals(verification.status, "closed", StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidOperationException("The assigned match has already closed.");
+
+                        verificationError = verification == null
+                            ? "Cloud Code returned no assignment verification."
+                            : verification.message;
+                    }
+                    catch (Exception verificationException)
+                    {
+                        verificationError = verificationException.Message;
+                        if (verificationError.IndexOf("closed", StringComparison.OrdinalIgnoreCase) >= 0)
+                            throw;
+                    }
+
+                    SetState(RECONMatchmakingClientState.Connecting,
+                        "Match found. Waiting for the dedicated server to become healthy...");
+                    await Task.Delay(TimeSpan.FromSeconds(3));
+                }
+
                 var verifiedStatus = verification == null ? null : verification.ticketStatus;
                 if (verification == null || !verification.verified || verifiedStatus == null ||
                     !string.Equals(verifiedStatus.status, "Found", StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(verifiedStatus.matchId, assignment.MatchId, StringComparison.Ordinal) ||
-                    !RECONPlacementHintProvider.TryParsePublicIPv4(verifiedStatus.ip, out string verifiedIp) ||
-                    verifiedStatus.port < 1 || verifiedStatus.port > 65535)
-                    throw new InvalidOperationException(verification == null
-                        ? "Cloud Code could not verify the party's Matchmaker assignment."
-                        : (string.IsNullOrWhiteSpace(verification.message)
-                            ? "The party assignment did not match the trusted Matchmaker result."
-                            : verification.message));
+                    verification.serverGeneration < 1 ||
+                    !RECONPlacementHintProvider.TryParsePublicIPv4(verification.serverIp, out string verifiedIp) ||
+                    verification.serverPort < 1 || verification.serverPort > 65535)
+                    throw new InvalidOperationException(string.IsNullOrWhiteSpace(verificationError)
+                        ? "The party assignment did not match a live dedicated server."
+                        : verificationError);
 
                 var trustedAssignment = new RECONMatchServerAssignment
                 {
                     MatchId = verifiedStatus.matchId,
                     ServerIp = verifiedIp,
-                    ExternalUdpPort = verifiedStatus.port,
-                    Generation = assignment.Generation
+                    ExternalUdpPort = verification.serverPort,
+                    Generation = verification.serverGeneration
                 };
                 SaveActiveMatchHint(trustedAssignment.MatchId);
                 currentAssignment = trustedAssignment;

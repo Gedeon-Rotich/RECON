@@ -337,7 +337,72 @@ async function verifyPartyAssignment({ params, context, secretManager }) {
       !Number.isInteger(ticketStatus.port) || ticketStatus.port < 1 || ticketStatus.port > 65535)
     fail("Matchmaker returned an invalid public server endpoint.");
 
-  return { verified: true, ticketId: reservation.ticketId, ticketStatus };
+  // Matchmaker Found is not sufficient by itself: the dedicated server must
+  // have registered a fresh heartbeat with the recovery coordinator.
+  const live = await getLiveMatchAssignment(params.matchId, identity.environmentId, secretManager);
+  if (live.status !== "active") {
+    return {
+      verified: false,
+      status: live.status,
+      message: live.status === "closed"
+        ? "This match is closed."
+        : "The dedicated server is not yet live. Waiting for a fresh server heartbeat."
+    };
+  }
+
+  return {
+    verified: true,
+    status: "active",
+    ticketId: reservation.ticketId,
+    ticketStatus,
+    serverGeneration: live.generation,
+    serverIp: live.ip,
+    serverPort: live.port
+  };
+}
+
+async function getLiveMatchAssignment(matchId, environmentId, secretManager) {
+  if (!secretManager || typeof secretManager.getSecret !== "function")
+    fail("Match recovery lookup secrets are not configured in Cloud Code.");
+
+  const tokenSecret = await secretManager.getSecret("RECON_RECOVERY_LOOKUP_API_TOKEN");
+  const baseUrlSecret = await secretManager.getSecret("RECON_CHECKPOINT_API_URL");
+  const token = tokenSecret && tokenSecret.value;
+  const baseUrl = baseUrlSecret && baseUrlSecret.value;
+  if (typeof token !== "string" || token.length < 32 ||
+      typeof baseUrl !== "string" || !/^https:\/\//i.test(baseUrl))
+    fail("Match recovery lookup configuration is invalid.");
+
+  const url = baseUrl.replace(/\/$/, "") + "/v1/matches/" +
+    encodeURIComponent(matchId) + "/recovery-assignment?environmentId=" +
+    encodeURIComponent(environmentId);
+  const response = await axios.get(url, {
+    timeout: 8000,
+    headers: { Authorization: "Bearer " + token },
+    validateStatus: () => true
+  });
+
+  if (response.status === 404) return { status: "pending" };
+  if (response.status < 200 || response.status >= 300)
+    fail("The dedicated-server liveness check is temporarily unavailable.");
+
+  const data = response.data;
+  if (!data || data.matchId !== matchId || data.environmentId !== environmentId ||
+      typeof data.status !== "string")
+    fail("The recovery coordinator returned a mismatched match identity.");
+
+  if (data.status !== "active") return { status: data.status };
+  if (!Number.isInteger(data.generation) || data.generation < 1 ||
+      !publicIpv4PlacementHint(data.ip) ||
+      !Number.isInteger(data.port) || data.port < 1 || data.port > 65535)
+    fail("The live dedicated-server assignment is invalid.");
+
+  return {
+    status: "active",
+    generation: data.generation,
+    ip: publicIpv4PlacementHint(data.ip),
+    port: data.port
+  };
 }
 
 function stringEquals(value, expected) {
