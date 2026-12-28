@@ -349,4 +349,18 @@ assert.match(recommissionArena, /ReturnAboveAircraftMeters[\\s\\S]*ReturnAboveEl
 assert.match(recommissionArena, /spawnOne, spawnTwo[\\s\\S]*minimumSeparation/,
   "Recommission arena baking must reject overlapping duel spawn points");
 
-console.log("RECON Cloud Code, party recovery, capacity, match-cash, and Recommission arena contract checks passed.");
+
+const eliminationFlow = readFileSync("Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs", "utf8");
+const playerSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
+assert.match(playerSpawner, /AddComponent\(prefabEntity, new RECONPlayerRedeploymentState\(\)\)/,
+  "Every player Ghost prefab must bake the replicated redeployment state");
+assert.match(eliminationFlow, /WorldSystemFilterFlags\.ServerSimulation/,
+  "Elimination and squad wipe decisions must run only on the dedicated server");
+assert.match(eliminationFlow, /EliminationCount == 1[\s\S]*AwaitingSoloAircraft[\s\S]*EliminationCount == 2[\s\S]*RecommissionQueued[\s\S]*ReturnToLobby/,
+  "Solo progression must be aircraft, Recommission, then lobby on another elimination");
+assert.match(eliminationFlow, /squadSize <= 1[\s\S]*continue;[\s\S]*anyAlive[\s\S]*FlowState = ReturnToLobby/,
+  "Squad wipe return must apply to multi-player squads, not Solo players");
+assert.match(eliminationFlow, /RecommissionResult == 1[\s\S]*ReturnSkyfall[\s\S]*RecommissionResult == 2[\s\S]*ReturnToLobby/,
+  "Recommission wins and losses must produce distinct authoritative outcomes");
+
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission arena, and elimination-flow contract checks passed.");
