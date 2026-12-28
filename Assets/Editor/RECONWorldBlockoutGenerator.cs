@@ -88,8 +88,8 @@ namespace RECON.EditorTools
             terrain.heightmapPixelError = 5f;
             terrain.basemapDistance = 1000f;
 
-            CreateMainRoad(rootObject.transform, terrain, data, folder, roadWidth);
-            if (createPoiAnchors) CreatePoiAnchors(rootObject.transform, terrain, data);
+            CreateMainRoad(terrain.transform, terrain, data, folder, roadWidth);
+            if (createPoiAnchors) CreatePoiAnchors(terrain.transform, terrain, data);
             Selection.activeGameObject = rootObject;
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             AssetDatabase.SaveAssets();
@@ -166,8 +166,8 @@ namespace RECON.EditorTools
                     int c = a + 2;
                     int d = a + 3;
                     int tri = i * 6;
-                    triangles[tri] = a; triangles[tri + 1] = c; triangles[tri + 2] = b;
-                    triangles[tri + 3] = b; triangles[tri + 4] = c; triangles[tri + 5] = d;
+                    triangles[tri] = a; triangles[tri + 1] = b; triangles[tri + 2] = c;
+                    triangles[tri + 3] = b; triangles[tri + 4] = d; triangles[tri + 5] = c;
                 }
             }
 
