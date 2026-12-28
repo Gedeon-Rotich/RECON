@@ -112,11 +112,21 @@ namespace RECON
         private string handledAssignmentKey = string.Empty;
         private bool assignmentConnectionInProgress;
         private bool recoveryInProgress;
+        private bool recoveringSavedActiveMatch;
         private RECONMatchServerAssignment currentAssignment;
         private int currentServerGeneration;
 
         public RECONMatchmakingClientState State { get; private set; } = RECONMatchmakingClientState.Idle;
         public string StatusMessage { get; private set; } = string.Empty;
+        public bool IsRecoveringSavedActiveMatch => recoveringSavedActiveMatch;
+        public bool HasSavedActiveMatchHint
+        {
+            get
+            {
+                if (!AuthenticationService.Instance.IsSignedIn || string.IsNullOrWhiteSpace(AuthenticationService.Instance.PlayerId)) return false;
+                return !string.IsNullOrWhiteSpace(PlayerPrefs.GetString(GetActiveMatchHintKey(AuthenticationService.Instance.PlayerId), string.Empty));
+            }
+        }
         public event Action<RECONMatchmakingClientState, string> OnStateChanged;
 
         private void Awake()
@@ -366,6 +376,7 @@ namespace RECON
                     return false;
                 }
 
+                recoveringSavedActiveMatch = true;
                 currentAssignment = new RECONMatchServerAssignment { MatchId = matchId };
                 currentServerGeneration = 0;
                 SetState(RECONMatchmakingClientState.Connecting,
@@ -563,6 +574,7 @@ namespace RECON
             isStartingOrPolling = false;
             activeTicketId = string.Empty;
             ClearSavedActiveMatchHint();
+            recoveringSavedActiveMatch = false;
             currentAssignment = null;
             currentServerGeneration = 0;
             handledAssignmentKey = string.Empty;
@@ -637,6 +649,7 @@ namespace RECON
                         ClearSavedActiveMatchHint();
                         currentAssignment = null;
                         currentServerGeneration = 0;
+                        recoveringSavedActiveMatch = false;
                         SetState(RECONMatchmakingClientState.Failed,
                             "This match has ended and can no longer be recovered.");
                         return;
@@ -688,6 +701,7 @@ namespace RECON
                             {
                                 currentAssignment = candidate;
                                 currentServerGeneration = candidate.Generation;
+                                recoveringSavedActiveMatch = false;
                                 SetState(RECONMatchmakingClientState.Connected,
                                     "Reconnected to the recovered RECON match.");
                                 return;
