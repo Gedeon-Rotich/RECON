@@ -174,12 +174,20 @@ assert.match(playerSpawn, /approved\.RestoreRecovery[\s\S]*TryFindSafeTransform/
 assert.match(playerSpawn, /ecb\.SetComponent\(player, recovery\.Vitals\)/,
   "Server must restore recovered gameplay state rather than accept client state");
 
+assert.match(matchmakingClient, /IsRecoveringSavedActiveMatch/);
+assert.match(matchmakingClient, /HasSavedActiveMatchHint/);
 const reconnectHud = readFileSync("Assets/Scripts/RECON/RECONMatchReconnectHUD.cs", "utf8");
 const postMatchReturn = readFileSync("Assets/Scripts/RECON/RECONPostMatchReturnCoordinator.cs", "utf8");
 assert.match(connectionManager, /HasReconnectableMatch/);
 assert.match(connectionManager, /MaximumAutomaticReconnectAttempts/);
 assert.match(connectionManager, /AutomaticReconnectEnabled/);
 assert.match(reconnectHud, /OnStateChanged \+= HandleStateChanged/);
+assert.match(reconnectHud, /OnStateChanged \+= HandleMatchmakingStateChanged/);
+assert.match(reconnectHud, /PREVIOUS MATCH RECOVERY/);
+assert.match(reconnectHud, /RETRY RECOVERY/);
+assert.match(reconnectHud, /TryRecoverSavedActiveMatchAsync\(\)/);
+assert.match(reconnectHud, /CanReturnToParty/);
+assert.match(postMatchReturn, /CanReturnToParty/);
 assert.match(reconnectHud, /OnReconnectAttemptStarted \+= HandleAttemptStarted/);
 assert.match(reconnectHud, /OnReconnectExhausted \+= HandleReconnectExhausted/);
 assert.match(reconnectHud, /AutomaticReconnectAttempts >=[\s\S]*MaximumAutomaticReconnectAttempts/,
