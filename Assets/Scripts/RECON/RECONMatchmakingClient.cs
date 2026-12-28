@@ -418,6 +418,21 @@ namespace RECON
 
         private async Task EnsureServicesReadyAsync()
         {
+            // The party bridge also initializes UGS on startup. Give its Start()
+            // method a chance to begin, then reuse its completed sign-in instead of
+            // racing a second anonymous sign-in from this component.
+            if (partyBridge != null && !partyBridge.IsServicesReady)
+            {
+                await Task.Yield();
+                float waitDeadline = Time.realtimeSinceStartup + 15f;
+                while (partyBridge.IsBusy && !partyBridge.IsServicesReady &&
+                       Time.realtimeSinceStartup < waitDeadline)
+                    await Task.Delay(100);
+
+                if (partyBridge.IsServicesReady)
+                    return;
+            }
+
             if (UnityServices.State != ServicesInitializationState.Initialized)
                 await UnityServices.InitializeAsync();
             if (!AuthenticationService.Instance.IsSignedIn)
