@@ -55,3 +55,8 @@ The Android matchmaking client polls this endpoint after losing its match connec
 ## Deployment status
 
 The heartbeat system, Cloud Code lookup and client reconnect flow are source integrations. The external recovery coordinator, hosting-provider failover adapter, Cloud Code deployment, secrets, Edgegap allocation flow and live failover tests are not configured or deployed.
+
+
+## Verified assignment handoff
+
+The party host can publish a member-visible endpoint property to notify squad members that a match was found. Treat those properties as an untrusted notification only. Every client must call the `verifyAssignment` action before connecting. The action confirms current party membership, reads the host-owned ticket ID from the trusted reservation coordinator, retrieves Matchmaker status using the party host's authenticated player ID, and returns the endpoint only when Matchmaker reports `Found` for the same match ID with a valid public IPv4 and UDP port. The client connects only to that returned endpoint and then claims its own admission credential. Never remove this verification step or treat party-session properties as proof of server allocation.
