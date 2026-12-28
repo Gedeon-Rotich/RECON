@@ -149,7 +149,10 @@ namespace RECON
         private void OnEnable()
         {
             if (partyBridge != null)
+            {
                 partyBridge.OnMatchAssignmentReceived += HandlePartyAssignment;
+                partyBridge.OnPartyMatchPhaseChanged += HandlePartyMatchPhaseChanged;
+            }
             if (connectionManager != null)
                 connectionManager.OnStateChanged += HandleConnectionState;
             if (lobbyManager != null)
@@ -162,7 +165,10 @@ namespace RECON
         private void OnDisable()
         {
             if (partyBridge != null)
+            {
                 partyBridge.OnMatchAssignmentReceived -= HandlePartyAssignment;
+                partyBridge.OnPartyMatchPhaseChanged -= HandlePartyMatchPhaseChanged;
+            }
             if (connectionManager != null)
                 connectionManager.OnStateChanged -= HandleConnectionState;
             if (lobbyManager != null)
@@ -206,6 +212,8 @@ namespace RECON
                 await EnsureServicesReadyAsync();
                 if (!await partyBridge.ClearMatchAssignmentAsync())
                     throw new InvalidOperationException("The previous party server assignment could not be cleared. Matchmaking was not started.");
+                if (!await partyBridge.PublishMatchPhaseAsync("searching"))
+                    throw new InvalidOperationException("The party matchmaking state could not be synchronized.");
                 handledAssignmentKey = string.Empty;
                 currentAssignment = null;
                 currentServerGeneration = 0;
@@ -288,6 +296,7 @@ namespace RECON
                     return false;
 
                 await CancelTicketOnCloudAsync();
+                await partyBridge.ClearMatchAssignmentAsync();
                 return Fail("Matchmaking timed out. Please try again.");
             }
             catch (OperationCanceledException)
@@ -296,6 +305,8 @@ namespace RECON
             }
             catch (Exception exception)
             {
+                if (partyBridge != null && partyBridge.IsCurrentPlayerSessionHost)
+                    await partyBridge.PublishMatchPhaseAsync("reconciling");
                 SetState(RECONMatchmakingClientState.Failed, exception.Message);
                 Debug.LogWarning("[RECON Matchmaking] " + exception.Message, this);
                 return false;
@@ -462,6 +473,22 @@ namespace RECON
             await CancelSearchAsync();
         }
 
+        private void HandlePartyMatchPhaseChanged(string phase)
+        {
+            if (lobbyManager != null)
+                lobbyManager.ApplySynchronizedMatchPhase(phase);
+
+            if (string.Equals(phase, "searching", StringComparison.OrdinalIgnoreCase))
+                SetState(RECONMatchmakingClientState.Searching, "Your party is searching for a match...");
+            else if (string.Equals(phase, "assigned", StringComparison.OrdinalIgnoreCase))
+                SetState(RECONMatchmakingClientState.ServerAssigned, "Your party has a server assignment. Verifying it...");
+            else if (string.Equals(phase, "reconciling", StringComparison.OrdinalIgnoreCase))
+                SetState(RECONMatchmakingClientState.Searching, "Matchmaking status is being reconciled. Do not start another search.");
+            else if (string.Equals(phase, "idle", StringComparison.OrdinalIgnoreCase) &&
+                     (State == RECONMatchmakingClientState.Searching || State == RECONMatchmakingClientState.ServerAssigned))
+                SetState(RECONMatchmakingClientState.Idle, "Your party is available for matchmaking.");
+        }
+
         private void HandlePartyAssignment(RECONMatchServerAssignment assignment)
         {
             if (assignment == null || connectionManager == null || assignmentConnectionInProgress || recoveryInProgress)
@@ -478,7 +505,8 @@ namespace RECON
             assignmentConnectionInProgress = true;
             if (lobbyManager != null)
             {
-                if (lobbyManager.State == RECONLobbyState.Searching)
+                if (lobbyManager.State == RECONLobbyState.Searching ||
+                    lobbyManager.State == RECONLobbyState.InParty)
                     lobbyManager.SetMatchFound();
                 if (lobbyManager.State == RECONLobbyState.MatchFound)
                     lobbyManager.SetConnecting();
