@@ -85,6 +85,67 @@ namespace RECON.Entities
         }
     }
 
+        public static async Task ReportMatchCompletionAsync(string matchId, string environmentId,
+            string instanceId, int generation, int matchSequence, int winnerNetworkId,
+            int alivePlayers, int participantsAtStart)
+        {
+            if (!RECONMatchCheckpointRemoteStorage.IsConfigured)
+                throw new InvalidOperationException("External recovery service is not configured.");
+            if (string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(environmentId) ||
+                !IsSafeInstanceId(instanceId) || generation < 1 || matchSequence < 1 ||
+                winnerNetworkId < 0 || alivePlayers < 0 || alivePlayers > 100 ||
+                participantsAtStart < 0 || participantsAtStart > 100)
+                throw new InvalidOperationException("Dedicated-server match completion payload is invalid.");
+
+            string baseUrl = Environment.GetEnvironmentVariable(RECONMatchCheckpointRemoteStorage.BaseUrlEnvironmentVariable);
+            string url = baseUrl.TrimEnd('/') + "/v1/matches/" + Uri.EscapeDataString(matchId) +
+                "/complete?environmentId=" + Uri.EscapeDataString(environmentId);
+            string token = Environment.GetEnvironmentVariable(RECONMatchCheckpointRemoteStorage.TokenEnvironmentVariable);
+            var payload = new RECONServerMatchCompletionPayload
+            {
+                matchId = matchId,
+                environmentId = environmentId,
+                serverInstanceId = instanceId,
+                serverGeneration = generation,
+                matchSequence = matchSequence,
+                winnerNetworkId = winnerNetworkId,
+                alivePlayers = alivePlayers,
+                participantsAtStart = participantsAtStart,
+                sentAtUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            };
+            using (var request = new HttpRequestMessage(HttpMethod.Post, url))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+                request.Headers.Add("X-RECON-Server-Instance", instanceId);
+                request.Headers.Add("X-RECON-Server-Generation", generation.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+                request.Content = new StringContent(JsonUtility.ToJson(payload), Encoding.UTF8, "application/json");
+                using (var response = await Http.SendAsync(request).ConfigureAwait(false))
+                {
+                    if (response.StatusCode == System.Net.HttpStatusCode.Conflict ||
+                        response.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+                        throw new RECONServerFencedException("The recovery coordinator rejected completion from a stale server generation.");
+                    if (!response.IsSuccessStatusCode)
+                        throw new InvalidOperationException("Match completion report rejected (HTTP " +
+                            (int)response.StatusCode + ").");
+                }
+            }
+        }
+
+    [Serializable]
+    internal sealed class RECONServerMatchCompletionPayload
+    {
+        public string matchId;
+        public string environmentId;
+        public string serverInstanceId;
+        public int serverGeneration;
+        public int matchSequence;
+        public int winnerNetworkId;
+        public int alivePlayers;
+        public int participantsAtStart;
+        public long sentAtUnixSeconds;
+    }
+
     [WorldSystemFilter(Unity.Entities.WorldSystemFilterFlags.ServerSimulation)]
     [Unity.Entities.UpdateInGroup(typeof(Unity.Entities.InitializationSystemGroup))]
     [Unity.Entities.UpdateAfter(typeof(RECONServerAdmissionBootstrapSystem))]
@@ -191,6 +252,106 @@ namespace RECON.Entities
         {
             // Do not block world shutdown waiting for an HTTP request.
             pendingHeartbeat = null;
+        }
+    }
+
+
+    /// <summary>
+    /// Reports the server-authoritative ECS result after a short results-screen grace period.
+    /// The coordinator fences this generation and queues active/pending Edgegap deployments
+    /// for idempotent provider shutdown.
+    /// </summary>
+    [WorldSystemFilter(Unity.Entities.WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderLast = true)]
+    [UpdateAfter(typeof(RECONServerBattleRoyaleMatchSystem))]
+    public partial class RECONServerMatchCompletionSystem : SystemBase
+    {
+        private const double ResultsGraceSeconds = 20.0;
+        private const double RetrySeconds = 10.0;
+        private double completedAt = -1;
+        private double nextAttemptAt;
+        private Task pendingReport;
+        private bool reportAccepted;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<RECONAdmissionRosterStatus>();
+        }
+
+        protected override void OnUpdate()
+        {
+            if (reportAccepted || !RECONMatchCheckpointRemoteStorage.IsConfigured)
+                return;
+
+            if (pendingReport != null)
+            {
+                if (!pendingReport.IsCompleted)
+                    return;
+                if (pendingReport.IsFaulted)
+                {
+                    Exception failure = pendingReport.Exception?.GetBaseException();
+                    Debug.LogError("RECON match completion report failed: " + failure?.Message);
+                    pendingReport = null;
+                    nextAttemptAt = SystemAPI.Time.ElapsedTime + RetrySeconds;
+                }
+                else
+                {
+                    reportAccepted = true;
+                    return;
+                }
+            }
+
+            var query = GetEntityQuery(
+                ComponentType.ReadOnly<RECONPlayerTag>(),
+                ComponentType.ReadOnly<RECONMatchRuntime>());
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            if (entities.Length == 0)
+                return;
+
+            RECONMatchRuntime runtime = EntityManager.GetComponentData<RECONMatchRuntime>(entities[0]);
+            for (int i = 1; i < entities.Length; i++)
+            {
+                var candidate = EntityManager.GetComponentData<RECONMatchRuntime>(entities[i]);
+                if (candidate.MatchSequence > runtime.MatchSequence)
+                    runtime = candidate;
+            }
+
+            if (runtime.State != 3 || runtime.MatchSequence < 1)
+                return;
+            if (completedAt < 0)
+                completedAt = SystemAPI.Time.ElapsedTime;
+            if (SystemAPI.Time.ElapsedTime < completedAt + ResultsGraceSeconds ||
+                SystemAPI.Time.ElapsedTime < nextAttemptAt)
+                return;
+
+            try
+            {
+                string matchId = Environment.GetEnvironmentVariable("MATCH_ID");
+                string environmentId = Environment.GetEnvironmentVariable("UNITY_ENVIRONMENT_ID");
+                string instanceId = Environment.GetEnvironmentVariable("RECON_SERVER_INSTANCE_ID");
+                if (string.IsNullOrWhiteSpace(instanceId))
+                    instanceId = Environment.GetEnvironmentVariable("ARBITRUM_REQUEST_ID");
+                string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+                if (string.IsNullOrWhiteSpace(generationText))
+                    generationText = "1";
+                if (!int.TryParse(generationText, out int generation))
+                    throw new InvalidOperationException("RECON_SERVER_GENERATION must be a valid integer.");
+
+                pendingReport = RECONMatchRecoveryServiceClient.ReportMatchCompletionAsync(
+                    matchId, environmentId, instanceId, generation, runtime.MatchSequence,
+                    runtime.WinnerNetworkId, runtime.AlivePlayers, runtime.ParticipantsAtStart);
+                nextAttemptAt = SystemAPI.Time.ElapsedTime + RetrySeconds;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("RECON match completion report could not start: " + exception.Message);
+                nextAttemptAt = SystemAPI.Time.ElapsedTime + RetrySeconds;
+            }
+        }
+
+        protected override void OnDestroy()
+        {
+            pendingReport = null;
         }
     }
 }
