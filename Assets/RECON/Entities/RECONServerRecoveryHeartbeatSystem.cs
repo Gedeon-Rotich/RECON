@@ -194,10 +194,9 @@ namespace RECON.Entities
             var roster = SystemAPI.GetSingleton<RECONAdmissionRosterStatus>();
             if (roster.State != 2 || SystemAPI.Time.ElapsedTime < nextHeartbeatAt)
                 return;
-            if (SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var checkpointControl) &&
-                checkpointControl.CompletionCheckpointDeleted)
-                return; // Keep the lease alive until durable completion/deletion is confirmed.
-
+            // Keep heartbeating after the remote checkpoint is deleted. The dedicated
+            // server reports the final result after the results grace; only then does the
+            // coordinator close the match and fence this generation.
             try
             {
                 string matchId = Environment.GetEnvironmentVariable("MATCH_ID");
@@ -328,6 +327,9 @@ namespace RECON.Entities
 
             if (runtime.State != 3 || runtime.MatchSequence < 1)
                 return;
+            if (!SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var checkpointControl) ||
+                !checkpointControl.CompletionCheckpointDeleted)
+                return; // Wait until the checkpoint deletion has been durably acknowledged.
             if (completedAt < 0)
                 completedAt = SystemAPI.Time.ElapsedTime;
             if (SystemAPI.Time.ElapsedTime < completedAt + ResultsGraceSeconds ||
