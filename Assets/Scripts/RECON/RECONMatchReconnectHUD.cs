@@ -14,6 +14,7 @@ namespace RECON
     {
         [Header("Optional references")]
         [SerializeField] private RECONMatchConnectionManager connectionManager;
+        [SerializeField] private RECONMatchmakingClient matchmakingClient;
         [SerializeField] private RECONPostMatchReturnCoordinator returnCoordinator;
 
         private Canvas overlayCanvas;
@@ -23,7 +24,9 @@ namespace RECON
         private Text attemptsText;
         private Text detailText;
         private Button returnButton;
+        private Button retryButton;
         private bool isSubscribed;
+        private bool isStartupRecoveryOverlay;
 
         public event Action OnReturnToPartyRequested;
 
@@ -31,6 +34,8 @@ namespace RECON
         {
             if (connectionManager == null)
                 connectionManager = FindFirstObjectByType<RECONMatchConnectionManager>();
+            if (matchmakingClient == null)
+                matchmakingClient = FindFirstObjectByType<RECONMatchmakingClient>();
             if (returnCoordinator == null)
                 returnCoordinator = FindFirstObjectByType<RECONPostMatchReturnCoordinator>();
 
@@ -58,6 +63,8 @@ namespace RECON
             connectionManager.OnStateChanged += HandleStateChanged;
             connectionManager.OnReconnectAttemptStarted += HandleAttemptStarted;
             connectionManager.OnReconnectExhausted += HandleReconnectExhausted;
+            if (matchmakingClient != null)
+                matchmakingClient.OnStateChanged += HandleMatchmakingStateChanged;
             if (returnCoordinator != null)
             {
                 returnCoordinator.OnReturnFailed += HandleReturnFailed;
@@ -74,12 +81,23 @@ namespace RECON
             connectionManager.OnStateChanged -= HandleStateChanged;
             connectionManager.OnReconnectAttemptStarted -= HandleAttemptStarted;
             connectionManager.OnReconnectExhausted -= HandleReconnectExhausted;
+            if (matchmakingClient != null)
+                matchmakingClient.OnStateChanged -= HandleMatchmakingStateChanged;
             if (returnCoordinator != null)
             {
                 returnCoordinator.OnReturnFailed -= HandleReturnFailed;
                 returnCoordinator.OnReturnToPartyPrepared -= HandleReturnPrepared;
             }
             isSubscribed = false;
+        }
+
+        private void HandleMatchmakingStateChanged(RECONMatchmakingClientState state, string message)
+        {
+            if (matchmakingClient != null && matchmakingClient.IsRecoveringSavedActiveMatch)
+            {
+                if (statusText != null) statusText.text = string.IsNullOrWhiteSpace(message) ? "Checking your previous match..." : message;
+                Refresh();
+            }
         }
 
         private void HandleStateChanged(RECONServerConnectionState state, string message)
@@ -136,6 +154,30 @@ namespace RECON
                 return;
             }
 
+            bool startupRecovery = matchmakingClient != null && matchmakingClient.IsRecoveringSavedActiveMatch;
+            if (startupRecovery && matchmakingClient.State == RECONMatchmakingClientState.Failed)
+            {
+                isStartupRecoveryOverlay = true; SetVisible(true);
+                if (titleText != null) titleText.text = "PREVIOUS MATCH RECOVERY";
+                if (statusText != null) statusText.text = matchmakingClient.StatusMessage;
+                if (attemptsText != null) attemptsText.text = "APP RESTART RECOVERY";
+                if (detailText != null) detailText.text = "Retry the secure lookup or return to your party. The server's reconnect window still applies.";
+                if (retryButton != null) retryButton.gameObject.SetActive(true);
+                if (returnButton != null) returnButton.gameObject.SetActive(returnCoordinator != null && returnCoordinator.CanReturnToParty);
+                return;
+            }
+            if (startupRecovery && (matchmakingClient.State == RECONMatchmakingClientState.Connecting || matchmakingClient.State == RECONMatchmakingClientState.ServerAssigned))
+            {
+                isStartupRecoveryOverlay = true; SetVisible(true);
+                if (titleText != null) titleText.text = "RESTORING PREVIOUS MATCH";
+                if (statusText != null) statusText.text = matchmakingClient.StatusMessage;
+                if (attemptsText != null) attemptsText.text = "SECURE SERVER LOOKUP";
+                if (detailText != null) detailText.text = "Verifying your account and requesting a fresh admission credential.";
+                if (retryButton != null) retryButton.gameObject.SetActive(false);
+                if (returnButton != null) returnButton.gameObject.SetActive(false);
+                return;
+            }
+            isStartupRecoveryOverlay = false;
             bool hasMatch = connectionManager.HasReconnectableMatch;
             RECONServerConnectionState state = connectionManager.State;
             bool visible = hasMatch &&
@@ -246,7 +288,9 @@ namespace RECON
             detailText.text = "Your character state is restored only by the match server.";
             detailText.alignment = TextAnchor.MiddleCenter;
 
-            returnButton = CreateReturnButton(panel.transform);
+            retryButton = CreateActionButton(panel.transform, "RetryRecoveryButton", "RETRY RECOVERY", HandleRetryRecoveryPressed);
+            retryButton.gameObject.SetActive(false);
+            returnButton = CreateActionButton(panel.transform, "ReturnToPartyButton", "RETURN TO PARTY", HandleReturnToPartyPressed);
             returnButton.gameObject.SetActive(false);
         }
 
@@ -267,33 +311,36 @@ namespace RECON
             return text;
         }
 
-        private Button CreateReturnButton(Transform parent)
+        private Button CreateActionButton(Transform parent, string objectName, string labelText, Action onPressed)
         {
-            GameObject go = new GameObject("ReturnToPartyButton",
-                typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            GameObject go = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             go.GetComponent<LayoutElement>().preferredHeight = 64f;
-            Image image = go.GetComponent<Image>();
-            image.color = new Color(0.12f, 0.34f, 0.48f, 1f);
-            Button button = go.GetComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(HandleReturnToPartyPressed);
-
-            Text label = CreateLabel(go.transform, "Label", 20, FontStyle.Bold, 60,
-                Color.white);
+            Image image = go.GetComponent<Image>(); image.color = new Color(0.12f, 0.34f, 0.48f, 1f);
+            Button button = go.GetComponent<Button>(); button.targetGraphic = image;
+            button.onClick.AddListener(() => onPressed?.Invoke());
+            Text label = CreateLabel(go.transform, "Label", 20, FontStyle.Bold, 60, Color.white);
             RectTransform labelRect = label.GetComponent<RectTransform>();
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(8f, 0f);
-            labelRect.offsetMax = new Vector2(-8f, 0f);
-            label.text = "RETURN TO PARTY";
+            labelRect.anchorMin = Vector2.zero; labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(8f, 0f); labelRect.offsetMax = new Vector2(-8f, 0f);
+            label.text = labelText;
             return button;
+        }
+
+        private void HandleRetryRecoveryPressed()
+        {
+            if (matchmakingClient == null || !matchmakingClient.IsRecoveringSavedActiveMatch) return;
+            if (retryButton != null) retryButton.gameObject.SetActive(false);
+            if (returnButton != null) returnButton.gameObject.SetActive(false);
+            _ = matchmakingClient.TryRecoverSavedActiveMatchAsync();
         }
 
         private void HandleReturnToPartyPressed()
         {
-            if (connectionManager == null || returnCoordinator == null ||
-                !connectionManager.HasReconnectableMatch)
+            bool startupRecovery = isStartupRecoveryOverlay && matchmakingClient != null && matchmakingClient.IsRecoveringSavedActiveMatch;
+            if (returnCoordinator == null ||
+                (!startupRecovery && (connectionManager == null || !connectionManager.HasReconnectableMatch)) ||
+                !returnCoordinator.CanReturnToParty)
                 return;
 
             // The coordinator stops local retries, records the party return, and
