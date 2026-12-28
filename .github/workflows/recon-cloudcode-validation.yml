@@ -25,6 +25,7 @@ on:
       - "Assets/Scripts/RECON/RECONLobbyManager.cs"
       - "Assets/Scripts/RECON/RECONGameplayHUD.cs"
       - "Assets/RECON/Entities/RECONPlayerComponents.cs"
+      - "Assets/RECON/Entities/RECONRecommissionArenaAuthoring.cs"
       - "Assets/RECON/Entities/RECONLootItemAuthoring.cs"
       - "Assets/RECON/Entities/RECONServerLootPickupSystem.cs"
       - "Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs"
