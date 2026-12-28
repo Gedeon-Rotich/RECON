@@ -36,8 +36,6 @@ public sealed class HttpClientFactory : IHttpClientFactory
         return client;
     }
 
-    HttpClient IHttpClientFactory.CreateClient(string name) =>
-        throw new NotSupportedException("Use Create(token) so the Edgegap token remains request-scoped.");
 }
 
 public interface IHttpClientFactory
