@@ -16,7 +16,8 @@ When a player readies up for the next match, their own `recon_returned` property
 ## Scene setup
 
 1. Add `RECONPostMatchReturnCoordinator` to an active GameObject in the match scene.
-2. Assign the `RECONECSMatchResultsHUD`, `RECONMatchConnectionManager`, `RECONMatchmakingClient`, `RECONLobbyManager`, and `RECONMultiplayerServicesBridge` references. The coordinator attempts scene lookup if a field is left blank, but explicit Inspector references are preferred.
+2. Assign the `RECONECSMatchResultsHUD`, `RECONMatchConnectionManager`, `RECONMatchmakingClient`, `RECONLobbyManager`, `RECONMultiplayerServicesBridge`, and `RECONLobbyHUD` references. The coordinator attempts scene lookup if a field is left blank, but explicit Inspector references are preferred.
+3. On successful return, the coordinator enables and refreshes the lobby HUD. If the match and lobby use separate scenes, subscribe to `OnReturnToPartyPrepared` and perform the project's chosen scene transition while keeping the party bridge alive.
 3. Keep the Multiplayer Services bridge and party session alive across match/lobby navigation. Do not destroy the bridge when the match scene is unloaded.
 4. Subscribe to `OnReturnToPartyPrepared` if the project uses a separate lobby scene. The event is raised after the local party return has been recorded; the scene/navigation owner can then show the lobby. Scene loading is deliberately not hard-coded because the project does not yet define a canonical lobby scene name or navigation service.
 5. Subscribe to `OnReturnFailed` to show a retryable error while leaving the results panel visible.
