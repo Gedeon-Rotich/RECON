@@ -37,7 +37,6 @@ namespace RECON
         {
             if (returnCoordinator != null)
                 returnCoordinator.OnReturnFailed -= HandleReturnFailed;
-        {
             if (localPlayerQuery.IsCreated)
                 localPlayerQuery.Dispose();
             clientWorld = null;
