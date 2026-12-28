@@ -234,8 +234,25 @@ namespace RECON.Entities
                                         : math.max(0.05f, prop.PenetrationResistance);
                                     if (!prop.IsDestroyed)
                                     {
+                                        // Weak points are authored in the prop's local space. The
+                                        // server compares the actual physics hit position, never a
+                                        // client-supplied target or hit-region flag.
+                                        float weakPointMultiplier = 1f;
+                                        if (prop.WeakPointRadius > 0f &&
+                                            prop.WeakPointDamageMultiplier > 1f &&
+                                            SystemAPI.HasComponent<LocalTransform>(hitEntity))
+                                        {
+                                            var propTransform = SystemAPI.GetComponent<LocalTransform>(hitEntity);
+                                            float3 localHit = math.rotate(math.inverse(propTransform.Rotation),
+                                                selectedHit.Position - propTransform.Position) /
+                                                math.max(0.0001f, propTransform.Scale);
+                                            if (math.distancesq(localHit, prop.WeakPointLocalCenter) <=
+                                                prop.WeakPointRadius * prop.WeakPointRadius)
+                                                weakPointMultiplier = prop.WeakPointDamageMultiplier;
+                                        }
+
                                         int propDamage = math.max(1,
-                                            (int)math.round(weaponConfig.Damage * damageMultiplier));
+                                            (int)math.round(weaponConfig.Damage * damageMultiplier * weakPointMultiplier));
                                         prop.Health = math.max(0, prop.Health - propDamage);
                                         prop.DamageSequence++;
                                         float remainingHealth = prop.MaxHealth > 0

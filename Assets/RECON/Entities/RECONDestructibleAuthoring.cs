@@ -14,6 +14,9 @@ namespace RECON.Entities
         [GhostField] public int DestructionSequence;
         [GhostField] public int SurfaceMaterial; // 0 concrete, 1 wood, 2 glass, 3 metal
         [GhostField] public float PenetrationResistance;
+        [GhostField] public float3 WeakPointLocalCenter;
+        [GhostField] public float WeakPointRadius;
+        [GhostField] public float WeakPointDamageMultiplier;
         [GhostField] public int DamageSequence;
         [GhostField] public byte DamageStage; // 0 pristine, 1 light, 2 heavy, 3 critical
         [GhostField] public float BlastRadius;
@@ -38,6 +41,10 @@ namespace RECON.Entities
         [SerializeField, Range(1, 4)] private int kind = 1;
         [SerializeField, Range(0, 3)] private int surfaceMaterial;
         [SerializeField, Min(0.05f)] private float penetrationResistance = 0.8f;
+        [Header("Optional server-authoritative weak point")]
+        [SerializeField] private Vector3 weakPointLocalCenter;
+        [SerializeField, Min(0f)] private float weakPointRadius;
+        [SerializeField, Min(1f)] private float weakPointDamageMultiplier = 2.5f;
         [SerializeField, Min(1)] private int health = 150;
         [SerializeField, Min(1f)] private float blastRadius = 8f;
         [SerializeField, Min(1)] private int blastDamage = 100;
@@ -55,6 +62,9 @@ namespace RECON.Entities
                     Kind = Mathf.Clamp(authoring.kind, 1, 4),
                     SurfaceMaterial = Mathf.Clamp(authoring.surfaceMaterial, 0, 3),
                     PenetrationResistance = Mathf.Max(0.05f, authoring.penetrationResistance),
+                    WeakPointLocalCenter = authoring.weakPointLocalCenter,
+                    WeakPointRadius = Mathf.Max(0f, authoring.weakPointRadius),
+                    WeakPointDamageMultiplier = Mathf.Max(1f, authoring.weakPointDamageMultiplier),
                     Health = Mathf.Max(1, authoring.health),
                     MaxHealth = Mathf.Max(1, authoring.health),
                     BlastRadius = Mathf.Max(1f, authoring.blastRadius),

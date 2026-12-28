@@ -925,3 +925,17 @@ assert.ok(specializedBreakClient.includes("prop.SurfaceMaterial == 2 || prop.Kin
   specializedBreakClient.includes("prop.Kind == 2") &&
   specializedBreakClient.includes("PlayDoorHingeBreakAt(position)"),
   "Only server-replicated destroyed glass and door Ghosts may trigger their specialized client break presentation");
+
+
+const weakPointAuthoring = readFileSync("Assets/RECON/Entities/RECONDestructibleAuthoring.cs", "utf8");
+const weakPointWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+assert.ok(weakPointAuthoring.includes("WeakPointLocalCenter") &&
+  weakPointAuthoring.includes("WeakPointRadius") &&
+  weakPointAuthoring.includes("WeakPointDamageMultiplier") &&
+  weakPointAuthoring.includes("weakPointLocalCenter") &&
+  weakPointAuthoring.includes("weakPointRadius"),
+  "Destructible prefabs must expose optional local-space weak-point authoring and a configurable damage multiplier");
+assert.ok(weakPointWeapon.includes("selectedHit.Position - propTransform.Position") &&
+  weakPointWeapon.includes("math.distancesq(localHit, prop.WeakPointLocalCenter)") &&
+  weakPointWeapon.includes("weaponConfig.Damage * damageMultiplier * weakPointMultiplier"),
+  "Only the dedicated server's actual physics hit position may activate a destructible weak-point damage bonus");

@@ -141,3 +141,14 @@ The client destruction presenter now selects a dedicated break effect from the r
 - The effects only play after the client observes the server-replicated destruction sequence. Clients cannot break doors or glass by invoking these methods; health and collider removal remain server-owned.
 
 This is a presentation milestone, not a physical hinge simulation: the supplied falling-door prefab must animate its own visual fall. The server currently removes the destroyed door collider rather than simulating hinge joints, and glass shards are visual-only. Validate prefab pivots, animation timing, audio distance and Android particle cost in Unity.
+
+
+## Server-authoritative structural weak points
+Destructible prefabs can optionally define one spherical weak-point region in local space:
+- Set **Weak Point Radius** above zero to enable it; zero disables the feature.
+- Set **Weak Point Local Center** to the vulnerable location relative to the destructible Ghost's origin.
+- Set **Weak Point Damage Multiplier** to the intended bonus (default 2.5×; minimum 1×).
+- The dedicated server transforms the actual physics hit position into the prop's local space and checks the configured radius. A valid weak-point hit applies the multiplier to that prop's health damage before normal damage-stage and destruction handling.
+- The fields are Ghost-replicated for consistent configuration/state visibility, but the client cannot claim a weak-point hit or choose the multiplier. Explosive area damage does not receive the direct-hit weak-point bonus.
+
+Use this for authored weak panels, exposed support joints or vulnerable machinery housings. Keep the radius smaller than the target feature and validate the prefab pivot/scale. This is a single spherical zone per prop, not arbitrary per-triangle hit zones or a structural engineering simulation. No Unity physics/runtime validation has been performed yet.
