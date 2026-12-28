@@ -28,4 +28,4 @@ This route requires the recovery lookup service token. Cloud Code must authentic
 
 ## Current integration boundary
 
-The coordinator API and database storage are implemented here. The Unity dedicated-server publisher that serializes `RECONMatchParticipantResult` and invokes this endpoint, plus the Cloud Code authenticated history wrapper, still need to be wired. Do not claim persistent account history is live until both are deployed and tested. Placement is deliberately stored as zero until deterministic ranking/tie-break rules are implemented.
+The dedicated-server publisher now serializes the server-captured `RECONMatchParticipantResult` buffer and submits it before calling the match-completion endpoint. It retries the exact participant batch idempotently if completion reporting must be retried. A started match will not be closed if the captured participant count does not equal the match-start roster count. The Cloud Code authenticated history wrapper remains to be wired and deployed. Placement is deliberately stored as zero until deterministic ranking/tie-break rules are implemented.

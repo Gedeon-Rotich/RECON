@@ -1,6 +1,7 @@
 using Npgsql;
 using Xunit;
 
+[Collection("RECON PostgreSQL")]
 public sealed class MatchParticipantResultDatabaseTests
 {
     [Fact]

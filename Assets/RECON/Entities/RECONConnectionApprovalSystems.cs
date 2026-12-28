@@ -109,7 +109,6 @@ namespace RECON.Entities
             string secret = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
             string matchId = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.MatchIdEnvironmentVariable);
             string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
-            if (string.IsNullOrWhiteSpace(generationText)) generationText = "1";
             bool hasServerGeneration = int.TryParse(generationText, out int serverGeneration) && serverGeneration > 0;
             foreach (var (receive, request, requestEntity) in SystemAPI.Query<RefRO<ReceiveRpcCommandRequest>, RefRO<RECONConnectionApprovalRequest>>().WithEntityAccess())
             {

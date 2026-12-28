@@ -539,4 +539,19 @@ assert.ok(resultLifecycle.includes("summary.Captured ||") &&
   resultLifecycle.includes("Placement = 0"),
   "Result capture must be idempotent and must not invent an unimplemented placement rank");
 
-console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, and teammate redeployment contract checks passed.");
+
+const resultPublisher = readFileSync("Assets/RECON/Entities/RECONServerRecoveryHeartbeatSystem.cs", "utf8");
+assert.match(resultPublisher, /ReportParticipantResultsAsync[sS]*\/v1\/matches\/[sS]*\/participants\?environmentId=/,
+  "Dedicated server must publish its participant batch to the coordinator");
+assert.match(resultPublisher, /await RECONMatchRecoveryServiceClient\.ReportParticipantResultsAsync[\s\S]*await RECONMatchRecoveryServiceClient\.ReportMatchCompletionAsync/,
+  "Participant results must be durably accepted before match completion closes the match");
+assert.match(resultPublisher, /participantBuffer\.Length != runtime\.ParticipantsAtStart/,
+  "The server must refuse to close a started match before the complete trusted participant roster is captured");
+assert.match(resultPublisher, /RECON_SERVER_GENERATION must be explicitly configured/,
+  "Match completion reporting must fail closed when server generation is missing");
+assert.doesNotMatch(resultPublisher, /if \(string\.IsNullOrWhiteSpace\(generationText\)\)\s*generationText = "1"/,
+  "Server result reporting must not silently assume generation one");
+const approvalGeneration = readFileSync("Assets/RECON/Entities/RECONConnectionApprovalSystems.cs", "utf8");
+assert.doesNotMatch(approvalGeneration, /if \(string\.IsNullOrWhiteSpace\(generationText\)\)\s*generationText = "1"/,
+  "Admission verification must fail closed instead of defaulting to generation one");
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, and durable result publication contract checks passed.");
