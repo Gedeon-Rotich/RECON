@@ -674,15 +674,15 @@ const cosmeticPresentationRegistry = readFileSync(
   "Assets/Scripts/RECON/RECONCosmeticGhostPresentationRegistry.cs", "utf8");
 const cosmeticPresentationSystem = readFileSync(
   "Assets/RECON/Entities/RECONCosmeticGhostPresentationSystem.cs", "utf8");
-assert.match(cosmeticPresentationSystem, /ComponentType\\.ReadOnly<RECONPlayerMovementState>[\\s\\S]*ComponentType\\.ReadOnly<RECONWeaponInventory>[\\s\\S]*ComponentType\\.ReadOnly<RECONAircraftPlayerState>/,
+assert.match(cosmeticPresentationSystem, /ComponentType\.ReadOnly<RECONPlayerMovementState>[\s\S]*ComponentType\.ReadOnly<RECONWeaponInventory>[\s\S]*ComponentType\.ReadOnly<RECONAircraftPlayerState>/,
   "Presentation bridge must consume replicated movement, weapon and aircraft states");
-assert.match(cosmeticPresentationSystem, /SelectedWeaponType[\\s\\S]*cosmetics\\.WeaponSkinId[\\s\\S]*cosmetics\\.ParachuteId/,
+assert.match(cosmeticPresentationSystem, /SelectedWeaponType[\s\S]*cosmetics\.WeaponSkinId[\s\S]*cosmetics\.ParachuteId/,
   "Equipped weapon and parachute cosmetics must be routed from replicated Ghost state");
-assert.match(cosmeticPresentationRegistry, /SyncAnimator[\\s\\S]*SetFloat[\\s\\S]*SetBool[\\s\\S]*SetInteger/,
+assert.match(cosmeticPresentationRegistry, /SyncAnimator[\s\S]*SetFloat[\s\S]*SetBool[\s\S]*SetInteger/,
   "Operator animation parameters must be driven from replicated movement and weapon state");
-assert.match(cosmeticPresentationRegistry, /SyncWeapon[\\s\\S]*weaponSocketPath[\\s\\S]*defaultWeaponPrefab/,
+assert.match(cosmeticPresentationRegistry, /SyncWeapon[\s\S]*weaponSocketPath[\s\S]*defaultWeaponPrefab/,
   "Selected weapon visual must attach to the configured hand socket");
-assert.match(cosmeticPresentationRegistry, /SyncParachute[\\s\\S]*parachuteSocketPath[\\s\\S]*defaultParachutePrefab/,
+assert.match(cosmeticPresentationRegistry, /SyncParachute[\s\S]*parachuteSocketPath[\s\S]*defaultParachutePrefab/,
   "Parachute visual must attach only while the replicated parachute state is active");
-assert.match(cosmeticPresentationRegistry, /Animator\\.StringToHash[\\s\\S]*FindSocket/,
+assert.match(cosmeticPresentationRegistry, /Animator\.StringToHash[\s\S]*FindSocket/,
   "Animator parameter hashes and explicit rig attachment sockets must be configurable");
