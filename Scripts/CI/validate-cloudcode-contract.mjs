@@ -117,6 +117,37 @@ assert.match(connectionManager, /TryParsePublicIPv4\(assignment\.ServerIp/,
   "Netcode connection manager must reject non-public IPv4 endpoints");
 
 
+
+const reconnectLease = readFileSync(
+  "Assets/RECON/Entities/RECONServerReconnectLeaseSystem.cs", "utf8");
+const recoverySnapshot = readFileSync(
+  "Assets/RECON/Entities/RECONServerPlayerRecoverySnapshotSystem.cs", "utf8");
+const playerSpawn = readFileSync(
+  "Assets/RECON/Entities/RECONPlayerSpawnSystems.cs", "utf8");
+assert.match(connectionManager, /automaticReconnectEnabled/);
+assert.match(connectionManager, /ScheduleAutomaticReconnect\(\)/,
+  "Unexpected active-match transport loss must enter the bounded reconnect flow");
+assert.match(connectionManager, /ConnectToAssignmentAsync\(lastAssignment\)/,
+  "Reconnect must reuse only the saved, verified match assignment");
+assert.match(connectionManager, /CallModuleEndpointAsync<RECONAdmissionCredentialResponse>/,
+  "Every reconnect must claim a fresh admission credential from Cloud Code");
+assert.match(connectionManager, /maximumAutomaticReconnectAttempts, 0, 2/,
+  "Client reconnect attempts must remain bounded by the server's two-attempt lease policy");
+assert.match(connectionManager, /DisconnectFromMatch\(\)[\s\S]*intentionalDisconnect = true[\s\S]*lastAssignment = null/,
+  "Intentional match exit must suppress automatic reconnect and clear the assignment");
+assert.match(connectionManager, /OnReconnectExhausted/,
+  "Reconnect exhaustion must expose a UI integration event");
+assert.match(reconnectLease, /ReconnectGraceSeconds = 60/);
+assert.match(reconnectLease, /MaximumReconnectAttempts = 2/);
+assert.match(reconnectLease, /entry\.ReconnectAttempts > MaximumReconnectAttempts/,
+  "Server must enforce the reconnect-attempt ceiling");
+assert.match(recoverySnapshot, /entry\.RecoverySnapshot = new RECONPlayerRecoverySnapshot/,
+  "Server must snapshot authoritative player state");
+assert.match(playerSpawn, /approved\.RestoreRecovery[\s\S]*TryFindSafeTransform/,
+  "Reconnect snapshot must pass server-side safe-position validation before restore");
+assert.match(playerSpawn, /ecb\.SetComponent\(player, recovery\.Vitals\)/,
+  "Server must restore recovered gameplay state rather than accept client state");
+
 const lobbyManager = readFileSync("Assets/Scripts/RECON/RECONLobbyManager.cs", "utf8");
 const lobbyHud = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 const postMatchBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
