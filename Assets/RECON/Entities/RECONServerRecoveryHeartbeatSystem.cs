@@ -83,7 +83,6 @@ namespace RECON.Entities
                 }
             }
         }
-    }
 
         public static async Task ReportMatchCompletionAsync(string matchId, string environmentId,
             string instanceId, int generation, int matchSequence, int winnerNetworkId,
@@ -131,6 +130,17 @@ namespace RECON.Entities
                 }
             }
         }
+
+        private static bool IsSafeInstanceId(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 128)
+                return false;
+            foreach (char c in value)
+                if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_'))
+                    return false;
+            return true;
+        }
+    }
 
     [Serializable]
     internal sealed class RECONServerMatchCompletionPayload
@@ -262,7 +272,7 @@ namespace RECON.Entities
     /// for idempotent provider shutdown.
     /// </summary>
     [WorldSystemFilter(Unity.Entities.WorldSystemFilterFlags.ServerSimulation)]
-    [UpdateInGroup(typeof(SimulationSystemGroup), OrderLast = true)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup), OrderLast = true)]
     [UpdateAfter(typeof(RECONServerBattleRoyaleMatchSystem))]
     public partial class RECONServerMatchCompletionSystem : SystemBase
     {
