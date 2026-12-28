@@ -47,6 +47,10 @@ namespace RECON.Entities
                 input.ValueRW.AircraftJump = default;
                 if (RECON.MobileInput.AircraftJumpPressed || Input.GetKeyDown(KeyCode.J))
                     input.ValueRW.AircraftJump.Set();
+                input.ValueRW.SponsorRedeploy = default;
+                input.ValueRW.SponsorRedeployTargetNetworkId = RECON.MobileInput.SponsorRedeployTargetNetworkId;
+                if (RECON.MobileInput.SponsorRedeployPressed)
+                    input.ValueRW.SponsorRedeploy.Set();
                 input.ValueRW.Sprint =
                     RECON.MobileInput.SprintHeld || Input.GetKey(KeyCode.LeftShift);
                 input.ValueRW.Crouch =
