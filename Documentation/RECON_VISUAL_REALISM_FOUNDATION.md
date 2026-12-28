@@ -81,3 +81,24 @@ Every accepted server-side weapon hit advances a damage sequence and computes a 
 The existing destruction sequence still owns the final break event; windows use the window-break audio/VFX slot, while other structures use the structure-break slot. Effects are client-only and do not modify health, collision or match outcomes.
 
 Important limitations: staged effects are currently spawned at the Ghost root, not the precise ray-hit point; the server does not yet replicate a surface normal or per-hit contact position. A stage event is sequence-based, so multiple hits between network snapshots may be represented by the latest stage only. Glass shard physics, debris pooling, material-specific penetration, persistent damaged meshes and structural collapse simulation are not implemented. Supply lightweight, short-lived VFX suitable for Android.
+
+
+## Server-authoritative bullet penetration
+Weapon raycasts now walk collision results from nearest to farthest. Each destructible Ghost has a configurable penetration resistance. Weapon penetration energy is server-selected by weapon type; when a round passes a destructible surface, remaining energy is reduced and subsequent player/prop damage is attenuated. Non-destructible world geometry and deployable barricades remain blockers. The server still owns ammo, hit selection, prop health and player damage.
+
+Suggested starting resistance values (tune against actual collider thickness and weapon feel):
+- Glass: 0.15
+- Wood: 0.45
+- Concrete: 2.5
+- Metal: 3.0
+
+Suggested weapon penetration energy:
+- Assault rifle: 1.35
+- SMG: 0.65
+- Shotgun: 0.30
+- Sniper rifle: 2.80
+- Pistol: 0.45
+
+These values are abstract gameplay units, not real ammunition specifications. The weapon can pass through a surface only when its remaining energy exceeds that surface's resistance. Every successful penetration reduces subsequent damage to 68% of the previous amount. Explosion damage also advances the replicated damage-stage state.
+
+Limitations: the current physics raycast result list supplies hit surfaces, but the system does not measure exact physical thickness or model angle-dependent penetration. Resistance is a prefab-authored tuning value. Non-destructible terrain/building geometry remains opaque. No structural collapse or debris simulation is claimed in this milestone; those require dedicated physics-safe fragments and further server load testing.

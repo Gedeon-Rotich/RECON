@@ -830,3 +830,17 @@ assert.ok(destructiblePresentation.includes("ClientHasPresentedDamage") &&
 assert.ok(worldAudio.includes("materialDamageClips") && worldAudio.includes("damageStageVfxPrefabs") &&
   worldAudio.includes("PlayPropDamageAt"),
   "World audio emitter must support configurable material-specific impact audio and staged damage effects");
+
+const penetrationWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+const penetrationAuthoring = readFileSync("Assets/RECON/Entities/RECONDestructibleAuthoring.cs", "utf8");
+const penetrationBlast = readFileSync("Assets/RECON/Entities/RECONServerDestructibleSystem.cs", "utf8");
+assert.ok(penetrationWeapon.includes("GetWeaponPenetrationPower") &&
+  penetrationWeapon.includes("penetrationRemaining > resistance") &&
+  penetrationWeapon.includes("damageMultiplier *= 0.68f"),
+  "Server weapon hits must consume weapon-specific penetration energy and attenuate damage through penetrable props");
+assert.ok(penetrationAuthoring.includes("PenetrationResistance") &&
+  penetrationAuthoring.includes("penetrationResistance"),
+  "Each destructible prefab must configure its server-replicated penetration resistance");
+assert.ok(penetrationBlast.includes("other.DamageSequence++") &&
+  penetrationBlast.includes("other.DamageStage"),
+  "Explosive structural damage must advance the same replicated damage presentation state");

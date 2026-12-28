@@ -185,54 +185,62 @@ namespace RECON.Entities
                     {
                         if (collisionWorld.CastRay(ray, ref hits))
                         {
-                            int closestIndex = -1;
-                            float closestFraction = float.MaxValue;
+                            float lastFraction = -1f;
+                            float penetrationRemaining = GetWeaponPenetrationPower(weaponState.ShotWeaponType);
+                            float damageMultiplier = 1f;
+                            Entity finalHitEntity = Entity.Null;
+                            float3 finalImpactPosition = origin + direction * weaponConfig.Range;
+                            int hitRegion = 0;
 
-                            for (int i = 0; i < hits.Length; i++)
+                            // Walk collision results in increasing distance. Only destructible Ghost
+                            // surfaces with resistance below the weapon's remaining penetration energy
+                            // may be passed through. All decisions happen on the dedicated server.
+                            for (int pass = 0; pass < hits.Length; pass++)
                             {
-                                var candidate = hits[i];
-                                if (candidate.Entity == shooterEntity)
-                                    continue;
-
-                                if (candidate.Fraction < closestFraction)
+                                int nextIndex = -1;
+                                float nextFraction = float.MaxValue;
+                                for (int i = 0; i < hits.Length; i++)
                                 {
-                                    closestFraction = candidate.Fraction;
-                                    closestIndex = i;
+                                    var candidate = hits[i];
+                                    if (candidate.Fraction <= lastFraction + 0.00001f ||
+                                        candidate.Fraction >= nextFraction)
+                                        continue;
+                                    if (candidate.Entity == shooterEntity)
+                                        continue;
+                                    if (SystemAPI.HasComponent<RECONPlayerHitbox>(candidate.Entity) &&
+                                        SystemAPI.GetComponent<RECONPlayerHitbox>(candidate.Entity).PlayerEntity == shooterEntity)
+                                        continue;
+                                    nextIndex = i;
+                                    nextFraction = candidate.Fraction;
                                 }
-                            }
 
-                            if (closestIndex >= 0)
-                            {
-                                Entity hitEntity = hits[closestIndex].Entity;
-                                float3 impactPosition = hits[closestIndex].Position;
-                                int hitRegion = 0;
-                                float damageMultiplier = 1f;
+                                if (nextIndex < 0)
+                                    break;
 
-                                // Barricades and destructible environment props absorb hits on the server.
-                                if (hitEntity != Entity.Null && SystemAPI.HasComponent<RECONDeployable>(hitEntity))
-                                {
-                                    var barricade = SystemAPI.GetComponent<RECONDeployable>(hitEntity);
-                                    if (barricade.Kind == 2)
-                                    {
-                                        barricade.Health = math.max(0, barricade.Health - math.max(1, (int)math.round(weaponConfig.Damage)));
-                                        if (barricade.Health == 0) state.EntityManager.DestroyEntity(hitEntity);
-                                        else SystemAPI.SetComponent(hitEntity, barricade);
-                                    }
-                                }
-                                else if (hitEntity != Entity.Null &&
-                                         SystemAPI.HasComponent<RECONDestructible>(hitEntity))
+                                var selectedHit = hits[nextIndex];
+                                lastFraction = selectedHit.Fraction;
+                                Entity hitEntity = selectedHit.Entity;
+                                finalImpactPosition = selectedHit.Position;
+                                bool canContinue = false;
+
+                                if (hitEntity != Entity.Null &&
+                                    SystemAPI.HasComponent<RECONDestructible>(hitEntity))
                                 {
                                     var prop = SystemAPI.GetComponent<RECONDestructible>(hitEntity);
+                                    float resistance = prop.IsDestroyed
+                                        ? 0.05f
+                                        : math.max(0.05f, prop.PenetrationResistance);
                                     if (!prop.IsDestroyed)
                                     {
-                                        prop.Health = math.max(0, prop.Health -
-                                            math.max(1, (int)math.round(weaponConfig.Damage)));
+                                        int propDamage = math.max(1,
+                                            (int)math.round(weaponConfig.Damage * damageMultiplier));
+                                        prop.Health = math.max(0, prop.Health - propDamage);
                                         prop.DamageSequence++;
-                                        float remaining = prop.MaxHealth > 0
+                                        float remainingHealth = prop.MaxHealth > 0
                                             ? (float)prop.Health / prop.MaxHealth : 0f;
-                                        prop.DamageStage = remaining <= 0.15f ? (byte)3 :
-                                            remaining <= 0.40f ? (byte)2 :
-                                            remaining < 1f ? (byte)1 : (byte)0;
+                                        prop.DamageStage = remainingHealth <= 0.15f ? (byte)3 :
+                                            remainingHealth <= 0.40f ? (byte)2 :
+                                            remainingHealth < 1f ? (byte)1 : (byte)0;
                                         if (prop.Health == 0)
                                         {
                                             prop.IsDestroyed = true;
@@ -242,114 +250,135 @@ namespace RECON.Entities
                                         }
                                         SystemAPI.SetComponent(hitEntity, prop);
                                     }
-                                }
-                                // A separately baked child hitbox points back to its owning player Ghost.
-                                else if (hitEntity != Entity.Null &&
-                                    SystemAPI.HasComponent<RECONPlayerHitbox>(hitEntity))
-                                {
-                                    var hitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(hitEntity);
-                                    hitEntity = hitbox.PlayerEntity;
-                                    hitRegion = hitbox.Region;
-                                    damageMultiplier = math.max(1f, hitbox.DamageMultiplier);
-                                }
-                                else if (hitEntity != Entity.Null &&
-                                         SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity))
-                                {
-                                    // Prefer a matching head collider only when it is effectively at the
-                                    // same impact depth as the root body collider. World geometry remains
-                                    // the nearest blocker and is never skipped.
-                                    float tolerance = 0.03f / math.max(1f, weaponConfig.Range);
-                                    for (int i = 0; i < hits.Length; i++)
-                                    {
-                                        var candidate = hits[i];
-                                        if (candidate.Fraction > closestFraction + tolerance ||
-                                            !SystemAPI.HasComponent<RECONPlayerHitbox>(candidate.Entity))
-                                            continue;
 
-                                        var candidateHitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(candidate.Entity);
-                                        if (candidateHitbox.PlayerEntity == hitEntity &&
-                                            candidateHitbox.Region == 1)
-                                        {
-                                            hitRegion = candidateHitbox.Region;
-                                            damageMultiplier = math.max(1f, candidateHitbox.DamageMultiplier);
-                                            break;
-                                        }
+                                    if (penetrationRemaining > resistance)
+                                    {
+                                        penetrationRemaining -= resistance;
+                                        damageMultiplier *= 0.68f;
+                                        canContinue = true;
                                     }
                                 }
-
-                                // Publish the actual server ray impact for client-side positional audio.
-                                weaponState.ImpactSequence++;
-                                weaponState.ImpactX = impactPosition.x;
-                                weaponState.ImpactY = impactPosition.y;
-                                weaponState.ImpactZ = impactPosition.z;
-                                weaponState.ImpactKind = hitEntity != Entity.Null &&
-                                    SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity) ? 1 : 2;
-
-                                // Static level geometry blocks the ray but has no player vitals.
-                                if (hitEntity != Entity.Null &&
-                                    SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity))
+                                else if (hitEntity != Entity.Null &&
+                                         SystemAPI.HasComponent<RECONDeployable>(hitEntity))
                                 {
-                                    var targetVitals = SystemAPI.GetComponentRW<RECONPlayerVitals>(hitEntity);
-                                    var vitals = targetVitals.ValueRO;
-
-                                    if (!vitals.IsEliminated && vitals.Health > 0)
+                                    var barricade = SystemAPI.GetComponent<RECONDeployable>(hitEntity);
+                                    if (barricade.Kind == 2)
                                     {
-                                        int incomingDamage = math.max(1,
-                                            (int)math.round(weaponConfig.Damage * damageMultiplier));
-                                        int armorBeforeHit = vitals.Armor;
-                                        int absorbed = math.min(vitals.Armor, incomingDamage);
-                                        vitals.Armor -= absorbed;
-                                        int healthDamage = incomingDamage - absorbed;
-                                        int appliedHealthDamage = math.min(vitals.Health, healthDamage);
-                                        int actualDamage = absorbed + appliedHealthDamage;
-                                        vitals.Health -= appliedHealthDamage;
-                                        vitals.LastArmorDamage = absorbed;
-                                        vitals.LastHealthDamage = appliedHealthDamage;
-                                        vitals.LastDamageSource = 1;
-                                        if (actualDamage > 0)
+                                        barricade.Health = math.max(0, barricade.Health -
+                                            math.max(1, (int)math.round(weaponConfig.Damage * damageMultiplier)));
+                                        if (barricade.Health == 0)
+                                            state.EntityManager.DestroyEntity(hitEntity);
+                                        else
+                                            SystemAPI.SetComponent(hitEntity, barricade);
+                                    }
+                                }
+                                else
+                                {
+                                    // Resolve player hitboxes to their owning Ghost. A head hitbox
+                                    // only wins over the root collider at effectively equal depth.
+                                    if (hitEntity != Entity.Null &&
+                                        SystemAPI.HasComponent<RECONPlayerHitbox>(hitEntity))
+                                    {
+                                        var hitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(hitEntity);
+                                        hitEntity = hitbox.PlayerEntity;
+                                        hitRegion = hitbox.Region;
+                                        damageMultiplier *= math.max(1f, hitbox.DamageMultiplier);
+                                    }
+                                    else if (hitEntity != Entity.Null &&
+                                             SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity))
+                                    {
+                                        float tolerance = 0.03f / math.max(1f, weaponConfig.Range);
+                                        for (int i = 0; i < hits.Length; i++)
                                         {
-                                            vitals.DamageFeedbackSequence++;
-                                            if (armorBeforeHit > 0 && vitals.Armor == 0)
-                                                vitals.ArmorBreakSequence++;
-                                        }
-
-                                        if (actualDamage > 0)
-                                        {
-                                            combat.ValueRW.DamageDealt += actualDamage;
-                                            combat.ValueRW.HitConfirmSequence++;
-                                            combat.ValueRW.LastHitDamage = actualDamage;
-                                            combat.ValueRW.LastHitWasHeadshot = hitRegion == 1;
-                                            if (hitRegion == 1)
-                                                combat.ValueRW.HeadshotConfirmSequence++;
-                                            vitals.DamageReceived += actualDamage;
-                                            if (SystemAPI.TryGetComponent<LocalTransform>(hitEntity, out var targetTransform))
+                                            var candidate = hits[i];
+                                            if (candidate.Fraction > lastFraction + tolerance ||
+                                                !SystemAPI.HasComponent<RECONPlayerHitbox>(candidate.Entity))
+                                                continue;
+                                            var candidateHitbox = SystemAPI.GetComponent<RECONPlayerHitbox>(candidate.Entity);
+                                            if (candidateHitbox.PlayerEntity == hitEntity &&
+                                                candidateHitbox.Region == 1)
                                             {
-                                                float3 towardAttacker = math.normalizesafe(
-                                                    transform.ValueRO.Position - targetTransform.Position,
-                                                    new float3(0f, 0f, 1f));
-                                                float3 localDirection = math.mul(
-                                                    math.inverse(targetTransform.Rotation), towardAttacker);
-                                                float2 horizontalDirection = math.normalizesafe(
-                                                    new float2(localDirection.x, localDirection.z),
-                                                    new float2(0f, 1f));
-                                                vitals.DamageDirectionX = horizontalDirection.x;
-                                                vitals.DamageDirectionZ = horizontalDirection.y;
-                                                vitals.DamageDirectionSequence++;
+                                                hitRegion = candidateHitbox.Region;
+                                                damageMultiplier *= math.max(1f, candidateHitbox.DamageMultiplier);
+                                                break;
                                             }
                                         }
+                                    }
 
-                                        if (vitals.Health == 0 && !vitals.IsEliminated)
+                                    if (hitEntity != Entity.Null &&
+                                        SystemAPI.HasComponent<RECONPlayerVitals>(hitEntity))
+                                    {
+                                        var targetVitals = SystemAPI.GetComponentRW<RECONPlayerVitals>(hitEntity);
+                                        var vitals = targetVitals.ValueRO;
+                                        if (!vitals.IsEliminated && vitals.Health > 0)
                                         {
-                                            vitals.IsEliminated = true;
-                                            vitals.LastKillerNetworkId = shooterOwner.ValueRO.NetworkId;
-                                            vitals.EliminationSequence++;
-                                            combat.ValueRW.Kills++;
-                                            combat.ValueRW.EliminationConfirmSequence++;
-                                        }
+                                            int incomingDamage = math.max(1,
+                                                (int)math.round(weaponConfig.Damage * damageMultiplier));
+                                            int armorBeforeHit = vitals.Armor;
+                                            int absorbed = math.min(vitals.Armor, incomingDamage);
+                                            vitals.Armor -= absorbed;
+                                            int healthDamage = incomingDamage - absorbed;
+                                            int appliedHealthDamage = math.min(vitals.Health, healthDamage);
+                                            int actualDamage = absorbed + appliedHealthDamage;
+                                            vitals.Health -= appliedHealthDamage;
+                                            vitals.LastArmorDamage = absorbed;
+                                            vitals.LastHealthDamage = appliedHealthDamage;
+                                            vitals.LastDamageSource = 1;
+                                            if (actualDamage > 0)
+                                            {
+                                                vitals.DamageFeedbackSequence++;
+                                                if (armorBeforeHit > 0 && vitals.Armor == 0)
+                                                    vitals.ArmorBreakSequence++;
+                                                combat.ValueRW.DamageDealt += actualDamage;
+                                                combat.ValueRW.HitConfirmSequence++;
+                                                combat.ValueRW.LastHitDamage = actualDamage;
+                                                combat.ValueRW.LastHitWasHeadshot = hitRegion == 1;
+                                                if (hitRegion == 1)
+                                                    combat.ValueRW.HeadshotConfirmSequence++;
+                                                vitals.DamageReceived += actualDamage;
+                                                if (SystemAPI.TryGetComponent<LocalTransform>(hitEntity, out var targetTransform))
+                                                {
+                                                    float3 towardAttacker = math.normalizesafe(
+                                                        transform.ValueRO.Position - targetTransform.Position,
+                                                        new float3(0f, 0f, 1f));
+                                                    float3 localDirection = math.mul(
+                                                        math.inverse(targetTransform.Rotation), towardAttacker);
+                                                    float2 horizontalDirection = math.normalizesafe(
+                                                        new float2(localDirection.x, localDirection.z),
+                                                        new float2(0f, 1f));
+                                                    vitals.DamageDirectionX = horizontalDirection.x;
+                                                    vitals.DamageDirectionZ = horizontalDirection.y;
+                                                    vitals.DamageDirectionSequence++;
+                                                }
+                                            }
 
-                                        targetVitals.ValueRW = vitals;
+                                            if (vitals.Health == 0 && !vitals.IsEliminated)
+                                            {
+                                                vitals.IsEliminated = true;
+                                                vitals.LastKillerNetworkId = shooterOwner.ValueRO.NetworkId;
+                                                vitals.EliminationSequence++;
+                                                combat.ValueRW.Kills++;
+                                                combat.ValueRW.EliminationConfirmSequence++;
+                                            }
+                                            targetVitals.ValueRW = vitals;
+                                        }
                                     }
                                 }
+
+                                if (canContinue)
+                                    continue;
+
+                                finalHitEntity = hitEntity;
+                                break;
+                            }
+
+                            if (finalHitEntity != Entity.Null)
+                            {
+                                weaponState.ImpactSequence++;
+                                weaponState.ImpactX = finalImpactPosition.x;
+                                weaponState.ImpactY = finalImpactPosition.y;
+                                weaponState.ImpactZ = finalImpactPosition.z;
+                                weaponState.ImpactKind = SystemAPI.HasComponent<RECONPlayerVitals>(finalHitEntity) ? 1 : 2;
                             }
                         }
                     }
@@ -371,6 +400,20 @@ namespace RECON.Entities
         private static int GetSlotType(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Type : slot == 1 ? inv.Slot1Type : inv.Slot2Type;
         private static int GetSlotMagazine(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Magazine : slot == 1 ? inv.Slot1Magazine : inv.Slot2Magazine;
         private static int GetSlotReserve(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Reserve : slot == 1 ? inv.Slot1Reserve : inv.Slot2Reserve;
+
+        private static float GetWeaponPenetrationPower(int weaponType)
+        {
+            // Abstract penetration energy units; material resistance is configured per destructible prefab.
+            switch (weaponType)
+            {
+                case 1: return 1.35f; // assault rifle
+                case 2: return 0.65f; // SMG
+                case 3: return 0.30f; // shotgun
+                case 4: return 2.80f; // sniper rifle
+                case 5: return 0.45f; // pistol
+                default: return 0.50f;
+            }
+        }
 
         private static RECONWeaponConfig GetWeaponProfile(int weaponType)
         {

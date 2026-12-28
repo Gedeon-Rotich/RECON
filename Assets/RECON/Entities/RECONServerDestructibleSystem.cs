@@ -138,22 +138,20 @@ namespace RECON.Entities
                     float propFalloff = 1f - math.saturate(distance / radius);
                     int propDamage = math.max(1, (int)math.round(maximumDamage * propFalloff));
                     other.Health = math.max(0, other.Health - propDamage);
+                    other.DamageSequence++;
+                    float remainingHealth = other.MaxHealth > 0
+                        ? (float)other.Health / other.MaxHealth : 0f;
+                    other.DamageStage = remainingHealth <= 0.15f ? (byte)3 :
+                        remainingHealth <= 0.40f ? (byte)2 :
+                        remainingHealth < 1f ? (byte)1 : (byte)0;
                     if (other.Health == 0)
                     {
                         other.IsDestroyed = true;
                         other.DestructionSequence++;
-                        if (other.Kind == 4)
-                            state.EntityManager.SetComponentData(otherEntity, other);
-                        else
-                        {
+                        if (other.Kind != 4)
                             other.DespawnRemaining = 0.65f;
-                            ecb.SetComponent(otherEntity, other);
-                        }
                     }
-                    else
-                    {
-                        state.EntityManager.SetComponentData(otherEntity, other);
-                    }
+                    state.EntityManager.SetComponentData(otherEntity, other);
                 }
 
                 ecb.DestroyEntity(entity);
