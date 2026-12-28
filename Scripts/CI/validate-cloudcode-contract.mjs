@@ -774,3 +774,17 @@ assert.ok(environmentProfile.includes("sun.colorTemperature=5600f") &&
 assert.ok(realismSetup.includes("RECONVisualEnvironmentProfile") &&
   realismSetup.includes("RECONAdaptiveGraphicsQuality"),
   "Editor setup must install both realism and adaptive quality components");
+
+
+const worldGenerator = readFileSync("Assets/Editor/RECONWorldBlockoutGenerator.cs", "utf8");
+assert.ok(worldGenerator.includes('MenuItem("RECON/World/Generate Terrain and Road Blockout")'),
+  "The Unity editor must expose the world blockout generator");
+assert.ok(worldGenerator.includes("BuildHeights") && worldGenerator.includes("Mathf.PerlinNoise"),
+  "World generation must create deterministic multi-octave terrain heights");
+assert.ok(worldGenerator.includes("Terrain.CreateTerrainGameObject") && worldGenerator.includes("TerrainData"),
+  "The world blockout must create editable Unity terrain data");
+assert.ok(worldGenerator.includes("MeshCollider") && worldGenerator.includes("RECON_Main_Road"),
+  "The terrain-following road must have a gameplay collision surface");
+assert.ok(worldGenerator.includes("North Ridge") && worldGenerator.includes("East Settlement") &&
+  worldGenerator.includes("South Quarry") && worldGenerator.includes("West Outpost"),
+  "The blockout must create named POI anchors");

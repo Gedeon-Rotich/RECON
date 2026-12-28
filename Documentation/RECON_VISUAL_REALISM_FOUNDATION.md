@@ -32,3 +32,14 @@ This milestone establishes a configurable scene-lighting baseline and an Android
 
 ## Validation status
 Source committed only. No Unity Editor compile, active render-pipeline inspection, scene bake, Android device profiling, or visual comparison has been performed. Realism cannot be judged until actual art assets and the target render pipeline are present.
+
+
+## Generated world blockout
+Run **RECON → World → Generate Terrain and Road Blockout** from the Unity Editor.
+- Generates a deterministic Perlin/fractal-noise heightmap with configurable seed, resolution, map size and elevation.
+- Creates a terrain collider and editable TerrainData asset under `Assets/RECONGenerated/World`.
+- Creates a terrain-following road mesh with a MeshCollider and a pipeline-compatible blockout material when a supported shader is available.
+- Creates four named POI transform anchors for later building/loot/mission placement.
+- Rebuilding requires the explicit **Replace previous generated world** option. Review and save the active scene after generation.
+
+This is a greybox foundation only. It does not supply real terrain textures, vegetation, buildings, water, roadsides, erosion simulation, terrain streaming or final collision/navigation. Add licensed PBR terrain layers and art assets, then profile the target Android device. Do not mistake procedural noise for a finished natural landscape.
