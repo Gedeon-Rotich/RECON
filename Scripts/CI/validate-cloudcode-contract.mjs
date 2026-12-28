@@ -321,4 +321,21 @@ assert.match(matchLifecycle, /runtime\.State = Completed;[\s\S]*runtime\.WinnerN
 assert.match(matchLifecycle, /for \(int i = 0; i < entities\.Length; i\+\+\)\s*runtimeLookup\[entities\[i\]\] = runtime;[\s\S]*return;/,
   "The aborted match state must be replicated to connected player Ghosts before the system exits");
 
-console.log("RECON Cloud Code, assignment, and party recovery contract checks passed.");
+
+const playerCash = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const cashPickupAuthoring = readFileSync("Assets/RECON/Entities/RECONLootItemAuthoring.cs", "utf8");
+const cashPickupSystem = readFileSync("Assets/RECON/Entities/RECONServerLootPickupSystem.cs", "utf8");
+const cashHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+const cashHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+assert.match(playerCash, /GhostField\] public int MatchCash/,
+  "Match Cash must be a replicated player wallet field");
+assert.match(cashPickupAuthoring, /MatchCash = 14/,
+  "Cash must have a dedicated in-match pickup type");
+assert.match(cashPickupSystem, /case 14:[\s\S]*playerVitals\.MatchCash[\s\S]*DestroyEntity\(nearest\)/,
+  "Only the dedicated server pickup path may credit and consume match cash pickups");
+assert.match(cashHudSnapshot, /MatchCash = health\.MatchCash/,
+  "The HUD must read the server-replicated match wallet");
+assert.match(cashHud, /MATCH CASH[\s\S]*ecsSnapshot\.MatchCash/,
+  "The gameplay HUD must display match-only cash separately from lobby currency");
+
+console.log("RECON Cloud Code, party recovery, capacity, and match-cash contract checks passed.");
