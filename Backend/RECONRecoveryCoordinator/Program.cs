@@ -1092,7 +1092,7 @@ sealed class EdgegapStopQueue
     public static async Task EnqueueAsync(NpgsqlDataSource db, string deploymentId,
         string matchId, string environmentId, string reason, CancellationToken ct)
     {
-        if (!SafeId(deploymentId) || !SafeId(matchId) || !SafeId(environmentId) ||
+        if (!IsSafeId(deploymentId) || !IsSafeId(matchId) || !IsSafeId(environmentId) ||
             (reason != "match-completed" && reason != "server-aborted"))
             throw new InvalidOperationException("Invalid Edgegap stop-queue identity.");
         await using var conn = await db.OpenConnectionAsync(ct);
@@ -1108,6 +1108,9 @@ sealed class EdgegapStopQueue
         cmd.Parameters.AddWithValue("r", reason);
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    private static bool IsSafeId(string value) => !string.IsNullOrWhiteSpace(value) &&
+        value.Length <= 64 && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_');
 }
 
 sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker> logger) : BackgroundService
