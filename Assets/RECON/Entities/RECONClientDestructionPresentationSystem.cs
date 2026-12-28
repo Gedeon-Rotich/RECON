@@ -46,7 +46,7 @@ namespace RECON.Entities
                     prop.ClientPresentedSequence != prop.DestructionSequence)
                 {
                     prop.ClientPresentedSequence = prop.DestructionSequence;
-                    RECONWorldAudioEmitter.PlayDestructionAt(prop.Kind, position);
+                    RECONWorldAudioEmitter.PlayStructuralCollapseAt(prop.Kind, position);
                 }
                 propRef.ValueRW = prop;
             }

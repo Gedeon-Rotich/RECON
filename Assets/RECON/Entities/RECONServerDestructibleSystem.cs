@@ -149,7 +149,11 @@ namespace RECON.Entities
                         other.IsDestroyed = true;
                         other.DestructionSequence++;
                         if (other.Kind != 4)
+                        {
                             other.DespawnRemaining = 0.65f;
+                            if (state.EntityManager.HasComponent<PhysicsCollider>(otherEntity))
+                                ecb.RemoveComponent<PhysicsCollider>(otherEntity);
+                        }
                     }
                     state.EntityManager.SetComponentData(otherEntity, other);
                 }

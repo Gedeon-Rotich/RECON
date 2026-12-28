@@ -858,3 +858,20 @@ assert.ok(penetrationWeapon.includes("damageMultiplier *= 0.68f") &&
 assert.ok(penetrationAuthoring.includes("[GhostField] public float PenetrationResistance") &&
   penetrationAuthoring.includes("PenetrationResistance = Mathf.Max"),
   "Penetration resistance must be authored and replicated on destructible Ghosts");
+
+const structuralWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+const structuralServer = readFileSync("Assets/RECON/Entities/RECONServerDestructibleSystem.cs", "utf8");
+const structuralClient = readFileSync("Assets/RECON/Entities/RECONClientDestructionPresentationSystem.cs", "utf8");
+const structuralAudio = readFileSync("Assets/Scripts/RECON/RECONWorldAudioEmitter.cs", "utf8");
+assert.ok(structuralWeapon.includes("structuralEcb.RemoveComponent<PhysicsCollider>(hitEntity)") &&
+  structuralWeapon.includes("structuralEcb.Playback(state.EntityManager)"),
+  "Lethally damaged structural Ghosts must lose their server collider through a deferred command buffer");
+assert.ok(structuralServer.includes("ecb.RemoveComponent<PhysicsCollider>(otherEntity)") &&
+  structuralServer.includes("other.Kind != 4"),
+  "Explosive structural damage must remove collision from destroyed non-explosive props while preserving barrel chain reactions");
+assert.ok(structuralClient.includes("PlayStructuralCollapseAt(prop.Kind, position)"),
+  "Clients must present collapse effects from the replicated destruction sequence");
+assert.ok(structuralAudio.includes("collapseDustVfxPrefab") &&
+  structuralAudio.includes("collapseDebrisVfxPrefab") &&
+  structuralAudio.includes("PlayStructuralCollapseAt"),
+  "World presentation must support optional dust and debris effects without client-side gameplay physics");

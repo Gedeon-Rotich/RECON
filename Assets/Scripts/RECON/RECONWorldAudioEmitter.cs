@@ -41,6 +41,10 @@ namespace RECON
         [SerializeField] private GameObject windowBreakVfxPrefab;
         [SerializeField] private AudioClip structureBreakClip;
         [SerializeField] private GameObject structureBreakVfxPrefab;
+        [Header("Structural Collapse")]
+        [SerializeField] private GameObject collapseDustVfxPrefab;
+        [SerializeField] private GameObject collapseDebrisVfxPrefab;
+        [SerializeField, Min(0.1f)] private float collapseVfxLifetime = 3f;
         [Header("Material Damage Presentation (0 concrete, 1 wood, 2 glass, 3 metal)")]
         [SerializeField] private AudioClip[] materialDamageClips = new AudioClip[4];
         [SerializeField] private GameObject[] damageStageVfxPrefabs = new GameObject[3];
@@ -214,6 +218,22 @@ namespace RECON
             if (prefab == null) return;
             GameObject effect = Instantiate(prefab, worldPosition, Quaternion.identity);
             Destroy(effect, Mathf.Max(0.1f, instance.explosionVfxLifetime));
+        }
+
+        /// <summary>Plays replicated break audio plus optional dust and lightweight debris visuals.</summary>
+        public static void PlayStructuralCollapseAt(int kind, Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            PlayDestructionAt(kind, worldPosition);
+            instance.SpawnTimedEffect(instance.collapseDustVfxPrefab, worldPosition, instance.collapseVfxLifetime);
+            instance.SpawnTimedEffect(instance.collapseDebrisVfxPrefab, worldPosition, instance.collapseVfxLifetime);
+        }
+
+        private void SpawnTimedEffect(GameObject prefab, Vector3 position, float lifetime)
+        {
+            if (prefab == null) return;
+            GameObject effect = Instantiate(prefab, position, Quaternion.identity);
+            Destroy(effect, Mathf.Max(0.1f, lifetime));
         }
 
         /// <summary>Plays a local material-specific impact and optional crack/deformation stage effect.</summary>

@@ -28,6 +28,8 @@ namespace RECON.Entities
             float now = (float)SystemAPI.Time.ElapsedTime;
             var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
 
+            var structuralEcb = new EntityCommandBuffer(Allocator.Temp);
+
             foreach (var (input, config, weapon, inventory, combat, shooterVitals, matchRuntime, transform, shooterOwner, shooterEntity) in
                      SystemAPI.Query<
                              RefRO<RECONPlayerInput>,
@@ -246,7 +248,11 @@ namespace RECON.Entities
                                             prop.IsDestroyed = true;
                                             prop.DestructionSequence++;
                                             if (prop.Kind != 4)
+                                            {
                                                 prop.DespawnRemaining = 0.65f;
+                                                if (SystemAPI.HasComponent<PhysicsCollider>(hitEntity))
+                                                    structuralEcb.RemoveComponent<PhysicsCollider>(hitEntity);
+                                            }
                                         }
                                         SystemAPI.SetComponent(hitEntity, prop);
                                     }
@@ -395,6 +401,11 @@ namespace RECON.Entities
                 RECONServerLootPickupSystem.StoreActiveAmmo(ref inventoryState, weaponState);
                 inventory.ValueRW = inventoryState;
             }
+
+            // Apply collider removals after the weapon query. The next physics-world build
+            // will no longer include lethally damaged structural Ghosts.
+            structuralEcb.Playback(state.EntityManager);
+            structuralEcb.Dispose();
         }
 
         private static int GetSlotType(RECONWeaponInventory inv, int slot) => slot == 0 ? inv.Slot0Type : slot == 1 ? inv.Slot1Type : inv.Slot2Type;

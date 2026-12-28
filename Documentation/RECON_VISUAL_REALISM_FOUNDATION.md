@@ -102,3 +102,12 @@ Suggested weapon penetration energy:
 These values are abstract gameplay units, not real ammunition specifications. The weapon can pass through a surface only when its remaining energy exceeds that surface's resistance. Every successful penetration reduces subsequent damage to 68% of the previous amount. Explosion damage also advances the replicated damage-stage state.
 
 Limitations: the current physics raycast result list supplies hit surfaces, but the system does not measure exact physical thickness or model angle-dependent penetration. Resistance is a prefab-authored tuning value. Non-destructible terrain/building geometry remains opaque. No structural collapse or debris simulation is claimed in this milestone; those require dedicated physics-safe fragments and further server load testing.
+
+
+## Structural collapse and debris presentation
+- When a wall, door, window or other non-explosive destructible reaches zero health, the dedicated server removes its `PhysicsCollider` through a deferred EntityCommandBuffer. The next physics-world build no longer treats the destroyed prop as a solid blocker.
+- The replicated `IsDestroyed` and `DestructionSequence` still keep the Ghost available briefly (0.65 seconds) so clients can receive the event before despawn.
+- Explosive damage applies the same collision removal to destroyed non-explosive props. Explosive barrels retain their own chain-reaction path and are not prematurely stripped of their collider.
+- Clients trigger the existing break sound/VFX plus optional collapse-dust and lightweight debris prefabs through `RECONWorldAudioEmitter`. Assign short-lived, low-poly or particle-only effects in the scene. These effects are presentation-only; do not give them gameplay colliders, Ghost components or authoritative damage scripts.
+- This milestone removes the destroyed prop's server collision; it does not yet create persistent rubble, physically simulated debris, structural load transfer, multi-piece wall fracture, or client-side replacement of the intact mesh before despawn. Those require dedicated fragment assets and separate performance/network budgets.
+- Validation remains source-level until the Unity project is opened: confirm `PhysicsCollider` removal is supported by the project's Entities/Unity Physics versions, test the next-tick collision rebuild, verify Ghost despawn timing, and profile debris effects on Android.
