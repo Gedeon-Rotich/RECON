@@ -223,7 +223,7 @@ app.MapPost("/v1/edgegap/allocations/{action}", async (
 {
     if (!Auth(request, config.EdgegapJournalToken)) return Results.Unauthorized();
     var body = await JsonSerializer.DeserializeAsync<EdgegapAllocationJournalRequest>(request.Body, jsonOptions, ct);
-    if (body is null || !SafeId(body.matchId) || body.rosterHash.Length != 64 ||
+    if (body is null || !SafeId(body.matchId) || string.IsNullOrWhiteSpace(body.rosterHash) || body.rosterHash.Length != 64 ||
         !body.rosterHash.All(Uri.IsHexDigit))
         return Results.BadRequest(new { error = "A valid match ID and SHA-256 roster hash are required." });
 
@@ -853,7 +853,7 @@ sealed class CoordinatorConfig
         var apiTokens = new[] { ServerToken, LookupToken, MatchmakingToken, MatchmakingReconciliationToken, EdgegapJournalToken, EdgegapReconciliationToken };
         if (apiTokens.Any(token => Encoding.UTF8.GetByteCount(token) < 32) ||
             apiTokens.Distinct(StringComparer.Ordinal).Count() != apiTokens.Length)
-            throw new InvalidOperationException("Coordinator API tokens must be five distinct random values of at least 32 UTF-8 bytes.");
+            throw new InvalidOperationException("Coordinator API tokens must be six distinct random values of at least 32 UTF-8 bytes.");
         if (Encoding.UTF8.GetByteCount(AdmissionSecret) < 32)
             throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
         if (!Uri.TryCreate(CheckpointUrl, UriKind.Absolute, out var checkpointUri) ||
