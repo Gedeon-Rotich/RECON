@@ -70,7 +70,7 @@ The coordinator uses Edgegap `POST /v2/deployments` with a geo-coordinate placem
 
 - Initial allocations must include `RECON_CHECKPOINT_API_URL`, `RECON_CHECKPOINT_API_TOKEN`, `RECON_ADMISSION_HMAC_SECRET`, `MATCH_ID`, `UNITY_PROJECT_ID`, `UNITY_ENVIRONMENT_ID`, `UNITY_SERVICE_ACCOUNT_KEY_ID`, and `UNITY_SERVICE_ACCOUNT_SECRET`. Configure these as hidden Edgegap app-version variables or through the official UGS Edgegap allocator's deployment environment-variable support. Without them, the first server cannot participate in recovery.
 - The service registers a match when its first checkpoint GET or heartbeat arrives. The first generation is 1.
-- This reference service does not yet terminate a fenced old Edgegap deployment; the old process disconnects clients after its next rejected heartbeat. Add provider stop/cleanup and authenticated webhook handling before production.
+- Fenced old deployments are queued for Edgegap stop during generation promotion, and the durable stop worker retries provider failures. This path is implemented in source but still requires a real non-production promotion/stop drill; authenticated Edgegap webhooks are not implemented.
 - The replacement uses the previous server's last known Edgegap coordinates. Player-IP geo placement and multi-region policy are not included.
 - Replacement allocation failures are retried up to three times, with a 10-second backoff; the match is closed after the third failed allocation rather than retrying indefinitely and increasing hosting cost.
 - Edgegap management tokens are highly privileged; verify the permissions available for your account and keep separate credentials for the coordinator and Cloud Code allocator.
