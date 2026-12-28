@@ -500,15 +500,16 @@ namespace RECON
         {
             if (currentSession == null || !currentSession.IsHost)
                 return false;
-            if (string.IsNullOrWhiteSpace(matchId) || matchId.Length > 50 ||
-                string.IsNullOrWhiteSpace(serverIp) || externalUdpPort < 1 || externalUdpPort > 65535)
+            if (!IsSafeMatchId(matchId) ||
+                !RECONPlacementHintProvider.TryParsePublicIPv4(serverIp, out string normalizedIp) ||
+                externalUdpPort < 1 || externalUdpPort > 65535)
                 return false;
 
             try
             {
                 IHostSession host = currentSession.AsHost();
                 host.SetProperty("recon_match_id", new SessionProperty(matchId, VisibilityOptions.Member));
-                host.SetProperty("recon_server_ip", new SessionProperty(serverIp, VisibilityOptions.Member));
+                host.SetProperty("recon_server_ip", new SessionProperty(normalizedIp, VisibilityOptions.Member));
                 host.SetProperty("recon_server_port", new SessionProperty(externalUdpPort.ToString(), VisibilityOptions.Member));
                 await host.SavePropertiesAsync();
                 PublishMatchAssignment();
@@ -557,14 +558,15 @@ namespace RECON
 
             string matchId = matchProperty.Value;
             string ip = ipProperty.Value;
-            if (string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(ip) ||
+            if (!IsSafeMatchId(matchId) ||
+                !RECONPlacementHintProvider.TryParsePublicIPv4(ip, out string normalizedIp) ||
                 !int.TryParse(portProperty.Value, out int port) || port < 1 || port > 65535)
             {
                 lastPublishedAssignmentKey = string.Empty;
                 return;
             }
 
-            string key = matchId + "|" + ip + "|" + port;
+            string key = matchId + "|" + normalizedIp + "|" + port;
             if (string.Equals(key, lastPublishedAssignmentKey, StringComparison.Ordinal))
                 return;
 
@@ -572,9 +574,19 @@ namespace RECON
             OnMatchAssignmentReceived?.Invoke(new RECONMatchServerAssignment
             {
                 MatchId = matchId,
-                ServerIp = ip,
+                ServerIp = normalizedIp,
                 ExternalUdpPort = port
             });
+        }
+
+        private static bool IsSafeMatchId(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 50)
+                return false;
+            foreach (char c in value)
+                if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_'))
+                    return false;
+            return true;
         }
 
         private void OnRemovedFromSession()
