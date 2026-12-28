@@ -65,6 +65,27 @@ namespace RECON.Entities
                 }
                 propRef.ValueRW = prop;
             }
+            foreach (var (deployableRef, transform) in
+                     SystemAPI.Query<RefRW<RECONDeployable>, RefRO<LocalTransform>>())
+            {
+                var deployable = deployableRef.ValueRW;
+                if (deployable.Kind != 2)
+                    continue;
+                if (!deployable.ClientHasPresentedDamage)
+                {
+                    deployable.ClientHasPresentedDamage = true;
+                    deployable.ClientPresentedDamageSequence = deployable.DamageSequence;
+                    deployableRef.ValueRW = deployable;
+                    continue;
+                }
+                if (deployable.DamageSequence == deployable.ClientPresentedDamageSequence)
+                    continue;
+                deployable.ClientPresentedDamageSequence = deployable.DamageSequence;
+                var position = transform.ValueRO.Position;
+                RECONWorldAudioEmitter.PlayPropDamageAt(1, deployable.DamageStage,
+                    new Vector3(position.x, position.y, position.z));
+                deployableRef.ValueRW = deployable;
+            }
             RECONDestructibleVisualRegistry.EndFrame();
         }
     }

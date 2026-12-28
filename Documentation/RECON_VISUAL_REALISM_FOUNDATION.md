@@ -163,3 +163,7 @@ A destructible can optionally participate in a hand-authored support graph:
 - Leave both IDs at zero for ordinary independent props. IDs must be unique within the match's loaded destructible set; avoid reusing IDs for unrelated buildings.
 
 This is an explicit one-parent support-link graph, not automatic structural analysis, force simulation or arbitrary mesh fracture. Cascades are intentionally authored and server-owned. Validate graph IDs and prefab collision in Unity before enabling this on a live map. No Unity compile, physics runtime or multiplayer test has been performed.
+
+
+## Deployable barricade damage and cover lifecycle
+Deployable barricades now replicate health damage stages. Server-confirmed weapon hits advance the damage sequence and stage (light, heavy, critical); the client plays the configured wood/material damage sound and VFX using the existing world audio emitter. When health reaches zero, the server removes the barricade physics collider through a deferred command buffer, keeps the Ghost briefly for presentation, then despawns it after 0.65 seconds. Barricades remain bullet blockers while alive; destroyed barricades no longer block movement or shots after collider removal. This is not yet a cover-peeking or stance-height system, and it does not spawn persistent rubble. Configure the barricade prefab's MaxHealth and wood damage assets, then test collision rebuild and presentation in Unity.

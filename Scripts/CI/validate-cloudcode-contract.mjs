@@ -953,3 +953,13 @@ assert.ok(structuralSystem.includes("support.SupportFailureProcessed") &&
   structuralSystem.includes("dependent.IsDestroyed = true") &&
   structuralSystem.includes("ecb.RemoveComponent<PhysicsCollider>"),
   "Only server simulation may propagate destroyed supports to explicitly linked structural sections and remove their collision");
+
+
+const barricadeComponent = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const barricadeWeapon = readFileSync("Assets/RECON/Entities/RECONServerWeaponSystem.cs", "utf8");
+const barricadeServer = readFileSync("Assets/RECON/Entities/RECONServerDestructibleSystem.cs", "utf8");
+const barricadeClient = readFileSync("Assets/RECON/Entities/RECONClientDestructionPresentationSystem.cs", "utf8");
+assert.ok(barricadeComponent.includes("public int DamageSequence;") && barricadeComponent.includes("public byte DamageStage;") && barricadeComponent.includes("public bool IsDestroyed;"), "Deployable barricades must replicate staged damage and destroyed state");
+assert.ok(barricadeWeapon.includes("barricade.DamageSequence++") && barricadeWeapon.includes("structuralEcb.RemoveComponent<PhysicsCollider>(hitEntity)") && barricadeWeapon.includes("barricade.DespawnRemaining = 0.65f"), "Server weapon hits must stage barricade damage and remove destroyed cover collision before delayed despawn");
+assert.ok(barricadeServer.includes("deployable.DespawnRemaining -= SystemAPI.Time.DeltaTime") && barricadeServer.includes("ecb.DestroyEntity(deployableEntity)"), "Server must own bounded cleanup of destroyed barricade Ghosts");
+assert.ok(barricadeClient.includes("deployable.ClientPresentedDamageSequence") && barricadeClient.includes("PlayPropDamageAt(1, deployable.DamageStage"), "Client presentation must play material damage effects from replicated barricade damage sequence");

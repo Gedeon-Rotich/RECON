@@ -289,10 +289,20 @@ namespace RECON.Entities
                                     {
                                         barricade.Health = math.max(0, barricade.Health -
                                             math.max(1, (int)math.round(weaponConfig.Damage * damageMultiplier)));
+                                        barricade.DamageSequence++;
+                                        float remaining = barricade.MaxHealth > 0
+                                            ? (float)barricade.Health / barricade.MaxHealth : 0f;
+                                        barricade.DamageStage = remaining <= 0.15f ? (byte)3 :
+                                            remaining <= 0.40f ? (byte)2 :
+                                            remaining < 1f ? (byte)1 : (byte)0;
                                         if (barricade.Health == 0)
-                                            state.EntityManager.DestroyEntity(hitEntity);
-                                        else
-                                            SystemAPI.SetComponent(hitEntity, barricade);
+                                        {
+                                            barricade.IsDestroyed = true;
+                                            barricade.DespawnRemaining = 0.65f;
+                                            if (SystemAPI.HasComponent<PhysicsCollider>(hitEntity))
+                                                structuralEcb.RemoveComponent<PhysicsCollider>(hitEntity);
+                                        }
+                                        SystemAPI.SetComponent(hitEntity, barricade);
                                     }
                                 }
                                 else

@@ -362,7 +362,13 @@ namespace RECON.Entities
         [GhostField] public int TriggerSequence;
         [GhostField] public int Health;
         [GhostField] public int MaxHealth;
+        [GhostField] public int DamageSequence;
+        [GhostField] public byte DamageStage;
+        [GhostField] public bool IsDestroyed;
+        [GhostField] public float DespawnRemaining;
         [GhostField] public float WireHalfLength;
+        public int ClientPresentedDamageSequence;
+        public bool ClientHasPresentedDamage;
     }
     public struct RECONDeployableConfig : IComponentData
     {

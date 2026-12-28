@@ -29,6 +29,20 @@ namespace RECON.Entities
                 ComponentType.ReadOnly<LocalTransform>());
             var propEntities = propsQuery.ToEntityArray(Allocator.Temp);
 
+            // Keep destroyed barricade Ghosts briefly for client damage presentation.
+            foreach (var (deployableRef, deployableEntity) in
+                     SystemAPI.Query<RefRW<RECONDeployable>>().WithEntityAccess())
+            {
+                var deployable = deployableRef.ValueRO;
+                if (deployable.Kind != 2 || !deployable.IsDestroyed)
+                    continue;
+                deployable.DespawnRemaining -= SystemAPI.Time.DeltaTime;
+                if (deployable.DespawnRemaining <= 0f)
+                    ecb.DestroyEntity(deployableEntity);
+                else
+                    deployableRef.ValueRW = deployable;
+            }
+
             // A destroyed support node can invalidate explicitly linked dependent
             // sections. Process each source once; dependent failures can cascade next tick.
             for (int i = 0; i < propEntities.Length; i++)
