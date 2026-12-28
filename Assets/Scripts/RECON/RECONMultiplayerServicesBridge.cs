@@ -14,13 +14,15 @@ namespace RECON
         public string PlayerId;
         public string DisplayName;
         public bool IsReady;
+        public bool HasReturnedFromMatch;
         public int SelectedOperatorIndex;
 
-        public RECONOnlinePartyMember(string playerId, string displayName, bool isReady, int selectedOperatorIndex)
+        public RECONOnlinePartyMember(string playerId, string displayName, bool isReady, bool hasReturnedFromMatch, int selectedOperatorIndex)
         {
             PlayerId = playerId;
             DisplayName = displayName;
             IsReady = isReady;
+            HasReturnedFromMatch = hasReturnedFromMatch;
             SelectedOperatorIndex = selectedOperatorIndex;
         }
     }
@@ -217,6 +219,7 @@ namespace RECON
                 UnsubscribeFromSession();
                 await currentSession.LeaveAsync();
                 currentSession = null;
+                lastPublishedAssignmentKey = string.Empty;
                 PublishEmptyPartyRoster();
                 SetStatus("You left the online party.");
                 OnJoinCodeAvailable?.Invoke(string.Empty);
@@ -289,9 +292,11 @@ namespace RECON
         {
             PublishPartyRoster();
             PublishPartySettings();
+            PublishMatchAssignment();
+            SetStatus("Party host changed. Current party leader: " +
+                (string.IsNullOrWhiteSpace(newHostId) ? "updating..." : newHostId));
             if (currentSession != null && currentSession.IsHost)
                 _ = TryClearMatchAssignmentAfterPartyReturnAsync();
-            SetStatus("Party host changed.");
         }
 
         /// <summary>
@@ -350,6 +355,9 @@ namespace RECON
             currentSession.CurrentPlayer.SetProperty(
                 "recon_placement_ip",
                 new PlayerProperty(visibility: VisibilityOptions.Private, value: string.Empty));
+            currentSession.CurrentPlayer.SetProperty(
+                "recon_returned",
+                new PlayerProperty(visibility: VisibilityOptions.Member, value: "false"));
             if (resetReady)
             {
                 currentSession.CurrentPlayer.SetProperty(
@@ -680,6 +688,7 @@ namespace RECON
             UnsubscribeFromSession();
             currentSession = null;
             localPlacementConsent = false;
+            lastPublishedAssignmentKey = string.Empty;
             PublishEmptyPartyRoster();
             OnJoinCodeAvailable?.Invoke(string.Empty);
             SetStatus("You were removed from the online party.");
@@ -702,11 +711,13 @@ namespace RECON
 
                 bool isReady = player.Properties.TryGetValue("recon_ready", out var readyProperty) &&
                                string.Equals(readyProperty.Value, "true", StringComparison.OrdinalIgnoreCase);
+                bool hasReturned = player.Properties.TryGetValue("recon_returned", out var returnedProperty) &&
+                                   string.Equals(returnedProperty.Value, "true", StringComparison.OrdinalIgnoreCase);
                 int selectedOperatorIndex = -1;
                 if (player.Properties.TryGetValue("recon_operator", out var operatorProperty))
                     int.TryParse(operatorProperty.Value, out selectedOperatorIndex);
                 members.Add(new RECONOnlinePartyMember(
-                    player.Id, displayName, isReady, selectedOperatorIndex));
+                    player.Id, displayName, isReady, hasReturned, selectedOperatorIndex));
             }
 
             string localId = AuthenticationService.Instance.PlayerId;
