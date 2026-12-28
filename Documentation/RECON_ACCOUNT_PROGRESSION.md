@@ -51,3 +51,14 @@ No XP has been awarded to live accounts by this source change. Cosmetics, premiu
 - The first runtime bridge covers operator body appearance only. Weapon skins, parachute models, banners and emblems still need dedicated attachment points and presentation bindings. Animator/rig synchronization and mobile performance profiling remain required before release.
 - If no registry or prefab is configured, the ECS Ghost continues to function and the cosmetic proxy is simply not drawn. This is a presentation fallback, not a gameplay failure.
 - No Unity Editor compilation, prefab bake, visual runtime, Android profiling or multi-client test has been run by this source change.
+
+
+## Animator, weapon and parachute visual bridge
+- Client presentation reads replicated movement, weapon inventory/state and aircraft state for every visible player Ghost.
+- Animator parameters are configurable for proxy horizontal speed, vertical speed, grounded, crouched, aiming, selected weapon type and parachute visibility. Horizontal speed is estimated from successive synchronized Ghost transforms and is visual-only.
+- The selected weapon type is read from the replicated three-slot inventory. The equipped weapon-skin prefab, or a configured default weapon prefab, is instantiated at the configured hand socket.
+- The equipped parachute prefab, or a configured default, is attached only while aircraft state is 3 (parachute deployed) and removed after landing.
+- Configure the Animator controller parameter names and exact rig-relative socket paths in the registry Inspector. Example paths are `Rig/RightHand/WeaponSocket` and `Rig/ParachuteSocket`; imported model hierarchy must match.
+- Bind weapon-skin catalog item IDs to visual prefabs and compatible weapon types. Bind parachute item IDs to parachute prefabs. Visual prefabs must not contain colliders, Ghost components or gameplay scripts.
+- Banner/emblem display, animation-event reload/fire poses, IK, rig retargeting, LOD, pooling and Android performance optimization remain outstanding.
+- Not compiled in Unity or tested with imported rigs, Animator Controllers, Android hardware or live multiplayer.

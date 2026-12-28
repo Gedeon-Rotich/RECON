@@ -6,96 +6,153 @@ using UnityEngine;
 
 namespace RECON
 {
-    /// <summary>
-    /// Client-scene registry for render-only operator prefabs. Each binding maps the stable
-    /// catalog item ID to an imported visual prefab. Prefabs must contain presentation only:
-    /// no gameplay colliders, Netcode components, or authoritative scripts.
-    /// </summary>
     public sealed class RECONCosmeticGhostPresentationRegistry : MonoBehaviour
     {
-        [Serializable]
-        public sealed class Binding
+        [Serializable] public sealed class Binding
         {
             public string itemId;
+            public int weaponType; // 0 = any
             public GameObject visualPrefab;
         }
 
         private sealed class Instance
         {
-            public GameObject root;
-            public GameObject model;
-            public int cosmeticId;
+            public GameObject root, model, weapon, parachute;
+            public Animator animator;
+            public int operatorId=int.MinValue, weaponSkinId=int.MinValue, weaponType=int.MinValue, parachuteId=int.MinValue;
+            public bool parachuteVisible;
+            public Vector3 lastPosition;
+            public bool hasLastPosition;
         }
 
+        [Header("Operator")]
         [SerializeField] private GameObject defaultOperatorPrefab;
-        [SerializeField] private Binding[] operatorSkins = Array.Empty<Binding>();
-        private readonly Dictionary<Entity, Instance> instances = new Dictionary<Entity, Instance>();
+        [SerializeField] private Binding[] operatorSkins=Array.Empty<Binding>();
+        [Header("Weapon")]
+        [SerializeField] private string weaponSocketPath="Rig/RightHand/WeaponSocket";
+        [SerializeField] private GameObject defaultWeaponPrefab;
+        [SerializeField] private Binding[] weaponSkins=Array.Empty<Binding>();
+        [Header("Parachute")]
+        [SerializeField] private string parachuteSocketPath="Rig/ParachuteSocket";
+        [SerializeField] private GameObject defaultParachutePrefab;
+        [SerializeField] private Binding[] parachutes=Array.Empty<Binding>();
+        [Header("Animator parameters (blank disables parameter)")]
+        [SerializeField] private string speedParameter="Speed";
+        [SerializeField] private string verticalSpeedParameter="VerticalSpeed";
+        [SerializeField] private string groundedParameter="Grounded";
+        [SerializeField] private string crouchedParameter="Crouched";
+        [SerializeField] private string aimingParameter="Aiming";
+        [SerializeField] private string weaponTypeParameter="WeaponType";
+        [SerializeField] private string parachuteParameter="Parachute";
 
-        public void Synchronize(Entity player, int operatorSkinId, float3 position, quaternion rotation, float scale)
+        private readonly Dictionary<Entity,Instance> instances=new Dictionary<Entity,Instance>();
+        private int speedHash, verticalSpeedHash, groundedHash, crouchedHash, aimingHash, weaponTypeHash, parachuteHash;
+
+        private void Awake()
         {
-            var prefab = ResolveOperatorPrefab(operatorSkinId);
-            if (prefab == null)
+            speedHash=Hash(speedParameter); verticalSpeedHash=Hash(verticalSpeedParameter);
+            groundedHash=Hash(groundedParameter); crouchedHash=Hash(crouchedParameter);
+            aimingHash=Hash(aimingParameter); weaponTypeHash=Hash(weaponTypeParameter);
+            parachuteHash=Hash(parachuteParameter);
+        }
+
+        public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,int parachuteId,
+            bool parachuteVisible,bool crouched,bool grounded,bool aiming,float verticalSpeed,
+            float3 position,quaternion rotation,float scale)
+        {
+            var operatorPrefab=Resolve(operatorSkins,operatorSkinId,0)??defaultOperatorPrefab;
+            if(operatorPrefab==null){Remove(player);return;}
+            if(!instances.TryGetValue(player,out var instance))
             {
-                Remove(player);
-                return;
+                instance=new Instance{root=new GameObject("RECON_PlayerVisual_"+player.Index)};
+                instances.Add(player,instance);
+            }
+            if(instance.model==null||instance.operatorId!=operatorSkinId)
+            {
+                if(instance.model!=null)Destroy(instance.model);
+                instance.model=Instantiate(operatorPrefab,instance.root.transform,false);
+                instance.model.name=operatorPrefab.name;
+                instance.animator=instance.model.GetComponentInChildren<Animator>(true);
+                instance.operatorId=operatorSkinId;
+                ResetAttachments(instance);
             }
 
-            if (!instances.TryGetValue(player, out var instance))
-            {
-                var root = new GameObject("RECON_PlayerVisual_" + player.Index);
-                instance = new Instance { root = root, cosmeticId = int.MinValue };
-                instances.Add(player, instance);
-            }
-
-            if (instance.model == null || instance.cosmeticId != operatorSkinId)
-            {
-                if (instance.model != null) Destroy(instance.model);
-                instance.model = Instantiate(prefab, instance.root.transform, false);
-                instance.model.name = prefab.name;
-                instance.cosmeticId = operatorSkinId;
-            }
-
-            instance.root.transform.SetPositionAndRotation(
-                new Vector3(position.x, position.y, position.z),
-                new Quaternion(rotation.value.x, rotation.value.y, rotation.value.z, rotation.value.w));
-            float safeScale = math.isfinite(scale) && scale > 0.01f ? scale : 1f;
-            instance.root.transform.localScale = Vector3.one * safeScale;
+            Vector3 next=new Vector3(position.x,position.y,position.z);
+            float speed=0f;
+            if(instance.hasLastPosition&&Time.deltaTime>0.0001f)
+            {Vector3 delta=next-instance.lastPosition;delta.y=0f;speed=delta.magnitude/Time.deltaTime;}
+            instance.lastPosition=next;instance.hasLastPosition=true;
+            instance.root.transform.SetPositionAndRotation(next,new Quaternion(rotation.value.x,rotation.value.y,rotation.value.z,rotation.value.w));
+            float safeScale=math.isfinite(scale)&&scale>0.01f?scale:1f;
+            instance.root.transform.localScale=Vector3.one*safeScale;
+            SyncAnimator(instance.animator,speed,verticalSpeed,grounded,crouched,aiming,weaponType,parachuteVisible);
+            SyncWeapon(instance,weaponSkinId,weaponType);
+            SyncParachute(instance,parachuteId,parachuteVisible);
         }
 
         public void RemoveMissing(HashSet<Entity> livePlayers)
         {
-            var stale = new List<Entity>();
-            foreach (var pair in instances)
-                if (!livePlayers.Contains(pair.Key)) stale.Add(pair.Key);
-            foreach (var entity in stale) Remove(entity);
+            var stale=new List<Entity>();
+            foreach(var pair in instances)if(!livePlayers.Contains(pair.Key))stale.Add(pair.Key);
+            foreach(var entity in stale)Remove(entity);
         }
-
         public void ClearAll()
         {
-            foreach (var pair in instances)
-                if (pair.Value.root != null) Destroy(pair.Value.root);
+            foreach(var pair in instances)if(pair.Value.root!=null)Destroy(pair.Value.root);
             instances.Clear();
         }
-
+        private void SyncAnimator(Animator animator,float speed,float verticalSpeed,bool grounded,bool crouched,bool aiming,int weaponType,bool parachute)
+        {
+            if(animator==null||!animator.isActiveAndEnabled)return;
+            if(speedHash!=0)animator.SetFloat(speedHash,Mathf.Clamp(speed,0f,12f));
+            if(verticalSpeedHash!=0)animator.SetFloat(verticalSpeedHash,Mathf.Clamp(verticalSpeed,-30f,20f));
+            if(groundedHash!=0)animator.SetBool(groundedHash,grounded);
+            if(crouchedHash!=0)animator.SetBool(crouchedHash,crouched);
+            if(aimingHash!=0)animator.SetBool(aimingHash,aiming);
+            if(weaponTypeHash!=0)animator.SetInteger(weaponTypeHash,Mathf.Clamp(weaponType,0,5));
+            if(parachuteHash!=0)animator.SetBool(parachuteHash,parachute);
+        }
+        private void SyncWeapon(Instance instance,int skinId,int weaponType)
+        {
+            if(instance.weaponSkinId==skinId&&instance.weaponType==weaponType&&instance.weapon!=null)return;
+            if(instance.weapon!=null)Destroy(instance.weapon);
+            instance.weapon=null;instance.weaponSkinId=skinId;instance.weaponType=weaponType;
+            if(weaponType<=0||instance.model==null)return;
+            var prefab=Resolve(weaponSkins,skinId,weaponType)??defaultWeaponPrefab;
+            var socket=FindSocket(instance.model.transform,weaponSocketPath);
+            if(prefab!=null&&socket!=null)instance.weapon=Instantiate(prefab,socket,false);
+        }
+        private void SyncParachute(Instance instance,int cosmeticId,bool visible)
+        {
+            if(instance.parachuteId==cosmeticId&&instance.parachuteVisible==visible&&(instance.parachute!=null||!visible))return;
+            if(instance.parachute!=null)Destroy(instance.parachute);
+            instance.parachute=null;instance.parachuteId=cosmeticId;instance.parachuteVisible=visible;
+            if(!visible||instance.model==null)return;
+            var prefab=Resolve(parachutes,cosmeticId,0)??defaultParachutePrefab;
+            var socket=FindSocket(instance.model.transform,parachuteSocketPath);
+            if(prefab!=null&&socket!=null)instance.parachute=Instantiate(prefab,socket,false);
+        }
+        private static Transform FindSocket(Transform root,string path)
+        {if(root==null)return null;return string.IsNullOrWhiteSpace(path)?root:root.Find(path);}
+        private static GameObject Resolve(Binding[] bindings,int id,int weaponType)
+        {
+            if(id==0||bindings==null)return null;
+            foreach(var binding in bindings)
+                if(binding!=null&&binding.visualPrefab!=null&&RECON.Entities.RECONCosmeticId.Hash(binding.itemId)==id&&
+                    (binding.weaponType==0||binding.weaponType==weaponType))return binding.visualPrefab;
+            return null;
+        }
+        private static int Hash(string value)=>string.IsNullOrWhiteSpace(value)?0:Animator.StringToHash(value);
+        private static void ResetAttachments(Instance instance)
+        {
+            if(instance.weapon!=null)Destroy(instance.weapon);
+            if(instance.parachute!=null)Destroy(instance.parachute);
+            instance.weapon=null;instance.parachute=null;
+            instance.weaponSkinId=int.MinValue;instance.weaponType=int.MinValue;
+            instance.parachuteId=int.MinValue;instance.parachuteVisible=false;
+        }
         private void Remove(Entity player)
-        {
-            if (!instances.TryGetValue(player, out var instance)) return;
-            if (instance.root != null) Destroy(instance.root);
-            instances.Remove(player);
-        }
-
-        private GameObject ResolveOperatorPrefab(int cosmeticId)
-        {
-            if (cosmeticId != 0 && operatorSkins != null)
-            {
-                foreach (var binding in operatorSkins)
-                    if (binding != null && binding.visualPrefab != null &&
-                        RECON.Entities.RECONCosmeticId.Hash(binding.itemId) == cosmeticId)
-                        return binding.visualPrefab;
-            }
-            return defaultOperatorPrefab;
-        }
-
-        private void OnDestroy() => ClearAll();
+        {if(!instances.TryGetValue(player,out var instance))return;if(instance.root!=null)Destroy(instance.root);instances.Remove(player);}
+        private void OnDestroy()=>ClearAll();
     }
 }
