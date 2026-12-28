@@ -1233,7 +1233,7 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
         await using (var conn = await db.OpenConnectionAsync(ct))
         await using (var cmd = new NpgsqlCommand("""
             SELECT deployment_id, match_id FROM recon_edgegap_stop_queue
-            WHERE status='pending' ORDER BY created_at_utc LIMIT 20
+            WHERE status='pending' AND next_attempt_at_utc <= now() ORDER BY next_attempt_at_utc LIMIT 20
             """, conn))
         await using (var reader = await cmd.ExecuteReaderAsync(ct))
             while (await reader.ReadAsync(ct))
@@ -1259,7 +1259,9 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                 await using var conn = await db.OpenConnectionAsync(ct);
                 await using var retry = new NpgsqlCommand("""
                     UPDATE recon_edgegap_stop_queue SET attempts=attempts+1,
-                      last_error=left(@error,512), updated_at_utc=now()
+                      last_error=left(@error,512),
+                      next_attempt_at_utc=now() + make_interval(secs => LEAST(300, 3 * (1 << LEAST(attempts,7)))),
+                      updated_at_utc=now()
                     WHERE deployment_id=@d AND status='pending'
                     """, conn);
                 retry.Parameters.AddWithValue("error", ex.Message);
