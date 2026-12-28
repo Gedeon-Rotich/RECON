@@ -112,6 +112,7 @@ namespace RECON.Entities
             float deltaTime = SystemAPI.Time.DeltaTime;
             if (deltaTime <= 0f)
                 return;
+            bool hasAircraftConfig = SystemAPI.TryGetSingleton<RECONAircraftDeploymentConfig>(out var aircraftConfig);
 
             foreach (var (input, movement, deployment, config, transform) in
                      SystemAPI.Query<
@@ -150,7 +151,7 @@ namespace RECON.Entities
                     {
                         movementState.VerticalVelocity = math.max(-55f,
                             movementState.VerticalVelocity - 24f * deltaTime);
-                        if (localTransform.Position.y <= 120f)
+                        if (localTransform.Position.y <= (hasAircraftConfig ? aircraftConfig.ParachuteOpenHeight : 120f))
                         {
                             deploymentState.State = 3;
                             movementState.VerticalVelocity = -8.5f;
@@ -166,8 +167,24 @@ namespace RECON.Entities
                         localTransform.Position.y = settings.GroundHeight;
                         movementState.VerticalVelocity = 0f;
                         movementState.IsGrounded = true;
-                        deploymentState.State = 4;
-                        deploymentState.LandedRemaining = 1.25f;
+                        float3 landingOffset = hasAircraftConfig
+                            ? new float3(aircraftConfig.LandingCenter.x - localTransform.Position.x, 0f,
+                                aircraftConfig.LandingCenter.z - localTransform.Position.z)
+                            : float3.zero;
+                        bool insideLandingBoundary = hasAircraftConfig &&
+                            math.lengthsq(landingOffset) <= aircraftConfig.LandingRadius * aircraftConfig.LandingRadius;
+                        if (insideLandingBoundary)
+                        {
+                            deploymentState.State = 4;
+                            deploymentState.LandedRemaining = 1.25f;
+                        }
+                        else
+                        {
+                            float3 correction = math.normalizesafe(landingOffset);
+                            localTransform.Position += correction * 8f * deltaTime;
+                            movementState.VerticalVelocity = -2f;
+                            movementState.IsGrounded = false;
+                        }
                     }
                     else
                     {
