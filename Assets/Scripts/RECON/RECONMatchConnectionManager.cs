@@ -77,6 +77,8 @@ namespace RECON
         public string LastError { get; private set; } = string.Empty;
         public int AutomaticReconnectAttempts => automaticReconnectAttempts;
         public bool HasReconnectableMatch => hasConnectedThisMatch && lastAssignment != null;
+        public int MaximumAutomaticReconnectAttempts => Mathf.Clamp(maximumAutomaticReconnectAttempts, 0, 2);
+        public bool AutomaticReconnectEnabled => automaticReconnectEnabled;
         public event Action<RECONServerConnectionState, string> OnStateChanged;
         public event Action OnConnected;
         public event Action<int> OnReconnectAttemptStarted;
