@@ -121,7 +121,7 @@ If the reconnect request fails, the bridge checks the authenticated player's joi
 
 ## Party matchmaking phase synchronization
 
-The party host publishes the member-visible session property `recon_match_phase` with the values `idle`, `searching`, `assigned`, `reconciling`, or `returning`. Every connected party member refreshes the local lobby model when that session property changes. This keeps non-host clients from remaining in the local `InParty` state while the host is searching, and ensures an assignment moves each member through `MatchFound` and `Connecting`.
+The party host publishes the member-visible session property `recon_match_phase` with the values `idle`, `searching`, `assigned`, or `reconciling`. Every connected party member refreshes the local lobby model when that session property changes. This keeps non-host clients from remaining in the local `InParty` state while the host is searching, and ensures an assignment moves each member through `MatchFound` and `Connecting`.
 
 This property is a **coordination/display hint only**. The party host is a client and is not a trusted matchmaking authority. Cloud Code validates the authenticated party membership and Matchmaker ticket; each client verifies the assignment through Cloud Code before requesting its own admission credential; the dedicated server remains authoritative for admission, match phase, player state, combat, and results. Do not use `recon_match_phase` for access control, anti-cheat, match completion, or deciding whether a player is alive.
 
