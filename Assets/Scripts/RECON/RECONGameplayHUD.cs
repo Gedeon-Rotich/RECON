@@ -644,31 +644,67 @@ namespace RECON
                 }
                 aliveText.text = "ALIVE  " + ecsSnapshot.AlivePlayers;
                 if (ecsSnapshot.MatchState == 1)
-                    matchText.text = "MATCH STARTS IN  " + FormatTime(ecsSnapshot.WarmupRemaining);
-                else if (ecsSnapshot.MatchState == 2)
-                    matchText.text = "BATTLE ROYALE   IN PROGRESS   " + FormatTime(ecsSnapshot.MatchRemainingTime);
-                else if (ecsSnapshot.MatchState == 3)
-                    matchText.text = ecsSnapshot.WinnerNetworkId != 0
-                        ? "MATCH COMPLETE   WINNER ID " + ecsSnapshot.WinnerNetworkId
-                        : "MATCH COMPLETE   NO WINNER";
-                else
-                    matchText.text = "WAITING FOR PLAYERS";
-                if (ecsSnapshot.IsEliminated) ammoText.text = "ELIMINATED";
-
-                if (ecsSnapshot.SafeZoneActive)
                 {
-                    string phase = "PHASE " + (ecsSnapshot.SafeZonePhase + 1);
-                    string radius = Mathf.RoundToInt(ecsSnapshot.SafeZoneRadius) + " m";
-                    string timing = ecsSnapshot.SafeZoneShrinking
-                        ? "   SHRINKING " + FormatTime(ecsSnapshot.SafeZoneShrinkRemaining)
-                        : ecsSnapshot.SafeZoneWaitRemaining <= 10f
-                            ? "   SHRINK IN " + FormatTime(ecsSnapshot.SafeZoneWaitRemaining)
-                            : "   NEXT SHRINK";
-                    zoneText.text = "SAFE ZONE  " + phase + "   " + radius + timing;
+                    if (!ecsSnapshot.RosterReady)
+                    {
+                        int connected = Mathf.Max(0, ecsSnapshot.ConnectedPlayers);
+                        int expected = Mathf.Max(connected, ecsSnapshot.ExpectedPlayers);
+                        matchText.text = expected > 0
+                            ? "WAITING FOR SQUAD  " + connected + " / " + expected
+                            : "WAITING FOR PLAYERS";
+                    }
+                    else
+                    {
+                        matchText.text = "WARMUP  " + FormatTime(ecsSnapshot.WarmupRemaining);
+                    }
+                }
+                else if (ecsSnapshot.MatchState == 2)
+                {
+                    matchText.text = "BATTLE ROYALE  LIVE  " + FormatTime(ecsSnapshot.MatchRemainingTime);
+                }
+                else if (ecsSnapshot.MatchState == 3)
+                {
+                    matchText.text = ecsSnapshot.WinnerNetworkId != 0
+                        ? "MATCH COMPLETE  WINNER ID " + ecsSnapshot.WinnerNetworkId
+                        : "MATCH COMPLETE  NO WINNER";
                 }
                 else
                 {
-                    zoneText.text = "SAFE ZONE  INACTIVE";
+                    matchText.text = "WAITING FOR PLAYERS";
+                }
+                if (ecsSnapshot.IsEliminated) ammoText.text = "ELIMINATED";
+
+                if (!ecsSnapshot.SafeZoneActive)
+                {
+                    zoneText.text = ecsSnapshot.MatchState == 2
+                        ? "SAFE ZONE  INITIALIZING"
+                        : "SAFE ZONE  INACTIVE";
+                }
+                else
+                {
+                    int totalPhases = Mathf.Max(1, ecsSnapshot.SafeZoneTotalPhases);
+                    int completedPhases = Mathf.Clamp(ecsSnapshot.SafeZonePhase, 0, totalPhases);
+                    string radius = Mathf.RoundToInt(ecsSnapshot.SafeZoneRadius) + " m";
+                    if (completedPhases >= totalPhases)
+                    {
+                        zoneText.text = "FINAL ZONE  " + radius;
+                    }
+                    else if (ecsSnapshot.SafeZoneShrinking)
+                    {
+                        zoneText.text = "ZONE " + (completedPhases + 1) + "  SHRINKING " +
+                            FormatTime(ecsSnapshot.SafeZoneShrinkRemaining) + "  →  " +
+                            Mathf.RoundToInt(ecsSnapshot.SafeZoneTargetRadius) + " m";
+                    }
+                    else if (ecsSnapshot.SafeZoneWaitRemaining > 0f)
+                    {
+                        zoneText.text = "ZONE " + (completedPhases + 1) + "  NEXT SHRINK " +
+                            FormatTime(ecsSnapshot.SafeZoneWaitRemaining) + "  ·  " + radius +
+                            " → " + Mathf.RoundToInt(ecsSnapshot.SafeZoneTargetRadius) + " m";
+                    }
+                    else
+                    {
+                        zoneText.text = "ZONE " + (completedPhases + 1) + "  " + radius;
+                    }
                 }
             }
             else
