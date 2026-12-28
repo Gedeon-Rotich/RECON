@@ -598,6 +598,119 @@ app.MapPost("/v1/matches/{matchId}/server/heartbeat", async (
     return Results.Ok(new { accepted = true, serverGeneration = body.serverGeneration });
 });
 
+
+app.MapPost("/v1/matches/{matchId}/complete", async (
+    string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.ServerToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<MatchCompletionRequest>(request.Body, jsonOptions, ct);
+    if (body is null || !SafeId(matchId) || body.matchId != matchId ||
+        !SafeId(body.environmentId) ||
+        !string.Equals(request.Query["environmentId"], body.environmentId, StringComparison.Ordinal) ||
+        !TryServerIdentity(request, out var instance, out var generation) ||
+        body.serverInstanceId != instance || body.serverGeneration != generation ||
+        body.matchSequence < 1 || body.winnerNetworkId < 0 ||
+        body.alivePlayers < 0 || body.alivePlayers > 100 ||
+        body.participantsAtStart < 0 || body.participantsAtStart > 100 ||
+        body.sentAtUnixSeconds < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 60 ||
+        body.sentAtUnixSeconds > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
+        return Results.BadRequest(new { error = "Invalid match completion identity or result." });
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    await using (var matchLock = new NpgsqlCommand(
+        "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", conn, tx))
+    {
+        matchLock.Parameters.AddWithValue("key", body.environmentId + ":" + matchId);
+        await matchLock.ExecuteNonQueryAsync(ct);
+    }
+
+    await using (var existing = new NpgsqlCommand("""
+        SELECT server_instance_id, server_generation, match_sequence, winner_network_id,
+               alive_players, participants_at_start
+        FROM recon_match_results WHERE match_id=@m AND environment_id=@e
+        """, conn, tx))
+    {
+        existing.Parameters.AddWithValue("m", matchId);
+        existing.Parameters.AddWithValue("e", body.environmentId);
+        await using var reader = await existing.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            bool same = reader.GetString(0) == instance && reader.GetInt32(1) == generation &&
+                reader.GetInt32(2) == body.matchSequence && reader.GetInt32(3) == body.winnerNetworkId &&
+                reader.GetInt32(4) == body.alivePlayers && reader.GetInt32(5) == body.participantsAtStart;
+            await reader.CloseAsync();
+            if (!same) return Results.Conflict(new { error = "A different completion result is already recorded for this match." });
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { accepted = true, alreadyCompleted = true });
+        }
+    }
+
+    var row = await ReadMatchAsync(conn, tx, matchId, body.environmentId, ct, true);
+    if (row is null || (row.State != "active" && row.State != "recovering") ||
+        row.ActiveGeneration != generation || row.ActiveInstanceId != instance)
+        return Results.Conflict(new { error = "This server instance is not the current authoritative match generation." });
+
+    await using (var result = new NpgsqlCommand("""
+        INSERT INTO recon_match_results
+          (match_id, environment_id, server_instance_id, server_generation, match_sequence,
+           winner_network_id, alive_players, participants_at_start, completed_at_utc)
+        VALUES (@m,@e,@i,@g,@s,@w,@a,@p,now())
+        """, conn, tx))
+    {
+        result.Parameters.AddWithValue("m", matchId);
+        result.Parameters.AddWithValue("e", body.environmentId);
+        result.Parameters.AddWithValue("i", instance);
+        result.Parameters.AddWithValue("g", generation);
+        result.Parameters.AddWithValue("s", body.matchSequence);
+        result.Parameters.AddWithValue("w", body.winnerNetworkId);
+        result.Parameters.AddWithValue("a", body.alivePlayers);
+        result.Parameters.AddWithValue("p", body.participantsAtStart);
+        await result.ExecuteNonQueryAsync(ct);
+    }
+
+    var deployments = new[] { row.ActiveInstanceId, row.PendingInstanceId }
+        .Where(value => !string.IsNullOrWhiteSpace(value) && value != "allocating")
+        .Distinct(StringComparer.Ordinal);
+    foreach (var deployment in deployments)
+    {
+        await using var enqueue = new NpgsqlCommand("""
+            INSERT INTO recon_edgegap_stop_queue
+              (deployment_id, match_id, environment_id, reason, status, attempts, created_at_utc, updated_at_utc)
+            VALUES (@d,@m,@e,'match-completed','pending',0,now(),now())
+            ON CONFLICT (deployment_id) DO NOTHING
+            """, conn, tx);
+        enqueue.Parameters.AddWithValue("d", deployment!);
+        enqueue.Parameters.AddWithValue("m", matchId);
+        enqueue.Parameters.AddWithValue("e", body.environmentId);
+        await enqueue.ExecuteNonQueryAsync(ct);
+    }
+
+    await using (var close = new NpgsqlCommand("""
+        UPDATE recon_matches SET state='closed', pending_generation=NULL, pending_instance_id=NULL,
+          edgegap_pending_request_id=NULL, updated_at_utc=now()
+        WHERE match_id=@m AND environment_id=@e AND active_generation=@g AND active_instance_id=@i
+          AND state IN ('active','recovering')
+        """, conn, tx))
+    {
+        close.Parameters.AddWithValue("m", matchId);
+        close.Parameters.AddWithValue("e", body.environmentId);
+        close.Parameters.AddWithValue("g", generation);
+        close.Parameters.AddWithValue("i", instance);
+        if (await close.ExecuteNonQueryAsync(ct) != 1)
+            return Results.Conflict(new { error = "Match state changed before completion could be committed." });
+    }
+    await using (var clear = new NpgsqlCommand(
+        "DELETE FROM recon_checkpoints WHERE match_id=@m AND environment_id=@e", conn, tx))
+    {
+        clear.Parameters.AddWithValue("m", matchId);
+        clear.Parameters.AddWithValue("e", body.environmentId);
+        await clear.ExecuteNonQueryAsync(ct);
+    }
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { accepted = true, alreadyCompleted = false, cleanupQueued = true });
+});
+
 app.MapGet("/v1/matches/{matchId}/recovery-assignment", async (
     string matchId, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
@@ -832,6 +945,19 @@ sealed class MatchmakingReconciliationRequest
     public string resolution { get; set; } = "";
     public string? ticketId { get; set; }
     public string evidenceReference { get; set; } = "";
+}
+
+sealed class MatchCompletionRequest
+{
+    public string matchId { get; set; } = "";
+    public string environmentId { get; set; } = "";
+    public string serverInstanceId { get; set; } = "";
+    public int serverGeneration { get; set; }
+    public int matchSequence { get; set; }
+    public int winnerNetworkId { get; set; }
+    public int alivePlayers { get; set; }
+    public int participantsAtStart { get; set; }
+    public long sentAtUnixSeconds { get; set; }
 }
 
 sealed class Heartbeat
@@ -1113,6 +1239,53 @@ sealed class RecoveryWorker(IServiceScopeFactory scopes, ILogger<RecoveryWorker>
                     try { await edgegap.StopDeploymentAsync(expiredMatch.Deployment, ct); }
                     catch (Exception ex) { logger.LogWarning(ex, "Could not stop expired replacement deployment {DeploymentId}", expiredMatch.Deployment); }
                 }
+            }
+        }
+        await DrainStopQueueAsync(db, edgegap, ct);
+    }
+
+        await DrainStopQueueAsync(db, edgegap, ct);
+    }
+
+    private async Task DrainStopQueueAsync(NpgsqlDataSource db, EdgegapClient edgegap, CancellationToken ct)
+    {
+        var pending = new List<(string Deployment, string Match)>();
+        await using (var conn = await db.OpenConnectionAsync(ct))
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT deployment_id, match_id FROM recon_edgegap_stop_queue
+            WHERE status='pending' ORDER BY created_at_utc LIMIT 20
+            """, conn))
+        await using (var reader = await cmd.ExecuteReaderAsync(ct))
+            while (await reader.ReadAsync(ct))
+                pending.Add((reader.GetString(0), reader.GetString(1)));
+
+        foreach (var item in pending)
+        {
+            try
+            {
+                await edgegap.StopDeploymentAsync(item.Deployment, ct);
+                await using var conn = await db.OpenConnectionAsync(ct);
+                await using var done = new NpgsqlCommand("""
+                    UPDATE recon_edgegap_stop_queue SET status='stopped', attempts=attempts+1,
+                      last_error=NULL, stopped_at_utc=now(), updated_at_utc=now()
+                    WHERE deployment_id=@d AND status='pending'
+                    """, conn);
+                done.Parameters.AddWithValue("d", item.Deployment);
+                await done.ExecuteNonQueryAsync(ct);
+                logger.LogInformation("Stopped RECON Edgegap deployment for match {MatchId}", item.Match);
+            }
+            catch (Exception ex)
+            {
+                await using var conn = await db.OpenConnectionAsync(ct);
+                await using var retry = new NpgsqlCommand("""
+                    UPDATE recon_edgegap_stop_queue SET attempts=attempts+1,
+                      last_error=left(@error,512), updated_at_utc=now()
+                    WHERE deployment_id=@d AND status='pending'
+                    """, conn);
+                retry.Parameters.AddWithValue("error", ex.Message);
+                retry.Parameters.AddWithValue("d", item.Deployment);
+                await retry.ExecuteNonQueryAsync(ct);
+                logger.LogWarning(ex, "Edgegap stop queued for retry for match {MatchId}", item.Match);
             }
         }
     }
