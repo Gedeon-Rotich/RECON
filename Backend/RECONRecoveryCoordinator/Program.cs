@@ -218,6 +218,126 @@ app.MapPost("/v1/matchmaking/reservations/{action}", async (
         ticketId = action == "complete" ? body.ticketId : null });
 });
 
+app.MapPost("/v1/edgegap/allocations/{action}", async (
+    string action, HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
+{
+    if (!Auth(request, config.EdgegapJournalToken)) return Results.Unauthorized();
+    var body = await JsonSerializer.DeserializeAsync<EdgegapAllocationJournalRequest>(request.Body, jsonOptions, ct);
+    if (body is null || !SafeId(body.matchId) || body.rosterHash.Length != 64 ||
+        !body.rosterHash.All(Uri.IsHexDigit))
+        return Results.BadRequest(new { error = "A valid match ID and SHA-256 roster hash are required." });
+
+    await using var conn = await db.OpenConnectionAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    await using (var matchLock = new NpgsqlCommand(
+        "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", conn, tx))
+    {
+        matchLock.Parameters.AddWithValue("key", "edgegap-allocation:" + body.matchId);
+        await matchLock.ExecuteNonQueryAsync(ct);
+    }
+
+    if (action == "begin")
+    {
+        await using var read = new NpgsqlCommand("""
+            SELECT roster_hash, status, provider_request_id
+            FROM recon_edgegap_allocations WHERE match_id=@m FOR UPDATE
+            """, conn, tx);
+        read.Parameters.AddWithValue("m", body.matchId);
+        await using var reader = await read.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            var hash = reader.GetString(0);
+            var state = reader.GetString(1);
+            var requestId = reader.IsDBNull(2) ? null : reader.GetString(2);
+            await reader.CloseAsync();
+            if (!string.Equals(hash, body.rosterHash, StringComparison.OrdinalIgnoreCase))
+                return Results.Conflict(new { error = "This Matchmaker match ID is already journaled with a different roster." });
+            await tx.CommitAsync(ct);
+            if (state == "created" && !string.IsNullOrWhiteSpace(requestId))
+                return Results.Ok(new { status = state, requestId, started = false });
+            return Results.Conflict(new { status = state, error = "An allocation attempt already exists; do not create another Edgegap deployment." });
+        }
+        await reader.CloseAsync();
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO recon_edgegap_allocations
+              (match_id, roster_hash, status, created_at_utc, updated_at_utc)
+            VALUES (@m,@r,'creating',now(),now())
+            """, conn, tx);
+        insert.Parameters.AddWithValue("m", body.matchId);
+        insert.Parameters.AddWithValue("r", body.rosterHash.ToLowerInvariant());
+        await insert.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { status = "creating", started = true, requestId = (string?)null });
+    }
+
+    if (action == "status")
+    {
+        await using var read = new NpgsqlCommand("""
+            SELECT roster_hash, status, provider_request_id
+            FROM recon_edgegap_allocations WHERE match_id=@m
+            """, conn, tx);
+        read.Parameters.AddWithValue("m", body.matchId);
+        await using var reader = await read.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            await reader.CloseAsync();
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { status = "none", requestId = (string?)null });
+        }
+        var hash = reader.GetString(0);
+        var state = reader.GetString(1);
+        var requestId = reader.IsDBNull(2) ? null : reader.GetString(2);
+        await reader.CloseAsync();
+        if (!string.Equals(hash, body.rosterHash, StringComparison.OrdinalIgnoreCase))
+            return Results.Conflict(new { error = "Match ID roster hash does not match its allocation journal." });
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { status = state, requestId });
+    }
+
+    if (action is not ("complete" or "uncertain" or "reject"))
+        return Results.BadRequest(new { error = "Unsupported Edgegap allocation journal action." });
+    if (action == "complete" && (string.IsNullOrWhiteSpace(body.providerRequestId) ||
+        !SafeId(body.providerRequestId)))
+        return Results.BadRequest(new { error = "A valid Edgegap request ID is required." });
+
+    string target = action switch { "complete" => "created", "uncertain" => "uncertain", _ => "rejected" };
+    await using var update = new NpgsqlCommand("""
+        UPDATE recon_edgegap_allocations SET status=@s,
+          provider_request_id=CASE WHEN @s='created' THEN @id ELSE provider_request_id END,
+          updated_at_utc=now()
+        WHERE match_id=@m AND roster_hash=@r AND status='creating'
+        """, conn, tx);
+    update.Parameters.AddWithValue("s", target);
+    update.Parameters.AddWithValue("id", (object?)body.providerRequestId ?? DBNull.Value);
+    update.Parameters.AddWithValue("m", body.matchId);
+    update.Parameters.AddWithValue("r", body.rosterHash.ToLowerInvariant());
+    if (await update.ExecuteNonQueryAsync(ct) != 1)
+    {
+        await using var verify = new NpgsqlCommand("""
+            SELECT status, provider_request_id FROM recon_edgegap_allocations
+            WHERE match_id=@m AND roster_hash=@r
+            """, conn, tx);
+        verify.Parameters.AddWithValue("m", body.matchId);
+        verify.Parameters.AddWithValue("r", body.rosterHash.ToLowerInvariant());
+        await using var reader = await verify.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            var state = reader.GetString(0);
+            var requestId = reader.IsDBNull(1) ? null : reader.GetString(1);
+            await reader.CloseAsync();
+            if (action == "complete" && state == "created" && requestId == body.providerRequestId)
+            {
+                await tx.CommitAsync(ct);
+                return Results.Ok(new { status = state, requestId });
+            }
+            return Results.Conflict(new { status = state, error = "Allocation journal state changed; no transition was applied." });
+        }
+        return Results.NotFound(new { error = "Allocation journal record was not found." });
+    }
+    await tx.CommitAsync(ct);
+    return Results.Ok(new { status = target, requestId = action == "complete" ? body.providerRequestId : null });
+});
+
 app.MapGet("/v1/matchmaking/reservations/reconciliation/pending", async (
     HttpRequest request, NpgsqlDataSource db, CoordinatorConfig config, CancellationToken ct) =>
 {
@@ -600,6 +720,13 @@ sealed record MatchRow(string State, int ActiveGeneration, string ActiveInstance
     int? PendingGeneration, string? PendingInstanceId, string? PublicIp, int? ExternalPort,
     DateTimeOffset LastHeartbeatUtc, DateTimeOffset UpdatedAtUtc, double? Latitude, double? Longitude);
 
+sealed class EdgegapAllocationJournalRequest
+{
+    public string matchId { get; set; } = "";
+    public string rosterHash { get; set; } = "";
+    public string? providerRequestId { get; set; }
+}
+
 sealed class MatchmakingReservationRequest
 {
     public string environmentId { get; set; } = "";
@@ -640,10 +767,10 @@ sealed class CoordinatorConfig
 {
     public CoordinatorConfig()
     {
-        var apiTokens = new[] { ServerToken, LookupToken, MatchmakingToken, MatchmakingReconciliationToken };
+        var apiTokens = new[] { ServerToken, LookupToken, MatchmakingToken, MatchmakingReconciliationToken, EdgegapJournalToken };
         if (apiTokens.Any(token => Encoding.UTF8.GetByteCount(token) < 32) ||
             apiTokens.Distinct(StringComparer.Ordinal).Count() != apiTokens.Length)
-            throw new InvalidOperationException("Coordinator API tokens must be four distinct random values of at least 32 UTF-8 bytes.");
+            throw new InvalidOperationException("Coordinator API tokens must be five distinct random values of at least 32 UTF-8 bytes.");
         if (Encoding.UTF8.GetByteCount(AdmissionSecret) < 32)
             throw new InvalidOperationException("RECON_ADMISSION_HMAC_SECRET must contain at least 32 UTF-8 bytes.");
         if (!Uri.TryCreate(CheckpointUrl, UriKind.Absolute, out var checkpointUri) ||
@@ -656,6 +783,7 @@ sealed class CoordinatorConfig
     public string LookupToken { get; } = Required("RECON_RECOVERY_LOOKUP_API_TOKEN");
     public string MatchmakingToken { get; } = Required("RECON_MATCHMAKING_API_TOKEN");
     public string MatchmakingReconciliationToken { get; } = Required("RECON_MATCHMAKING_RECONCILIATION_TOKEN");
+    public string EdgegapJournalToken { get; } = Required("RECON_EDGEGAP_JOURNAL_API_TOKEN");
     public string EdgegapToken { get; } = Required("EDGEGAP_API_TOKEN");
     public string EdgegapApplication { get; } = Required("EDGEGAP_APPLICATION");
     public string EdgegapVersion { get; } = Required("EDGEGAP_VERSION");
