@@ -54,3 +54,16 @@ After generating the terrain and road, run **RECON → World → Dress Terrain w
 - Existing tree instances are preserved by default; clearing them is an explicit opt-in. Replacing the dressing root is also explicit.
 
 Use optimized prefabs with LOD Groups, correct scale, mobile-friendly materials and simple collision. This tool does not create vegetation or architecture assets, terrain texture layers, building interiors, navmesh, water or a finished map. Check prefab origin/pivot and collider setup before generating. Large rock/building counts can affect draw calls; profile the Android target.
+
+
+## Modular enterable buildings
+Run **RECON → World → Generate Enterable Building** in the Unity Editor.
+- Select a POI anchor in the scene before generation to place the building at that location; otherwise it starts at world origin.
+- Required prefabs: floor slab, wall segment and door. Optional prefabs: ceiling, window segment, stairs and furniture.
+- Configure footprint, wall height/thickness, floor-to-floor height, 1–5 floors, wall segmentation and window frequency.
+- The generator creates separate shell/floor and interior-prop roots plus an entry interaction anchor.
+- Furniture placements use a deterministic seed. The generator does not create meshes or materials; supplied prefabs retain their own materials, colliders and components.
+
+For server-authoritative doors, the door prefab must be authored as a Netcode Ghost with the correct physics collider and `RECONDestructibleAuthoring` configured as kind 2. The server door system validates interaction distance, match state, player survival and keycard requirements. A visual door prefab without that Ghost/collider setup is decorative only.
+
+This is a modular layout starter, not an architectural solver: inspect wall pivots and segment dimensions, ensure the door opening aligns, add interior navigation and lighting, and validate stair traversal. Furniture is placed with simple random positions; manually refine clipping and gameplay cover. No finished building art or interior assets are included.

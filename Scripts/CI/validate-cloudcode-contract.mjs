@@ -798,3 +798,19 @@ assert.ok(environmentDressing.includes("GetSteepness") && environmentDressing.in
   "Vegetation and rocks must respect terrain slope, road and POI exclusion zones");
 assert.ok(environmentDressing.includes("PrefabUtility.InstantiatePrefab") && environmentDressing.includes("POI_"),
   "Buildings and rock dressing must use user-assigned prefab assets and named POI anchors");
+
+const buildingInterior = readFileSync("Assets/Editor/RECONBuildingInteriorGenerator.cs", "utf8");
+assert.ok(buildingInterior.includes('MenuItem("RECON/World/Generate Enterable Building")'),
+  "Unity Editor must expose the modular enterable building generator");
+assert.ok(buildingInterior.includes("wallSegments") && buildingInterior.includes("floors") &&
+  buildingInterior.includes("BuildWallSide"),
+  "Building generator must support segmented walls and configurable multi-floor layouts");
+assert.ok(buildingInterior.includes("doorPrefab") && buildingInterior.includes("windowPrefab") &&
+  buildingInterior.includes("stairPrefab"),
+  "Building generator must support door, window and stair prefabs");
+assert.ok(buildingInterior.includes("RECONDestructibleAuthoring") &&
+  buildingInterior.includes("Kind 2"),
+  "Building workflow must document the server-interactive destructible door contract");
+assert.ok(buildingInterior.includes("PrefabUtility.InstantiatePrefab") &&
+  buildingInterior.includes("PlaceFurniture"),
+  "Building shell and furniture must be built from supplied prefabs");
