@@ -167,6 +167,7 @@ namespace RECON.Entities
                         movementState.VerticalVelocity = 0f;
                         movementState.IsGrounded = true;
                         deploymentState.State = 4;
+                        deploymentState.LandedRemaining = 1.25f;
                     }
                     else
                     {
@@ -181,8 +182,12 @@ namespace RECON.Entities
 
                 if (deploymentState.State == 4)
                 {
-                    deploymentState.State = 0;
+                    deploymentState.LandedRemaining = math.max(0f, deploymentState.LandedRemaining - deltaTime);
+                    if (deploymentState.LandedRemaining <= 0f)
+                        deploymentState.State = 0;
                     deployment.ValueRW = deploymentState;
+                    if (deploymentState.State == 4)
+                        continue;
                 }
 
                 // Apply camera-look yaw before calculating camera-relative movement.
