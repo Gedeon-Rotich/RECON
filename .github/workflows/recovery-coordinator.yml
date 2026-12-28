@@ -44,6 +44,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: Restore
         run: dotnet restore Backend/RECONRecoveryCoordinator.Tests/RECON.RecoveryCoordinator.Tests.csproj
+      - name: Validate deployment configuration contract
+        run: node Scripts/CI/validate-recovery-deployment.mjs
       - name: Build coordinator
         run: dotnet build Backend/RECONRecoveryCoordinator/RECON.RecoveryCoordinator.csproj --configuration Release --no-restore
       - name: Run unit and PostgreSQL integration tests
