@@ -350,6 +350,26 @@ assert.match(recommissionArena, /spawnOne, spawnTwo[\s\S]*minimumSeparation/,
   "Recommission arena baking must reject overlapping duel spawn points");
 
 
+const aircraftAuthoring = readFileSync("Assets/RECON/Entities/RECONAircraftDeploymentAuthoring.cs", "utf8");
+const aircraftSystem = readFileSync("Assets/RECON/Entities/RECONServerAircraftDeploymentSystem.cs", "utf8");
+const aircraftMatch = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
+const aircraftHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+const aircraftHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+assert.match(aircraftAuthoring, /RouteStart[\s\S]*RouteEnd[\s\S]*RedeploymentIntervalSeconds/,
+  "Aircraft authoring must bake a route and recurring pass interval");
+assert.match(aircraftSystem, /WorldSystemFilterFlags\.ServerSimulation[\s\S]*TryGetSingleton<RECONAircraftDeploymentConfig>/,
+  "Aircraft schedule must be driven only by the server from baked configuration");
+assert.match(aircraftSystem, /runtime\.RosterReady[\s\S]*BeginPass[\s\S]*InitialPass/,
+  "Initial aircraft pass must wait for the trusted roster");
+assert.match(aircraftSystem, /RedeploymentIntervalSeconds[\s\S]*FinalRedeploymentCutoffSeconds/,
+  "Repeat aircraft passes must respect the configured interval and final cutoff");
+assert.match(aircraftMatch, /runtime\.AircraftPhase == 2/,
+  "Match warmup must not begin until the initial aircraft pass completes");
+assert.match(aircraftHudSnapshot, /AircraftPassSequence = matchState\.AircraftPassSequence[\s\S]*NextAircraftRemaining = matchState\.NextAircraftRemaining/,
+  "Aircraft phase and countdown must reach the local HUD snapshot");
+assert.match(aircraftHud, /INITIAL AIRCRAFT[\s\S]*NEXT AIRCRAFT[\s\S]*REDEPLOYMENT AIRCRAFT/,
+  "The gameplay HUD must display initial and recurring aircraft status");
+
 const eliminationFlow = readFileSync("Assets/RECON/Entities/RECONServerEliminationFlowSystem.cs", "utf8");
 const playerSpawner = readFileSync("Assets/RECON/Entities/RECONPlayerSpawnerAuthoring.cs", "utf8");
 assert.match(playerSpawner, /AddComponent\(prefabEntity, new RECONPlayerRedeploymentState\(\)\)/,
