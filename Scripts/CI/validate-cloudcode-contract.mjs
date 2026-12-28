@@ -159,9 +159,15 @@ assert.match(reconnectHud, /OnReconnectAttemptStarted \+= HandleAttemptStarted/)
 assert.match(reconnectHud, /OnReconnectExhausted \+= HandleReconnectExhausted/);
 assert.match(reconnectHud, /AutomaticReconnectAttempts >=[\s\S]*MaximumAutomaticReconnectAttempts/,
   "Reconnect HUD must respect the configured server-aligned retry ceiling");
-assert.match(reconnectHud, /DisconnectFromMatch\(\)[\s\S]*ReturnToPartyFromReconnect\(\)/,
-  "Reconnect exit must intentionally stop local retries and invoke the party return flow");
+assert.match(reconnectHud, /ReturnToPartyFromReconnect\(\)/,
+  "Reconnect exit must invoke the shared party return flow");
+assert.match(reconnectHud, /OnReturnFailed \+= HandleReturnFailed/);
+assert.match(reconnectHud, /OnReturnToPartyPrepared \+= HandleReturnPrepared/);
 assert.match(postMatchReturn, /ReturnToPartyFromReconnect\(\)/);
+assert.match(postMatchReturn, /PrepareForPartyReturn\(\)[\s\S]*DisconnectFromMatch\(\)/,
+  "Party return must intentionally stop local match reconnect before disconnecting");
+assert.match(postMatchReturn, /reconnectHud\.HideOverlay\(\)/,
+  "Reconnect overlay must close only after party return succeeds");
 assert.match(postMatchReturn, /MarkLocalPostMatchReturnedAsync\(\)/,
   "Reconnect exit must record the player's return in the existing party session");
 
