@@ -347,6 +347,7 @@ namespace RECON.Entities
                             if (transitioned)
                             {
                                 movementState.CoverNormal = nextCoverNormal;
+                                movementState.CoverTransitionSequence++;
                                 desiredMove = ProjectAlongCover(desiredMove, nextCoverNormal);
                             }
                             else

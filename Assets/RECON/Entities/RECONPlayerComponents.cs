@@ -262,6 +262,7 @@ namespace RECON.Entities
         [GhostField] public sbyte LeanDirection;
         [GhostField] public bool IsInCover;
         [GhostField] public float3 CoverNormal;
+        [GhostField] public int CoverTransitionSequence;
     }
 
     /// <summary>
