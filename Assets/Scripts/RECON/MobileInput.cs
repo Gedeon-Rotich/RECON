@@ -22,6 +22,8 @@ namespace RECON
 
         public static bool JumpPressed { get; set; }
         public static bool AircraftJumpPressed { get; private set; }
+        public static bool SponsorRedeployPressed { get; private set; }
+        public static int SponsorRedeployTargetNetworkId { get; private set; }
         public static bool ReloadPressed { get; private set; }
         public static bool PickupPressed { get; private set; }
         public static bool DropWeaponPressed { get; private set; }
@@ -72,6 +74,8 @@ namespace RECON
 
         public static void PressJump() => JumpPressed = true;
         public static void PressAircraftJump() => AircraftJumpPressed = true;
+        public static void SelectSponsorRedeployTarget(int networkId) => SponsorRedeployTargetNetworkId = networkId > 0 ? networkId : 0;
+        public static void PressSponsorRedeploy() => SponsorRedeployPressed = true;
         public static void PressReload() => ReloadPressed = true;
         public static void PressPickup() => PickupPressed = true;
         public static void PressDropWeapon() => DropWeaponPressed = true;
@@ -101,6 +105,7 @@ namespace RECON
             Look = Vector2.zero;
             JumpPressed = false;
             AircraftJumpPressed = false;
+            SponsorRedeployPressed = false;
             ReloadPressed = false;
             PickupPressed = false;
             DropWeaponPressed = false;
@@ -125,6 +130,8 @@ namespace RECON
             CrouchHeld = false;
             JumpPressed = false;
             AircraftJumpPressed = false;
+            SponsorRedeployPressed = false;
+            SponsorRedeployTargetNetworkId = 0;
             ReloadPressed = false;
             PickupPressed = false;
             DropWeaponPressed = false;
