@@ -43,3 +43,14 @@ Run **RECON → World → Generate Terrain and Road Blockout** from the Unity Ed
 - Rebuilding requires the explicit **Replace previous generated world** option. Review and save the active scene after generation.
 
 This is a greybox foundation only. It does not supply real terrain textures, vegetation, buildings, water, roadsides, erosion simulation, terrain streaming or final collision/navigation. Add licensed PBR terrain layers and art assets, then profile the target Android device. Do not mistake procedural noise for a finished natural landscape.
+
+
+## Prefab-driven environment dressing
+After generating the terrain and road, run **RECON → World → Dress Terrain with Prefabs**.
+- Assign a licensed tree prefab. Trees are stored as Unity Terrain tree instances, not thousands of standalone GameObjects.
+- Assign an optional rock prefab; a bounded number of rock instances are placed outside road and POI clearance zones.
+- Assign an optional building prefab; one instance is placed at each generated `POI_` anchor.
+- Tree placement uses deterministic random seed, terrain slope filtering, road clearance and POI exclusion.
+- Existing tree instances are preserved by default; clearing them is an explicit opt-in. Replacing the dressing root is also explicit.
+
+Use optimized prefabs with LOD Groups, correct scale, mobile-friendly materials and simple collision. This tool does not create vegetation or architecture assets, terrain texture layers, building interiors, navmesh, water or a finished map. Check prefab origin/pivot and collider setup before generating. Large rock/building counts can affect draw calls; profile the Android target.

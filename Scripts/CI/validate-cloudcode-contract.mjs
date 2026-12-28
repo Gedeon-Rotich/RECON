@@ -788,3 +788,13 @@ assert.ok(worldGenerator.includes("MeshCollider") && worldGenerator.includes("RE
 assert.ok(worldGenerator.includes("North Ridge") && worldGenerator.includes("East Settlement") &&
   worldGenerator.includes("South Quarry") && worldGenerator.includes("West Outpost"),
   "The blockout must create named POI anchors");
+
+const environmentDressing = readFileSync("Assets/Editor/RECONEnvironmentDressingTool.cs", "utf8");
+assert.ok(environmentDressing.includes('MenuItem("RECON/World/Dress Terrain with Prefabs")'),
+  "Unity Editor must expose the prefab-driven environment dressing tool");
+assert.ok(environmentDressing.includes("TreePrototype") && environmentDressing.includes("SetTreeInstances"),
+  "Vegetation must use Unity terrain tree instances rather than thousands of independent tree GameObjects");
+assert.ok(environmentDressing.includes("GetSteepness") && environmentDressing.includes("NearRoad") && environmentDressing.includes("NearPoi"),
+  "Vegetation and rocks must respect terrain slope, road and POI exclusion zones");
+assert.ok(environmentDressing.includes("PrefabUtility.InstantiatePrefab") && environmentDressing.includes("POI_"),
+  "Buildings and rock dressing must use user-assigned prefab assets and named POI anchors");
