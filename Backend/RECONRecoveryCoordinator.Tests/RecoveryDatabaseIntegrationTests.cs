@@ -537,15 +537,5 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.Equal(2L, reader.GetInt64(2));
             }
         }
-        finally
-        {
-            await using var cleanup = new NpgsqlCommand("""
-                DELETE FROM recon_edgegap_allocation_audit WHERE match_id IN (@found,@none);
-                DELETE FROM recon_edgegap_allocations WHERE match_id IN (@found,@none);
-                """, connection);
-            cleanup.Parameters.AddWithValue("found", foundMatch);
-            cleanup.Parameters.AddWithValue("none", noneMatch);
-            await cleanup.ExecuteNonQueryAsync();
-        }
     }
 }
