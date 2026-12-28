@@ -204,3 +204,8 @@ Current tuning: 100 participation XP; 50 XP per kill, capped at 20 credited kill
 
 
 For existing databases, apply `migrations/008_account_progression.sql` after `migrations/007_player_profiles.sql` to create persistent XP totals and the unique per-match award ledger.
+
+
+## Player profile, medals and cosmetics
+
+Migrations 009 and 010 add persistent career aggregates, Bronze/Silver/Gold medal tiers, a cosmetic catalog, owned inventory and one equipped cosmetic per slot. Verified participant results award Combat Veteran (1/10/50 matches), Confirmed Eliminations (10/100/500 kills), Battle Champion (1/5/25 wins) and Damage Dealer (1,000/10,000/50,000 damage). Level unlocks grant cosmetics server-side and idempotently. Catalog asset keys are identifiers for later Unity art/prefab integration, not finished 3D assets.

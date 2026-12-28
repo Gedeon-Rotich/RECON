@@ -136,7 +136,7 @@ namespace RECON
 
             titleText = CreateText(root, "RECON // DEPLOYMENT LOBBY", 32, 64);
             HorizontalLayoutGroup profileRow = CreateRow(root, 48);
-            CreateButton(profileRow.transform, "PLAYER PROFILE / MATCH HISTORY", OnOpenPlayerProfile);
+            CreateButton(profileRow.transform, "PLAYER PROFILE / MEDALS / ARMORY", OnOpenPlayerProfile);
             CreateButton(profileRow.transform, "ACCOUNT / CALLSIGN", OnOpenAccountIdentity);
             CreateButton(profileRow.transform, "SEASON LEADERBOARDS", OnOpenLeaderboards);
             statusText = CreateText(root, "STATE: MAIN MENU", 19, 38);

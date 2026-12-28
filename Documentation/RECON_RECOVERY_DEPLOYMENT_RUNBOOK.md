@@ -78,3 +78,8 @@ For an existing coordinator database, apply `Backend/RECONRecoveryCoordinator/mi
 ## Account progression migration and deployment
 
 Back up PostgreSQL, then apply Backend/RECONRecoveryCoordinator/migrations/008_account_progression.sql after migration 007. Deploy the coordinator and updated RECONPlayerProfileModule together. The existing Cloud Code lookup-token secret is reused; no new client secret is introduced. Run a non-production match, confirm one XP ledger row per participant, then retry the same completion request and confirm account totals do not increase a second time. Verify the profile HUD shows the server-returned level and XP progress.
+
+
+## Achievements and cosmetic inventory deployment
+
+Apply migrations 009_player_achievements.sql and 010_cosmetic_inventory.sql after 008_account_progression.sql. Deploy the updated coordinator and RECONPlayerProfileModule together. Verify completed matches update career totals and medals once, and only owned cosmetics can be equipped. Level-1 starter items are granted when authenticated inventory is first opened. Import and map catalog asset keys to Unity prefabs/materials before production visual customization.

@@ -1241,79 +1241,70 @@ app.MapDelete("/v1/matches/{matchId}/checkpoint", async (
 
 await app.RunAsync();
 
-static async Task<int> AwardMatchProgressionAsync(
-    NpgsqlConnection conn, NpgsqlTransaction tx, string matchId, string environmentId, CancellationToken ct)
+static async Task<int> AwardMatchProgressionAsync(NpgsqlConnection conn,NpgsqlTransaction tx,string matchId,string environmentId,CancellationToken ct)
 {
-    var participants = new List<(string PlayerId, int Kills, int Placement)>();
-    await using (var read = new NpgsqlCommand("""
-        SELECT player_id, kills, placement
-        FROM recon_match_participant_results
-        WHERE match_id=@m AND environment_id=@e
-        ORDER BY player_id
-        """, conn, tx))
-    {
-        read.Parameters.AddWithValue("m", matchId);
-        read.Parameters.AddWithValue("e", environmentId);
-        await using var reader = await read.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
-            participants.Add((reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2)));
-    }
-
-    int applied = 0;
-    foreach (var participant in participants)
-    {
-        int participationXp = 100;
-        int killXp = Math.Min(participant.Kills, 20) * 50;
-        int placementXp = participant.Placement switch
-        {
-            1 => 250,
-            <= 3 => 175,
-            <= 5 => 125,
-            <= 10 => 75,
-            _ => 25
-        };
-        int totalAward = participationXp + killXp + placementXp;
-        await using var ledger = new NpgsqlCommand("""
-            INSERT INTO recon_player_progression_awards
-              (match_id, environment_id, player_id, participation_xp, kill_xp,
-               placement_xp, xp_awarded, awarded_at_utc)
-            VALUES (@m,@e,@p,@participation,@kills,@placement,@total,now())
-            ON CONFLICT (match_id, environment_id, player_id) DO NOTHING
-            RETURNING xp_awarded
-            """, conn, tx);
-        ledger.Parameters.AddWithValue("m", matchId);
-        ledger.Parameters.AddWithValue("e", environmentId);
-        ledger.Parameters.AddWithValue("p", participant.PlayerId);
-        ledger.Parameters.AddWithValue("participation", participationXp);
-        ledger.Parameters.AddWithValue("kills", killXp);
-        ledger.Parameters.AddWithValue("placement", placementXp);
-        ledger.Parameters.AddWithValue("total", totalAward);
-        if (await ledger.ExecuteScalarAsync(ct) is null) continue;
-
-        await using var account = new NpgsqlCommand("""
-            INSERT INTO recon_player_progression(player_id,total_xp,account_level,updated_at_utc)
-            VALUES (@p,@xp,1,now())
-            ON CONFLICT (player_id) DO UPDATE
-              SET total_xp=recon_player_progression.total_xp + EXCLUDED.total_xp,
-                  updated_at_utc=now()
-            RETURNING total_xp
-            """, conn, tx);
-        account.Parameters.AddWithValue("p", participant.PlayerId);
-        account.Parameters.AddWithValue("xp", totalAward);
-        long newTotal = (long)(await account.ExecuteScalarAsync(ct)
-            ?? throw new InvalidOperationException("Progression total XP update returned no value."));
-        int newLevel = AccountLevelForXp(newTotal);
-        await using var levelUpdate = new NpgsqlCommand("""
-            UPDATE recon_player_progression
-            SET account_level=@level, updated_at_utc=now()
-            WHERE player_id=@p
-            """, conn, tx);
-        levelUpdate.Parameters.AddWithValue("level", newLevel);
-        levelUpdate.Parameters.AddWithValue("p", participant.PlayerId);
-        await levelUpdate.ExecuteNonQueryAsync(ct);
-        applied++;
-    }
-    return applied;
+ var ps=new List<(string Id,int Kills,int Place,bool Winner,double Damage)>();
+ await using(var q=new NpgsqlCommand("SELECT player_id,kills,placement,is_winner,damage_dealt FROM recon_match_participant_results WHERE match_id=@m AND environment_id=@e ORDER BY player_id",conn,tx)){
+ q.Parameters.AddWithValue("m",matchId);q.Parameters.AddWithValue("e",environmentId);await using var r=await q.ExecuteReaderAsync(ct);
+ while(await r.ReadAsync(ct))ps.Add((r.GetString(0),r.GetInt32(1),r.GetInt32(2),r.GetBoolean(3),r.GetDouble(4)));}
+ int applied=0;
+ foreach(var p in ps){
+  int part=100,kx=Math.Min(p.Kills,20)*50,px=p.Place switch{1=>250,<=3=>175,<=5=>125,<=10=>75,_=>25},total=part+kx+px;
+  await using var ledger=new NpgsqlCommand("""
+   INSERT INTO recon_player_progression_awards(match_id,environment_id,player_id,participation_xp,kill_xp,placement_xp,xp_awarded,awarded_at_utc)
+   VALUES(@m,@e,@p,@part,@kills,@place,@total,now()) ON CONFLICT(match_id,environment_id,player_id) DO NOTHING RETURNING xp_awarded
+   """,conn,tx);
+  ledger.Parameters.AddWithValue("m",matchId);ledger.Parameters.AddWithValue("e",environmentId);ledger.Parameters.AddWithValue("p",p.Id);
+  ledger.Parameters.AddWithValue("part",part);ledger.Parameters.AddWithValue("kills",kx);ledger.Parameters.AddWithValue("place",px);ledger.Parameters.AddWithValue("total",total);
+  if(await ledger.ExecuteScalarAsync(ct)is null)continue;
+  long xp;
+  await using(var q=new NpgsqlCommand("""
+   INSERT INTO recon_player_progression(player_id,total_xp,account_level,updated_at_utc) VALUES(@p,@xp,1,now())
+   ON CONFLICT(player_id) DO UPDATE SET total_xp=recon_player_progression.total_xp+EXCLUDED.total_xp,updated_at_utc=now() RETURNING total_xp
+   """,conn,tx)){q.Parameters.AddWithValue("p",p.Id);q.Parameters.AddWithValue("xp",total);xp=(long)(await q.ExecuteScalarAsync(ct)??throw new InvalidOperationException("XP update failed."));}
+  int level=AccountLevelForXp(xp);
+  await using(var q=new NpgsqlCommand("UPDATE recon_player_progression SET account_level=@l,updated_at_utc=now() WHERE player_id=@p",conn,tx)){
+   q.Parameters.AddWithValue("l",level);q.Parameters.AddWithValue("p",p.Id);await q.ExecuteNonQueryAsync(ct);}
+  await using(var q=new NpgsqlCommand("""
+   INSERT INTO recon_player_cosmetics(player_id,item_id,grant_source,granted_at_utc)
+   SELECT @p,item_id,'account-level',now() FROM recon_cosmetic_catalog WHERE enabled AND required_level<=@l
+   ON CONFLICT(player_id,item_id) DO NOTHING
+   """,conn,tx)){q.Parameters.AddWithValue("p",p.Id);q.Parameters.AddWithValue("l",level);await q.ExecuteNonQueryAsync(ct);}
+  long matches,wins,kills;double damage;
+  await using(var q=new NpgsqlCommand("""
+   INSERT INTO recon_player_career_stats(player_id,matches_played,victories,total_kills,total_damage_dealt,updated_at_utc)
+   VALUES(@p,1,@w,@k,@d,now()) ON CONFLICT(player_id) DO UPDATE SET
+   matches_played=recon_player_career_stats.matches_played+1,
+   victories=recon_player_career_stats.victories+EXCLUDED.victories,
+   total_kills=recon_player_career_stats.total_kills+EXCLUDED.total_kills,
+   total_damage_dealt=recon_player_career_stats.total_damage_dealt+EXCLUDED.total_damage_dealt,updated_at_utc=now()
+   RETURNING matches_played,victories,total_kills,total_damage_dealt
+   """,conn,tx)){
+   q.Parameters.AddWithValue("p",p.Id);q.Parameters.AddWithValue("w",p.Winner?1:0);q.Parameters.AddWithValue("k",p.Kills);q.Parameters.AddWithValue("d",p.Damage);
+   await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))throw new InvalidOperationException("Career update failed.");
+   matches=r.GetInt64(0);wins=r.GetInt64(1);kills=r.GetInt64(2);damage=r.GetDouble(3);}
+  await UpdateAchievementAsync(conn,tx,p.Id,"combat_veteran",matches,new long[]{1,10,50},ct);
+  await UpdateAchievementAsync(conn,tx,p.Id,"confirmed_eliminations",kills,new long[]{10,100,500},ct);
+  await UpdateAchievementAsync(conn,tx,p.Id,"battle_champion",wins,new long[]{1,5,25},ct);
+  await UpdateAchievementAsync(conn,tx,p.Id,"damage_dealer",(long)Math.Floor(damage),new long[]{1000,10000,50000},ct);
+  applied++;
+ }
+ return applied;
+}
+static async Task UpdateAchievementAsync(NpgsqlConnection conn,NpgsqlTransaction tx,string playerId,string code,long progress,long[] targets,CancellationToken ct)
+{
+ int tier=progress>=targets[2]?3:progress>=targets[1]?2:progress>=targets[0]?1:0;long next=tier>=3?0:targets[tier];
+ await using var q=new NpgsqlCommand("""
+  INSERT INTO recon_player_achievements(player_id,achievement_code,highest_tier,progress,next_target,unlocked_at_utc,updated_at_utc)
+  VALUES(@p,@c,@t,@v,@n,CASE WHEN @t>0 THEN now() ELSE NULL END,now())
+  ON CONFLICT(player_id,achievement_code) DO UPDATE SET
+  highest_tier=GREATEST(recon_player_achievements.highest_tier,EXCLUDED.highest_tier),
+  progress=EXCLUDED.progress,next_target=EXCLUDED.next_target,
+  unlocked_at_utc=CASE WHEN GREATEST(recon_player_achievements.highest_tier,EXCLUDED.highest_tier)>0
+   THEN COALESCE(recon_player_achievements.unlocked_at_utc,now()) ELSE NULL END,updated_at_utc=now()
+  """,conn,tx);
+ q.Parameters.AddWithValue("p",playerId);q.Parameters.AddWithValue("c",code);q.Parameters.AddWithValue("t",tier);
+ q.Parameters.AddWithValue("v",progress);q.Parameters.AddWithValue("n",next);await q.ExecuteNonQueryAsync(ct);
 }
 
 static int AccountLevelForXp(long totalXp)

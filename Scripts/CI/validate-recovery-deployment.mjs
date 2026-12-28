@@ -64,7 +64,9 @@ for (const migration of [
   "005_match_participant_results.sql",
   "006_persistent_leaderboards.sql",
   "007_player_profiles.sql",
-  "008_account_progression.sql"
+  "008_account_progression.sql",
+  "009_player_achievements.sql",
+  "010_cosmetic_inventory.sql"
 ]) {
   assert.ok(readme.includes(migration), "Deployment runbook must document " + migration);
   assert.ok(schema.length > 0, "Current schema must be present");
@@ -129,3 +131,14 @@ assert.ok(program.includes("AccountLevelForXp") && program.includes("XpThreshold
 assert.ok(schema.includes("recon_player_progression") && schema.includes("recon_player_progression_awards") &&
   schema.includes("PRIMARY KEY (match_id, environment_id, player_id)"),
   "Fresh schema must include persistent progression totals and unique per-match XP ledger");
+
+assert.ok(program.includes('app.MapGet("/v1/profiles/{playerId}/achievements"') && program.includes("UpdateAchievementAsync") &&
+ program.includes("combat_veteran") && program.includes("confirmed_eliminations") && program.includes("battle_champion") && program.includes("damage_dealer"),
+ "Verified match results must update persistent career achievements and medals");
+assert.ok(program.includes('app.MapGet("/v1/profiles/{playerId}/cosmetics"') &&
+ program.includes('app.MapPost("/v1/profiles/{playerId}/cosmetics/{itemId}/equip"') &&
+ program.includes("recon_player_equipped_cosmetics") && program.includes("recon_player_cosmetics"),
+ "Cosmetic inventory and equip routes must be service-authenticated");
+assert.ok(program.includes("grantCosmetics") && program.includes("required_level<=@level") &&
+ schema.includes("recon_player_achievements") && schema.includes("recon_cosmetic_catalog"),
+ "Level grants and achievement/cosmetic tables must exist");

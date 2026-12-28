@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -29,6 +30,47 @@ namespace RECONAdmission
             if (profile == null || profile.playerId != playerId)
                 throw new Exception("Profile service returned an invalid account identity.");
             return profile;
+        }
+
+        [CloudCodeFunction("GetMyAchievements")]
+        public async Task<RECONPlayerAchievementsResponse> GetMyAchievements(IExecutionContext context,IGameApiClient gameApiClient)
+        {
+            string playerId=RequirePlayer(context);
+            using var response=await Send(context,gameApiClient,HttpMethod.Get,"/v1/profiles/"+Uri.EscapeDataString(playerId)+"/achievements",null);
+            if(!response.IsSuccessStatusCode)throw new Exception("Your RECON medals are temporarily unavailable.");
+            var result=JsonSerializer.Deserialize<RECONPlayerAchievementsResponse>(await response.Content.ReadAsStringAsync(),
+                new JsonSerializerOptions{PropertyNameCaseInsensitive=true});
+            if(result==null||result.playerId!=playerId||result.achievements==null||result.achievements.Count>20)
+                throw new Exception("Achievement service returned an invalid player profile.");
+            return result;
+        }
+        [CloudCodeFunction("GetMyCosmetics")]
+        public async Task<RECONPlayerCosmeticsResponse> GetMyCosmetics(IExecutionContext context,IGameApiClient gameApiClient)
+        {
+            string playerId=RequirePlayer(context);
+            using var response=await Send(context,gameApiClient,HttpMethod.Get,"/v1/profiles/"+Uri.EscapeDataString(playerId)+"/cosmetics",null);
+            if(!response.IsSuccessStatusCode)throw new Exception("Your RECON inventory is temporarily unavailable.");
+            var result=JsonSerializer.Deserialize<RECONPlayerCosmeticsResponse>(await response.Content.ReadAsStringAsync(),
+                new JsonSerializerOptions{PropertyNameCaseInsensitive=true});
+            if(result==null||result.playerId!=playerId||result.items==null||result.items.Count>100)
+                throw new Exception("Cosmetic inventory returned an invalid player profile.");
+            return result;
+        }
+        [CloudCodeFunction("EquipMyCosmetic")]
+        public async Task<RECONEquipCosmeticResponse> EquipMyCosmetic(IExecutionContext context,IGameApiClient gameApiClient,string itemId)
+        {
+            string playerId=RequirePlayer(context);
+            if(string.IsNullOrWhiteSpace(itemId)||itemId.Length>64||!itemId.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))
+                throw new Exception("Invalid cosmetic item.");
+            using var response=await Send(context,gameApiClient,HttpMethod.Post,
+                "/v1/profiles/"+Uri.EscapeDataString(playerId)+"/cosmetics/"+Uri.EscapeDataString(itemId)+"/equip","{}");
+            string body=await response.Content.ReadAsStringAsync();
+            if(response.StatusCode==HttpStatusCode.Conflict)throw new Exception("That cosmetic is locked or unavailable.");
+            if(!response.IsSuccessStatusCode)throw new Exception("Could not equip that cosmetic.");
+            var result=JsonSerializer.Deserialize<RECONEquipCosmeticResponse>(body,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});
+            if(result==null||!result.equipped||result.playerId!=playerId||result.itemId!=itemId)
+                throw new Exception("Cosmetic equip response did not match this account.");
+            return result;
         }
 
         [CloudCodeFunction("CheckMyCallsignAvailability")]
@@ -127,4 +169,31 @@ namespace RECONAdmission
         public bool available { get; set; }
         public string reason { get; set; }
     }
+    public sealed class RECONPlayerAchievementsResponse
+    {
+        public string playerId { get; set; } public long matchesPlayed { get; set; } public long victories { get; set; }
+        public double winRate { get; set; } public long totalKills { get; set; } public double totalDamageDealt { get; set; }
+        public List<RECONAchievementEntry> achievements { get; set; }
+    }
+    public sealed class RECONAchievementEntry
+    {
+        public string code { get; set; } public string title { get; set; } public string description { get; set; }
+        public int highestTier { get; set; } public long progress { get; set; } public long nextTarget { get; set; }
+        public long unlockedAtUnixSeconds { get; set; }
+    }
+    public sealed class RECONPlayerCosmeticsResponse
+    {
+        public string playerId { get; set; } public List<RECONCosmeticEntry> items { get; set; }
+    }
+    public sealed class RECONCosmeticEntry
+    {
+        public string itemId { get; set; } public string slot { get; set; } public string displayName { get; set; }
+        public string description { get; set; } public string rarity { get; set; } public int requiredLevel { get; set; }
+        public string assetKey { get; set; } public bool owned { get; set; } public bool equipped { get; set; }
+    }
+    public sealed class RECONEquipCosmeticResponse
+    {
+        public bool equipped { get; set; } public string playerId { get; set; } public string slot { get; set; } public string itemId { get; set; }
+    }
+
 }

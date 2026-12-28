@@ -13,6 +13,7 @@ on:
       - "Assets/Scripts/RECON/RECONLeaderboardClient.cs"
       - "Assets/Scripts/RECON/RECONLeaderboardHUD.cs"
       - "Assets/Scripts/RECON/RECONPlayerProfileHUD.cs"
+      - "Assets/Scripts/RECON/RECONPlayerProgressClient.cs"
       - "Assets/Scripts/RECON/RECONAccountProfileClient.cs"
       - "Assets/Scripts/RECON/RECONAccountIdentityHUD.cs"
       - "Assets/Scripts/RECON/RECONMatchConnectionManager.cs"

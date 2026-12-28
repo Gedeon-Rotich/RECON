@@ -188,6 +188,36 @@ public sealed class MatchParticipantResultDatabaseTests
         }
     }
 
+    [Fact]
+    public async Task PlayerMedalsAndCosmeticOwnershipPersistAndEquipBySlot()
+    {
+        var cs=Environment.GetEnvironmentVariable("RECON_TEST_DATABASE");Assert.False(string.IsNullOrWhiteSpace(cs));
+        await using var ds=NpgsqlDataSource.Create(cs!);await using var c=await ds.OpenConnectionAsync();
+        await using(var schema=new NpgsqlCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,"schema.sql")),c))await schema.ExecuteNonQueryAsync();
+        const string p="medal-inventory-test";
+        try{
+          await using(var q=new NpgsqlCommand("INSERT INTO recon_player_career_stats(player_id,matches_played,victories,total_kills,total_damage_dealt,updated_at_utc) VALUES(@p,10,1,100,12000,now())",c)){q.Parameters.AddWithValue("p",p);await q.ExecuteNonQueryAsync();}
+          await using(var q=new NpgsqlCommand("INSERT INTO recon_player_achievements(player_id,achievement_code,highest_tier,progress,next_target,unlocked_at_utc,updated_at_utc) VALUES(@p,'confirmed_eliminations',2,100,500,now(),now())",c)){q.Parameters.AddWithValue("p",p);await q.ExecuteNonQueryAsync();}
+          await using(var q=new NpgsqlCommand("INSERT INTO recon_player_cosmetics(player_id,item_id,grant_source,granted_at_utc) SELECT @p,item_id,'account-level',now() FROM recon_cosmetic_catalog WHERE item_id='operator_field_standard'",c)){q.Parameters.AddWithValue("p",p);Assert.Equal(1,await q.ExecuteNonQueryAsync());}
+          await using(var q=new NpgsqlCommand("INSERT INTO recon_player_equipped_cosmetics(player_id,slot,item_id,equipped_at_utc) VALUES(@p,'operator_skin','operator_field_standard',now())",c)){q.Parameters.AddWithValue("p",p);await q.ExecuteNonQueryAsync();}
+          await using var verify=new NpgsqlCommand("""
+            SELECT s.matches_played,a.highest_tier,o.item_id,e.slot FROM recon_player_career_stats s
+            JOIN recon_player_achievements a ON a.player_id=s.player_id
+            JOIN recon_player_cosmetics o ON o.player_id=s.player_id
+            JOIN recon_player_equipped_cosmetics e ON e.player_id=o.player_id AND e.item_id=o.item_id WHERE s.player_id=@p
+            """,c);verify.Parameters.AddWithValue("p",p);await using var r=await verify.ExecuteReaderAsync();
+          Assert.True(await r.ReadAsync());Assert.Equal(10L,r.GetInt64(0));Assert.Equal(2,r.GetInt32(1));
+          Assert.Equal("operator_field_standard",r.GetString(2));Assert.Equal("operator_skin",r.GetString(3));
+        }finally{
+          await using var q=new NpgsqlCommand("""
+            DELETE FROM recon_player_equipped_cosmetics WHERE player_id=@p;
+            DELETE FROM recon_player_cosmetics WHERE player_id=@p;
+            DELETE FROM recon_player_achievements WHERE player_id=@p;
+            DELETE FROM recon_player_career_stats WHERE player_id=@p;
+            """,c);q.Parameters.AddWithValue("p",p);await q.ExecuteNonQueryAsync();
+        }
+    }
+
     private static async Task InsertParticipant(NpgsqlConnection connection, string matchId,
         string environmentId, string playerId, int networkId, bool winner)
     {
