@@ -155,7 +155,7 @@ See [`Documentation/EDGEGAP_MATCH_ALLOCATION.md`](../../Documentation/EDGEGAP_MA
 
 Starter files are included in `compose.yaml` and `.env.example`. Copy the example to an untracked `.env`, replace every placeholder with fresh secrets, then run `docker compose up --build -d`. Inspect logs with `docker compose logs -f coordinator`.
 
-This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations. For this feature, existing installations must run `migrations/002_matchmaking_reconciliation.sql` before rolling out the updated coordinator and Compose configuration.
+This Compose file is a local/private-network deployment template, not a public ingress configuration. Put a TLS reverse proxy or managed HTTPS load balancer in front of port 8080; do not publish the plain HTTP port directly. Keep PostgreSQL private, persist its named volume, and back it up regularly with restore drills. The schema mount initializes only a fresh database volume; apply future schema changes as explicit migrations. For an existing installation, run migrations `002_matchmaking_reconciliation.sql`, `003_edgegap_allocation_journal.sql`, and `004_match_completion_and_edgegap_cleanup.sql` in order before rolling out the updated coordinator and Compose configuration. Follow the backup and maintenance procedure in **Existing-database migration order** above.
 
 ## Authoritative match completion and provider cleanup
 
