@@ -5,6 +5,7 @@ on:
     branches: [recon-code-completion]
     paths:
       - "CloudCode/RECONEdgegapAllocator/**"
+      - "Scripts/CI/validate-edgegap-roster.mjs"
       - ".github/workflows/recon-edgegap-allocator.yml"
   pull_request:
     paths:
@@ -16,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate complete player placement roster
+        run: node Scripts/CI/validate-edgegap-roster.mjs
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
