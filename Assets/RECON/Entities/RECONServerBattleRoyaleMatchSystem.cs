@@ -146,8 +146,10 @@ namespace RECON.Entities
                 else
                 {
                     rosterWaitElapsed = 0f;
-                    runtime.WarmupRemaining = Unity.Mathematics.math.max(0f, runtime.WarmupRemaining - deltaTime);
-                    if (runtime.WarmupRemaining <= 0f &&
+                    runtime.WarmupRemaining = runtime.AircraftPhase == 2
+                        ? Unity.Mathematics.math.max(0f, runtime.WarmupRemaining - deltaTime)
+                        : config.WarmupDuration;
+                    if (runtime.AircraftPhase == 2 && runtime.WarmupRemaining <= 0f &&
                         alive >= config.MinimumPlayers &&
                         registered <= config.MaximumPlayers)
                     {
