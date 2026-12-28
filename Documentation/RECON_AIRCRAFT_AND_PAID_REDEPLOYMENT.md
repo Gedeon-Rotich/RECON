@@ -62,8 +62,12 @@ Redeployed players must not retain an eliminated Ghost as an active combatant, a
 - In Duo and Team modes, the server counts living members by the trusted Matchmaker squad ID. When a squad has no living members, that squad is eliminated as a unit and all its members are returned to the lobby. Other squads continue playing.
 - If all squads are eliminated, the match ends with no winner. Otherwise, the match ends when one squad remains; the surviving squad is the winner.
 - A living teammate can only sponsor an eliminated member while at least one squadmate remains alive. Once the whole squad is wiped, no sponsorship can revive that squad.
-- In Solo mode, the player gets one free redeployment after their first elimination, via the next scheduled incoming aircraft. After the free redeployment is used, a second elimination sends the player to **Recommission** instead of another aircraft.
-- **Recommission** is the feature name replacing the Warzone Gulag reference. Its arena format, opponent matching, win/return rules, and loss handling must be designed as a separate system; this specification does not assume those mechanics yet.
+- In Solo mode, the player's first elimination grants one free redeployment from the next scheduled incoming aircraft.
+- If that player is eliminated again after using the free aircraft redeployment, they enter **Recommission**: a dedicated 1v1 jail-style arena. The opponent must be another eliminated Solo player; never pair members of the same squad/team. Pairing is server-authoritative.
+- If the player wins Recommission, they return to the Battle Royale by skyfalling from an altitude slightly above the current aircraft altitude and also above their recorded elimination position. They may steer/glide toward a landing location of their choice; the server validates and simulates the descent and landing.
+- If the player loses Recommission, or is eliminated during that duel, they are permanently eliminated for that match and returned to the lobby. There is no second Recommission attempt.
+- After returning from a Recommission win, another elimination sends the Solo player directly to the lobby. Recommission is a one-time last chance.
+- **Recommission** is the feature name replacing the Warzone Gulag reference; it is not called Gulag anywhere in RECON's player-facing UI.
 
 ## Parachute and landing rules
 
@@ -88,7 +92,7 @@ Redeployed players must not retain an eliminated Ghost as an active combatant, a
 ## Implementation sequence
 
 1. Complete and validate Cash pickup prefab/loot-table authoring in Unity; add an atomic server-side teammate sponsorship transaction ledger.
-2. Implement squad-wipe lobby return, Solo free aircraft redeployment, and the Recommission lifecycle.
+2. Implement squad-wipe lobby return, Solo first-death aircraft redeployment, and the Recommission 1v1 queue, duel resolution, win skyfall, and loss-to-lobby lifecycle.
 3. Add match configuration for plane route, altitude, speed, pass interval, jump window, redeploy price, per-player limit, and final cutoff.
 4. Add ECS aircraft and deployment state with server-owned route progression and replicated HUD snapshot.
 5. Add jump request RPC and server-controlled parachute movement/landing.
@@ -98,4 +102,4 @@ Redeployed players must not retain an eliminated Ghost as an active combatant, a
 
 ## Current implementation status
 
-Match-only wallet field, server pickup credit, and HUD display are implemented in source. The squad-wipe return, Solo aircraft redeployment, Recommission arena, aircraft/parachute ECS, immediate teammate skyfall, and atomic sponsorship debit remain design-stage features. Cash pickup prefabs and loot-table wiring still require Unity Editor setup. The current spawn code still uses a temporary network-ID grid for new players. None of these systems has been validated in Unity runtime.
+Match-only wallet field, server pickup credit, and HUD display are implemented in source. The squad-wipe return, Solo aircraft redeployment, Recommission 1v1 pairing/duel, win skyfall, loss-to-lobby handling, aircraft/parachute ECS, immediate teammate skyfall, and atomic sponsorship debit remain unimplemented. Cash pickup prefabs and loot-table wiring still require Unity Editor setup. The current spawn code still uses a temporary network-ID grid for new players. None of these systems has been validated in Unity runtime.
