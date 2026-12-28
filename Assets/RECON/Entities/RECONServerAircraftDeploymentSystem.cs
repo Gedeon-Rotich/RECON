@@ -8,8 +8,8 @@ namespace RECON.Entities
 {
     /// <summary>
     /// Server-owned aircraft route and pass scheduler. It publishes the plane's
-    /// position and schedule to player Ghosts; it boards the initial roster and accepts
-    /// one jump request per player during the active pass. Descent is simulated by the movement system.
+    /// position and schedule to player Ghosts; it boards the initial roster, boards eligible Solo redeployments on later passes,
+    /// and launches Recommission winners immediately. Descent is simulated by the movement system.
     /// </summary>
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
@@ -30,6 +30,8 @@ namespace RECON.Entities
                 ComponentType.ReadWrite<RECONMatchRuntime>(),
                 ComponentType.ReadWrite<RECONAircraftPlayerState>(),
                 ComponentType.ReadWrite<RECONPlayerMovementState>(),
+                ComponentType.ReadWrite<RECONPlayerRedeploymentState>(),
+                ComponentType.ReadWrite<RECONPlayerVitals>(),
                 ComponentType.ReadWrite<LocalTransform>(),
                 ComponentType.ReadOnly<RECONPlayerInput>(),
                 ComponentType.ReadOnly<GhostOwner>(),
@@ -48,12 +50,16 @@ namespace RECON.Entities
             var deploymentLookup = state.GetComponentLookup<RECONAircraftPlayerState>(false);
             var transformLookup = state.GetComponentLookup<LocalTransform>(false);
             var movementLookup = state.GetComponentLookup<RECONPlayerMovementState>(false);
+            var flowLookup = state.GetComponentLookup<RECONPlayerRedeploymentState>(false);
+            var vitalsLookup = state.GetComponentLookup<RECONPlayerVitals>(false);
             var inputLookup = state.GetComponentLookup<RECONPlayerInput>(true);
             var ownerLookup = state.GetComponentLookup<GhostOwner>(true);
             runtimeLookup.Update(ref state);
             deploymentLookup.Update(ref state);
             transformLookup.Update(ref state);
             movementLookup.Update(ref state);
+            flowLookup.Update(ref state);
+            vitalsLookup.Update(ref state);
             inputLookup.Update(ref state);
             ownerLookup.Update(ref state);
 
@@ -124,10 +130,37 @@ namespace RECON.Entities
                 var deployment = deploymentLookup[player];
                 var playerTransform = transformLookup[player];
                 var movement = movementLookup[player];
+                var flow = flowLookup[player];
+                var vitals = vitalsLookup[player];
 
-                // All players board the first transport pass. Their server Ghosts follow
-                // the aircraft until they submit a valid jump request or the pass ends.
-                if (runtime.AircraftPassSequence == 1 && runtime.AircraftPhase == InitialPass && deployment.State == 0)
+                // Recommission winners return immediately, above both the aircraft altitude
+                // and their recorded elimination position. This is not an aircraft wait.
+                if (flow.FlowState == 5 && deployment.State == 0 &&
+                    SystemAPI.TryGetSingleton<RECONRecommissionArenaConfig>(out var recommission))
+                {
+                    float returnAltitude = math.max(
+                        config.Altitude + recommission.ReturnAboveAircraftMeters,
+                        flow.LastEliminationPosition.y + recommission.ReturnAboveEliminationMeters);
+                    playerTransform.Position = new float3(
+                        flow.LastEliminationPosition.x, returnAltitude, flow.LastEliminationPosition.z);
+                    deployment.State = 2;
+                    deployment.DeploymentSequence = runtime.AircraftPassSequence;
+                    movement.VerticalVelocity = -12f;
+                    flow.FlowState = 0;
+                    flow.HasObservedElimination = false;
+                    vitals.IsEliminated = false;
+                    vitals.Health = math.max(1, vitals.MaxHealth);
+                    vitals.Armor = 0;
+                }
+
+                // Initial insertion boards living admitted players. Later passes board only
+                // Solo players with their one free aircraft redeployment still available.
+                bool initialInsertionEligible = runtime.AircraftPassSequence == 1 &&
+                    runtime.AircraftPhase == InitialPass && flow.FlowState == 0 &&
+                    !vitals.IsEliminated && deployment.State == 0;
+                bool soloRedeploymentEligible = runtime.AircraftPhase == RedeploymentPass &&
+                    flow.FlowState == 2 && vitals.IsEliminated && deployment.State == 0;
+                if (initialInsertionEligible || soloRedeploymentEligible)
                 {
                     deployment.State = 1;
                     deployment.DeploymentSequence = runtime.AircraftPassSequence;
@@ -144,16 +177,28 @@ namespace RECON.Entities
 
                     bool jumpWindowOpen = runtime.AircraftJumpWindowRemaining > 0f &&
                         (runtime.AircraftPhase == InitialPass || runtime.AircraftPhase == RedeploymentPass);
-                    if ((jumpWindowOpen && inputLookup[player].AircraftJump.IsSet) || !jumpWindowOpen)
+                    bool jumpAccepted = jumpWindowOpen && inputLookup[player].AircraftJump.IsSet;
+                    bool passEnded = !jumpWindowOpen;
+                    if (jumpAccepted || passEnded)
                     {
                         deployment.State = 2;
                         movement.VerticalVelocity = -12f;
+                        if (soloRedeploymentEligible || flow.FlowState == 2)
+                        {
+                            flow.FlowState = 0;
+                            flow.HasObservedElimination = false;
+                            vitals.IsEliminated = false;
+                            vitals.Health = math.max(1, vitals.MaxHealth);
+                            vitals.Armor = 0;
+                        }
                     }
                 }
 
                 deploymentLookup[player] = deployment;
                 transformLookup[player] = playerTransform;
                 movementLookup[player] = movement;
+                flowLookup[player] = flow;
+                vitalsLookup[player] = vitals;
                 runtimeLookup[player] = runtime;
             }
         }
