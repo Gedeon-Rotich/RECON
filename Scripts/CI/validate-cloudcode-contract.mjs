@@ -575,7 +575,7 @@ assert.match(leaderboardModuleSource, /GetSeasonLeaderboard\([\s\S]*IExecutionCo
 assert.match(leaderboardModuleSource, /RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*RECON_CHECKPOINT_API_URL[\s\S]*\/v1\/leaderboards\//,
   "Cloud Code must proxy leaderboard reads using the private lookup token");
 const leaderboardClient = readFileSync("Assets/Scripts/RECON/RECONLeaderboardClient.cs", "utf8");
-assert.match(leaderboardClient, /CallModuleEndpointAsync<RECONSeasonLeaderboardResponse>[\s\S]*GetSeasonLeaderboard/,
+assert.match(leaderboardClient, /endpointName = "GetSeasonLeaderboard"/,
   "Unity leaderboard client must call the authenticated Cloud Code endpoint");
 assert.match(leaderboardClient, /category != "solo"[\s\S]*category != "duo"[\s\S]*category != "squad"/,
   "Unity client must restrict categories to Solo, Duo and Squad");

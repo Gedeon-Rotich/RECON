@@ -10,7 +10,6 @@ namespace RECON
     {
         [SerializeField] private RECONLeaderboardClient client;
         private GameObject panel;
-        private Dropdown categoryDropdown;
         private Text titleText, statusText;
         private RectTransform entriesContent;
         private bool isOpen;
@@ -50,12 +49,10 @@ namespace RECON
             layout.childControlWidth = true; layout.childControlHeight = false;
             layout.childForceExpandWidth = true; layout.childForceExpandHeight = false;
             titleText = Text(root,"RECON // SEASON LEADERBOARD",24,42);
-            categoryDropdown = Dropdown(root);
-            categoryDropdown.onValueChanged.AddListener(i =>
-            {
-                selectedCategory = i == 0 ? "solo" : i == 1 ? "duo" : "squad";
-                if (isOpen) Load();
-            });
+            HorizontalLayoutGroup categories = Row(root,44);
+            Button(categories.transform,"SOLO",() => SetCategory("solo"));
+            Button(categories.transform,"DUO",() => SetCategory("duo"));
+            Button(categories.transform,"SQUAD",() => SetCategory("squad"));
             statusText = Text(root,"LEADERBOARD: NOT LOADED",14,30);
             HorizontalLayoutGroup actions = Row(root,44);
             Button refresh = Button(actions.transform,"REFRESH",Load);
@@ -81,6 +78,12 @@ namespace RECON
             content.GetComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
             ScrollRect sr=scroll.GetComponent<ScrollRect>(); sr.viewport=vr; sr.content=entriesContent;
             sr.horizontal=false; sr.vertical=true; sr.movementType=ScrollRect.MovementType.Clamped;
+        }
+        private void SetCategory(string category)
+        {
+            if (selectedCategory == category) return;
+            selectedCategory = category;
+            if (isOpen) Load();
         }
         private async void Load()
         {
@@ -153,27 +156,6 @@ namespace RECON
             Image image=go.GetComponent<Image>(); image.color=new Color(.12f,.28f,.42f,1);
             Button button=go.GetComponent<Button>(); button.targetGraphic=image; button.onClick.AddListener(action);
             Text text=Text(go.transform,label,14,42); text.alignment=TextAnchor.MiddleCenter; return button;
-        }
-        private static Dropdown Dropdown(Transform parent)
-        {
-            GameObject go=new GameObject("LeaderboardCategory",typeof(RectTransform),typeof(Image),typeof(Dropdown),typeof(LayoutElement));
-            go.transform.SetParent(parent,false); go.GetComponent<LayoutElement>().preferredHeight=44;
-            Image bg=go.GetComponent<Image>(); bg.color=new Color(.1f,.16f,.22f,1);
-            Dropdown dropdown=go.GetComponent<Dropdown>();
-            Text caption=Text(go.transform,"SOLO",14,40); caption.alignment=TextAnchor.MiddleCenter;
-            dropdown.captionText=caption;
-            GameObject template=new GameObject("Template",typeof(RectTransform),typeof(Image),typeof(ScrollRect));
-            template.transform.SetParent(go.transform,false); template.SetActive(false);
-            RectTransform tr=template.GetComponent<RectTransform>(); tr.anchorMin=new Vector2(0,0); tr.anchorMax=new Vector2(1,0);
-            tr.pivot=new Vector2(.5f,1); tr.sizeDelta=new Vector2(0,120);
-            GameObject item=new GameObject("Item",typeof(RectTransform),typeof(Toggle));
-            item.transform.SetParent(template.transform,false);
-            Text itemText=Text(item.transform,"Option",14,36);
-            dropdown.template=tr; dropdown.itemText=itemText;
-            dropdown.options.Add(new Dropdown.OptionData("SOLO"));
-            dropdown.options.Add(new Dropdown.OptionData("DUO"));
-            dropdown.options.Add(new Dropdown.OptionData("SQUAD"));
-            return dropdown;
         }
     }
 }
