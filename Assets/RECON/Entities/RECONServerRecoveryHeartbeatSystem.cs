@@ -91,7 +91,7 @@ namespace RECON.Entities
             if (!RECONMatchCheckpointRemoteStorage.IsConfigured)
                 throw new InvalidOperationException("External recovery service is not configured.");
             if (string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(environmentId) ||
-                !IsSafeInstanceId(instanceId) || generation < 1 || matchSequence < 1 ||
+                !IsSafeInstanceId(instanceId) || generation < 1 || matchSequence < 0 ||
                 winnerNetworkId < 0 || alivePlayers < 0 || alivePlayers > 100 ||
                 participantsAtStart < 0 || participantsAtStart > 100)
                 throw new InvalidOperationException("Dedicated-server match completion payload is invalid.");
@@ -325,11 +325,13 @@ namespace RECON.Entities
                     runtime = candidate;
             }
 
-            if (runtime.State != 3 || runtime.MatchSequence < 1)
+            if (runtime.State != 3 || runtime.MatchSequence < 0)
                 return;
-            if (!SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var checkpointControl) ||
-                !checkpointControl.CompletionCheckpointDeleted)
-                return; // Wait until the checkpoint deletion has been durably acknowledged.
+            var rosterStatus = SystemAPI.GetSingleton<RECONAdmissionRosterStatus>();
+            bool checkpointDeleted = SystemAPI.TryGetSingleton<RECONMatchCheckpointControl>(out var checkpointControl) &&
+                checkpointControl.CompletionCheckpointDeleted;
+            if (!checkpointDeleted && rosterStatus.State != 3)
+                return; // Normal matches wait for checkpoint deletion; pre-match roster timeout can close directly.
             if (completedAt < 0)
                 completedAt = SystemAPI.Time.ElapsedTime;
             if (SystemAPI.Time.ElapsedTime < completedAt + ResultsGraceSeconds ||
