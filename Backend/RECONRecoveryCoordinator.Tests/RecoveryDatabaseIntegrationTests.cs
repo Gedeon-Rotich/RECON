@@ -535,4 +535,108 @@ public sealed class RecoveryDatabaseIntegrationTests
                 Assert.Equal(2L, reader.GetInt64(2));
             }
     }
+
+    [Fact]
+    public async Task MatchCompletionResultIsUniqueAndEdgegapStopQueueRetriesDurably()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("RECON_TEST_DATABASE");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString),
+            "RECON_TEST_DATABASE must point to an isolated PostgreSQL test database.");
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString!);
+        await using var connection = await dataSource.OpenConnectionAsync();
+        var schemaPath = Path.Combine(AppContext.BaseDirectory, "schema.sql");
+        await using (var schema = new NpgsqlCommand(await File.ReadAllTextAsync(schemaPath), connection))
+            await schema.ExecuteNonQueryAsync();
+
+        var matchId = "test_complete_" + Guid.NewGuid().ToString("N");
+        var deploymentId = "test_deploy_" + Guid.NewGuid().ToString("N");
+        const string environmentId = "test";
+        await using (var match = new NpgsqlCommand("""
+            INSERT INTO recon_matches
+              (match_id, environment_id, state, active_generation, active_instance_id,
+               public_ip, external_port, last_heartbeat_utc, updated_at_utc)
+            VALUES (@m,@e,'active',1,@d,'127.0.0.1',7979,now(),now())
+            """, connection))
+        {
+            match.Parameters.AddWithValue("m", matchId);
+            match.Parameters.AddWithValue("e", environmentId);
+            match.Parameters.AddWithValue("d", deploymentId);
+            Assert.Equal(1, await match.ExecuteNonQueryAsync());
+        }
+
+        await using (var result = new NpgsqlCommand("""
+            INSERT INTO recon_match_results
+              (match_id, environment_id, server_instance_id, server_generation, match_sequence,
+               winner_network_id, alive_players, participants_at_start, completed_at_utc)
+            VALUES (@m,@e,@d,1,3,42,1,12,now())
+            """, connection))
+        {
+            result.Parameters.AddWithValue("m", matchId);
+            result.Parameters.AddWithValue("e", environmentId);
+            result.Parameters.AddWithValue("d", deploymentId);
+            Assert.Equal(1, await result.ExecuteNonQueryAsync());
+        }
+
+        await using (var duplicate = new NpgsqlCommand("""
+            INSERT INTO recon_match_results
+              (match_id, environment_id, server_instance_id, server_generation, match_sequence,
+               winner_network_id, alive_players, participants_at_start, completed_at_utc)
+            VALUES (@m,@e,@d,1,3,42,1,12,now())
+            """, connection))
+        {
+            duplicate.Parameters.AddWithValue("m", matchId);
+            duplicate.Parameters.AddWithValue("e", environmentId);
+            duplicate.Parameters.AddWithValue("d", deploymentId);
+            await Assert.ThrowsAsync<PostgresException>(() => duplicate.ExecuteNonQueryAsync());
+        }
+
+        await using (var enqueue = new NpgsqlCommand("""
+            INSERT INTO recon_edgegap_stop_queue
+              (deployment_id, match_id, environment_id, reason, status, attempts, created_at_utc, updated_at_utc)
+            VALUES (@d,@m,@e,'match-completed','pending',0,now(),now())
+            ON CONFLICT (deployment_id) DO NOTHING
+            """, connection))
+        {
+            enqueue.Parameters.AddWithValue("d", deploymentId);
+            enqueue.Parameters.AddWithValue("m", matchId);
+            enqueue.Parameters.AddWithValue("e", environmentId);
+            Assert.Equal(1, await enqueue.ExecuteNonQueryAsync());
+            Assert.Equal(0, await enqueue.ExecuteNonQueryAsync());
+        }
+
+        await using (var retry = new NpgsqlCommand("""
+            UPDATE recon_edgegap_stop_queue SET attempts=attempts+1, last_error='temporary provider error'
+            WHERE deployment_id=@d AND status='pending'
+            """, connection))
+        {
+            retry.Parameters.AddWithValue("d", deploymentId);
+            Assert.Equal(1, await retry.ExecuteNonQueryAsync());
+        }
+
+        await using (var stopped = new NpgsqlCommand("""
+            UPDATE recon_edgegap_stop_queue SET status='stopped', stopped_at_utc=now(), last_error=NULL
+            WHERE deployment_id=@d AND status='pending' AND attempts=1
+            """, connection))
+        {
+            stopped.Parameters.AddWithValue("d", deploymentId);
+            Assert.Equal(1, await stopped.ExecuteNonQueryAsync());
+        }
+
+        await using var verify = new NpgsqlCommand("""
+            SELECT r.winner_network_id, q.status, q.attempts, q.stopped_at_utc IS NOT NULL
+            FROM recon_match_results r JOIN recon_edgegap_stop_queue q
+              ON q.match_id=r.match_id AND q.environment_id=r.environment_id
+            WHERE r.match_id=@m AND r.environment_id=@e
+            """, connection);
+        verify.Parameters.AddWithValue("m", matchId);
+        verify.Parameters.AddWithValue("e", environmentId);
+        await using var reader = await verify.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(42, reader.GetInt32(0));
+        Assert.Equal("stopped", reader.GetString(1));
+        Assert.Equal(1, reader.GetInt32(2));
+        Assert.True(reader.GetBoolean(3));
+    }
+
 }
