@@ -541,7 +541,7 @@ assert.ok(resultLifecycle.includes("summary.Captured ||") &&
 
 
 const resultPublisher = readFileSync("Assets/RECON/Entities/RECONServerRecoveryHeartbeatSystem.cs", "utf8");
-assert.match(resultPublisher, /ReportParticipantResultsAsync[sS]*\/v1\/matches\/[sS]*\/participants\?environmentId=/,
+assert.match(resultPublisher, /ReportParticipantResultsAsync[\s\S]*\/v1\/matches\/[\s\S]*\/participants\?environmentId=/,
   "Dedicated server must publish its participant batch to the coordinator");
 assert.match(resultPublisher, /await RECONMatchRecoveryServiceClient\.ReportParticipantResultsAsync[\s\S]*await RECONMatchRecoveryServiceClient\.ReportMatchCompletionAsync/,
   "Participant results must be durably accepted before match completion closes the match");
