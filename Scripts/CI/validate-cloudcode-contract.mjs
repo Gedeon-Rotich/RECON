@@ -280,7 +280,7 @@ for (const field of ["ConnectedPlayers", "ExpectedPlayers", "RosterReady", "Part
   assert.ok(clientHudSnapshot.includes(field),
     `Client HUD snapshot is missing replicated match lifecycle field: ${field}`);
 }
-assert.match(gameplayHud, /WAITING FOR SQUAD[\s\S]*ecsSnapshot\.ConnectedPlayers[\s\S]*ecsSnapshot\.ExpectedPlayers/,
+assert.match(gameplayHud, /ecsSnapshot\.ConnectedPlayers[\s\S]*ecsSnapshot\.ExpectedPlayers[\s\S]*WAITING FOR SQUAD/,
   "HUD must distinguish an incomplete admitted roster from an active warmup");
 assert.match(gameplayHud, /WARMUP[\s\S]*WarmupRemaining/,
   "HUD warmup countdown must use the replicated server timer");
