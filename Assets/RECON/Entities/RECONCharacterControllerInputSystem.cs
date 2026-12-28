@@ -21,6 +21,8 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
+            bool hasAircraftConfig = SystemAPI.TryGetSingleton<RECONAircraftDeploymentConfig>(out var aircraftConfig);
+            float parachuteOpenHeight = hasAircraftConfig ? aircraftConfig.ParachuteOpenHeight : 120f;
             foreach (var (input, control, transform, deployment, settings, characterBody) in
                      SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONCharacterControllerControl>, RefRW<LocalTransform>,
                          RefRW<RECONAircraftPlayerState>, RefRW<RECONCharacterControllerSettings>, RefRW<KinematicCharacterBody>>()
@@ -57,7 +59,7 @@ namespace RECON.Entities
                     continue;
                 }
 
-                if (aircraft.State == 2 && transform.ValueRO.Position.y <= 120f)
+                if (aircraft.State == 2 && transform.ValueRO.Position.y <= parachuteOpenHeight)
                 {
                     aircraft.State = 3;
                     body.RelativeVelocity.y = -8.5f;
@@ -89,8 +91,24 @@ namespace RECON.Entities
                         glideRight * command.Move.x + glideForward * command.Move.y);
                     if (aircraft.State == 3 && body.IsGrounded)
                     {
-                        aircraft.State = 4;
-                        aircraft.LandedRemaining = 1.25f;
+                        float3 landingOffset = hasAircraftConfig
+                            ? new float3(aircraftConfig.LandingCenter.x - transform.ValueRO.Position.x, 0f,
+                                aircraftConfig.LandingCenter.z - transform.ValueRO.Position.z)
+                            : float3.zero;
+                        bool insideLandingBoundary = hasAircraftConfig &&
+                            math.lengthsq(landingOffset) <= aircraftConfig.LandingRadius * aircraftConfig.LandingRadius;
+                        if (insideLandingBoundary)
+                        {
+                            aircraft.State = 4;
+                            aircraft.LandedRemaining = 1.25f;
+                        }
+                        else
+                        {
+                            // Outside the playable landing circle, keep the parachute active
+                            // and guide the player inward instead of accepting an invalid touchdown.
+                            control.ValueRW.MoveVector = math.normalizesafe(landingOffset);
+                            body.RelativeVelocity.y = -2f;
+                        }
                     }
                 }
 
