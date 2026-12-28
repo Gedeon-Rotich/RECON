@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -53,6 +54,8 @@ public sealed class RECONEdgegapAllocator(
     private const string ApplicationSecretName = "RECON_EDGEGAP_APPLICATION";
     private const string VersionSecretName = "RECON_EDGEGAP_VERSION";
     private const string PortSecretName = "RECON_EDGEGAP_PORT_NAME";
+    private const string JournalUrlSecretName = "RECON_EDGEGAP_JOURNAL_API_URL";
+    private const string JournalTokenSecretName = "RECON_EDGEGAP_JOURNAL_API_TOKEN";
     private const int MaxPlayers = 100;
 
     [CloudCodeFunction("Matchmaker_AllocateServer")]
@@ -62,12 +65,21 @@ public sealed class RECONEdgegapAllocator(
             string.IsNullOrWhiteSpace(request.MatchId))
             return new AllocateResponse(AllocateStatus.Error) { Message = "Matchmaker did not provide a valid match ID and match properties." };
 
+        Uri? journalUri = null;
+        string? journalToken = null;
+        string? rosterHash = null;
         try
         {
             var token = await ReadSecret(context, TokenSecretName);
             var app = await ReadSecret(context, ApplicationSecretName);
             var version = await ReadSecret(context, VersionSecretName);
             var portName = await ReadSecret(context, PortSecretName);
+            var journalUrl = await ReadSecret(context, JournalUrlSecretName);
+            journalToken = await ReadSecret(context, JournalTokenSecretName);
+
+            if (!Uri.TryCreate(journalUrl, UriKind.Absolute, out journalUri) ||
+                journalUri.Scheme != Uri.UriSchemeHttps)
+                return new AllocateResponse(AllocateStatus.Error) { Message = "The trusted allocation journal URL must use HTTPS." };
 
             var playerIps = ExtractPublicPlayerIps(request.MatchmakingResults.MatchProperties);
             if (playerIps.Count == 0)
@@ -75,9 +87,25 @@ public sealed class RECONEdgegapAllocator(
                 {
                     Message = "No valid public player_ip placement hints were present. Allocation is stopped rather than deploying to a fabricated location."
                 };
-
             if (playerIps.Count > MaxPlayers)
                 return new AllocateResponse(AllocateStatus.Error) { Message = "Match roster exceeds the configured 100-player limit." };
+
+            var canonicalRoster = string.Join("\n", playerIps.Select(ip => ip.ToString()).OrderBy(ip => ip, StringComparer.Ordinal));
+            rosterHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRoster))).ToLowerInvariant();
+            var journal = await CallJournalAsync(journalUri, journalToken, "begin",
+                new { matchId = request.MatchId, rosterHash });
+
+            if (journal.Status == "created" && !string.IsNullOrWhiteSpace(journal.RequestId))
+            {
+                logger.LogInformation("Reusing journaled Edgegap request for match {MatchId}", request.MatchId);
+                return CreatedResponse(journal.RequestId, request.MatchId, portName);
+            }
+            if (journal.Status != "creating" || !journal.Started)
+                return new AllocateResponse(AllocateStatus.Error)
+                {
+                    Message = "A previous Edgegap allocation attempt exists in state '" + journal.Status +
+                        "'. No second deployment was created; operator reconciliation is required."
+                };
 
             var users = playerIps.Select(ip => new
             {
@@ -99,41 +127,91 @@ public sealed class RECONEdgegapAllocator(
             };
 
             using var client = httpFactory.Create(token);
-            using var response = await client.PostAsync(
-                EdgegapBaseUrl + "/v2/deployments",
-                new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"));
-            var responseText = await response.Content.ReadAsStringAsync();
-
-            if ((int)response.StatusCode != 202)
+            try
             {
-                logger.LogError("Edgegap allocation rejected for match {MatchId}; HTTP {StatusCode}", request.MatchId, (int)response.StatusCode);
+                using var response = await client.PostAsync(
+                    EdgegapBaseUrl + "/v2/deployments",
+                    new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"));
+                var responseText = await response.Content.ReadAsStringAsync();
+
+                if ((int)response.StatusCode != 202)
+                {
+                    if ((int)response.StatusCode is >= 400 and < 500)
+                    {
+                        await CallJournalAsync(journalUri, journalToken, "reject",
+                            new { matchId = request.MatchId, rosterHash });
+                        logger.LogError("Edgegap rejected allocation for match {MatchId}; HTTP {StatusCode}",
+                            request.MatchId, (int)response.StatusCode);
+                        return new AllocateResponse(AllocateStatus.Error)
+                        {
+                            Message = "Edgegap rejected the allocation request (HTTP " + (int)response.StatusCode + ")."
+                        };
+                    }
+
+                    await CallJournalAsync(journalUri, journalToken, "uncertain",
+                        new { matchId = request.MatchId, rosterHash });
+                    return new AllocateResponse(AllocateStatus.Error)
+                    {
+                        Message = "Edgegap returned an ambiguous server error. The allocation is quarantined for operator reconciliation; no automatic retry will occur."
+                    };
+                }
+
+                using var document = JsonDocument.Parse(responseText);
+                if (!document.RootElement.TryGetProperty("request_id", out var idElement) ||
+                    string.IsNullOrWhiteSpace(idElement.GetString()))
+                {
+                    await CallJournalAsync(journalUri, journalToken, "uncertain",
+                        new { matchId = request.MatchId, rosterHash });
+                    return new AllocateResponse(AllocateStatus.Error)
+                    {
+                        Message = "Edgegap accepted the request without a usable request ID. The allocation is quarantined for operator reconciliation."
+                    };
+                }
+
+                var requestId = idElement.GetString()!;
+                await CallJournalAsync(journalUri, journalToken, "complete",
+                    new { matchId = request.MatchId, rosterHash, providerRequestId = requestId });
+                logger.LogInformation("Edgegap deployment request journaled for match {MatchId}", request.MatchId);
+                return CreatedResponse(requestId, request.MatchId, portName);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Edgegap create outcome is ambiguous for match {MatchId}", request.MatchId);
+                try
+                {
+                    await CallJournalAsync(journalUri, journalToken, "uncertain",
+                        new { matchId = request.MatchId, rosterHash });
+                }
+                catch (Exception journalException)
+                {
+                    logger.LogError(journalException, "Could not mark Edgegap allocation uncertain for match {MatchId}; its creating journal row still blocks duplicates.", request.MatchId);
+                }
                 return new AllocateResponse(AllocateStatus.Error)
                 {
-                    Message = "Edgegap rejected the allocation request (HTTP " + (int)response.StatusCode + ")."
+                    Message = "The Edgegap create outcome is ambiguous. The durable journal blocks duplicate deployment; operator reconciliation is required."
                 };
             }
-
-            using var document = JsonDocument.Parse(responseText);
-            if (!document.RootElement.TryGetProperty("request_id", out var idElement) ||
-                string.IsNullOrWhiteSpace(idElement.GetString()))
-                return new AllocateResponse(AllocateStatus.Error) { Message = "Edgegap accepted the request but returned no deployment request ID; operator reconciliation is required." };
-
-            var requestId = idElement.GetString()!;
-            logger.LogInformation("Edgegap deployment request {RequestId} created for match {MatchId}", requestId, request.MatchId);
-            return new AllocateResponse(AllocateStatus.Created)
-            {
-                AllocationData = new Dictionary<string, object>
-                {
-                    ["requestId"] = requestId,
-                    ["matchId"] = request.MatchId,
-                    ["portName"] = portName
-                }
-            };
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "RECON Edgegap allocation failed for match {MatchId}", request.MatchId);
-            return new AllocateResponse(AllocateStatus.Error) { Message = "The hosting provider allocation request failed. Please retry matchmaking." };
+            logger.LogError(exception, "RECON Edgegap allocation stopped before safe completion for match {MatchId}", request.MatchId);
+            if (journalUri != null && !string.IsNullOrWhiteSpace(journalToken) &&
+                !string.IsNullOrWhiteSpace(rosterHash))
+            {
+                try
+                {
+                    await CallJournalAsync(journalUri, journalToken, "uncertain",
+                        new { matchId = request.MatchId, rosterHash });
+                }
+                catch (Exception journalException)
+                {
+                    logger.LogError(journalException, "Allocation journal remains unchanged; duplicate creation is not attempted.");
+                }
+            }
+            return new AllocateResponse(AllocateStatus.Error)
+            {
+                Message = "The allocation could not be safely completed. No automatic duplicate deployment will be attempted."
+            };
         }
     }
 
@@ -201,6 +279,38 @@ public sealed class RECONEdgegapAllocator(
             return new PollResponse(PollStatus.Pending);
         }
     }
+
+    private static AllocateResponse CreatedResponse(string requestId, string matchId, string portName) =>
+        new(AllocateStatus.Created)
+        {
+            AllocationData = new Dictionary<string, object>
+            {
+                ["requestId"] = requestId,
+                ["matchId"] = matchId,
+                ["portName"] = portName
+            }
+        };
+
+    private static async Task<JournalResult> CallJournalAsync(Uri baseUri, string token, string action, object payload)
+    {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var url = new Uri(baseUri, "/v1/edgegap/allocations/" + action);
+        using var response = await client.PostAsync(url,
+            new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
+        var content = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(content);
+        var root = document.RootElement;
+        var status = root.TryGetProperty("status", out var state) ? state.GetString() ?? "unknown" : "unknown";
+        var requestId = root.TryGetProperty("requestId", out var id) ? id.GetString() : null;
+        var started = root.TryGetProperty("started", out var began) && began.ValueKind == JsonValueKind.True;
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException("Trusted allocation journal rejected the " + action +
+                " transition (HTTP " + (int)response.StatusCode + ", state " + status + ").");
+        return new JournalResult(status, requestId, started);
+    }
+
+    private sealed record JournalResult(string Status, string? RequestId, bool Started);
 
     private async Task<string> ReadSecret(IExecutionContext context, string name)
     {
