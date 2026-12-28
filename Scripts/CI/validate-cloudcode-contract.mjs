@@ -803,7 +803,7 @@ const buildingInterior = readFileSync("Assets/Editor/RECONBuildingInteriorGenera
 assert.ok(buildingInterior.includes('MenuItem("RECON/World/Generate Enterable Building")'),
   "Unity Editor must expose the modular enterable building generator");
 assert.ok(buildingInterior.includes("wallSegments") && buildingInterior.includes("floors") &&
-  buildingInterior.includes("BuildWallSide"),
+  buildingInterior.includes("BuildPerimeter"),
   "Building generator must support segmented walls and configurable multi-floor layouts");
 assert.ok(buildingInterior.includes("doorPrefab") && buildingInterior.includes("windowPrefab") &&
   buildingInterior.includes("stairPrefab"),
@@ -844,3 +844,17 @@ assert.ok(penetrationAuthoring.includes("PenetrationResistance") &&
 assert.ok(penetrationBlast.includes("other.DamageSequence++") &&
   penetrationBlast.includes("other.DamageStage"),
   "Explosive structural damage must advance the same replicated damage presentation state");
+
+assert.ok(penetrationWeapon.includes("for (int pass = 0; pass < hits.Length; pass++)") &&
+  penetrationWeapon.includes("lastFraction + 0.00001f") &&
+  penetrationWeapon.includes("penetrationRemaining > resistance"),
+  "Server raycast must process ordered hits and only pass through surfaces within remaining penetration energy");
+assert.ok(penetrationWeapon.includes("SystemAPI.HasComponent<RECONDeployable>(hitEntity)") &&
+  penetrationWeapon.includes("finalHitEntity = hitEntity"),
+  "Deployable barricades and other non-penetrable blockers must stop the server ray");
+assert.ok(penetrationWeapon.includes("damageMultiplier *= 0.68f") &&
+  penetrationWeapon.includes("GetWeaponPenetrationPower"),
+  "Penetration must attenuate downstream damage using server-selected weapon power");
+assert.ok(penetrationAuthoring.includes("[GhostField] public float PenetrationResistance") &&
+  penetrationAuthoring.includes("PenetrationResistance = Mathf.Max"),
+  "Penetration resistance must be authored and replicated on destructible Ghosts");
