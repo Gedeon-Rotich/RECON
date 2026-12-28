@@ -24,6 +24,8 @@ namespace RECON
 
         private bool isReturning;
 
+        public bool CanReturnToParty => !isReturning && connectionManager != null && matchmakingClient != null && lobbyManager != null && partyBridge != null && lobbyHud != null && partyBridge.HasPartySession;
+
         public event Action OnReturnToPartyPrepared;
         public event Action<string> OnReturnFailed;
 
@@ -76,9 +78,7 @@ namespace RECON
             if (isReturning)
                 return;
 
-            if ((fromResults && resultsHud == null) || connectionManager == null ||
-                matchmakingClient == null || lobbyManager == null ||
-                partyBridge == null || lobbyHud == null || !partyBridge.HasPartySession)
+            if ((fromResults && resultsHud == null) || !CanReturnToParty)
             {
                 ReportFailure("Post-match return is not configured. Check the HUD, networking, lobby, matchmaking, and online party references.");
                 return;
