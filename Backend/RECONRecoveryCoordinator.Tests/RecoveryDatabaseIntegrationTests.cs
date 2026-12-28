@@ -606,7 +606,7 @@ public sealed class RecoveryDatabaseIntegrationTests
         }
 
         await using (var retry = new NpgsqlCommand("""
-            UPDATE recon_edgegap_stop_queue SET attempts=attempts+1, last_error='temporary provider error', next_attempt_at_utc=now() + interval '3 seconds'
+            UPDATE recon_edgegap_stop_queue SET attempts=attempts+1, last_error='temporary provider error', next_attempt_at_utc=now() + make_interval(secs => LEAST(300, 3 * (1 << LEAST(attempts,7))))
             WHERE deployment_id=@d AND status='pending'
             """, connection))
         {
@@ -624,7 +624,7 @@ public sealed class RecoveryDatabaseIntegrationTests
         }
 
         await using var verify = new NpgsqlCommand("""
-            SELECT r.winner_network_id, q.status, q.attempts, q.stopped_at_utc IS NOT NULL
+            SELECT r.winner_network_id, q.status, q.attempts, q.stopped_at_utc IS NOT NULL, q.next_attempt_at_utc > q.created_at_utc
             FROM recon_match_results r JOIN recon_edgegap_stop_queue q
               ON q.match_id=r.match_id AND q.environment_id=r.environment_id
             WHERE r.match_id=@m AND r.environment_id=@e
@@ -637,6 +637,7 @@ public sealed class RecoveryDatabaseIntegrationTests
         Assert.Equal("stopped", reader.GetString(1));
         Assert.Equal(1, reader.GetInt32(2));
         Assert.True(reader.GetBoolean(3));
+        Assert.True(reader.GetBoolean(4));
     }
 
 }
