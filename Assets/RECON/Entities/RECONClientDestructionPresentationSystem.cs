@@ -2,7 +2,6 @@ using Unity.Entities;
 using Unity.NetCode;
 using Unity.Transforms;
 using UnityEngine;
-using System.Collections.Generic;
 
 namespace RECON.Entities
 {
@@ -12,7 +11,6 @@ namespace RECON.Entities
     public partial struct RECONClientDestructionPresentationSystem : ISystem
     {
         private const byte MaximumDamageStage = 3;
-        private readonly HashSet<Entity> visibleDestructibles = new HashSet<Entity>();
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<NetworkStreamInGame>();
@@ -20,7 +18,6 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            visibleDestructibles.Clear();
             foreach (var (propRef, transform, entity) in
                      SystemAPI.Query<RefRW<RECONDestructible>, RefRO<LocalTransform>>()
                          .WithEntityAccess())
@@ -30,7 +27,6 @@ namespace RECON.Entities
                 var position = new Vector3(p.x, p.y, p.z);
                 var q = transform.ValueRO.Rotation.value;
                 var rotation = new Quaternion(q.x, q.y, q.z, q.w);
-                visibleDestructibles.Add(entity);
 
                 // Baseline on first observation so late joiners do not replay old damage.
                 if (!prop.ClientHasPresentedDamage)
@@ -61,7 +57,6 @@ namespace RECON.Entities
                 }
                 propRef.ValueRW = prop;
             }
-            RECONDestructibleVisualRegistry.RemoveMissing(visibleDestructibles);
         }
     }
 }

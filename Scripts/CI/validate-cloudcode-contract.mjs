@@ -896,9 +896,9 @@ assert.ok(destructibleVisualRegistry.includes("damageStagePrefabs") &&
   destructibleVisualRegistry.includes("maximumActiveOverlays"),
   "Destructible visual registry must support staged damage overlays, destroyed variants and a bounded overlay budget");
 assert.ok(destructibleVisualRegistry.includes("collider.enabled = false") &&
-  destructibleVisualRegistry.includes("RemoveMissing"),
-  "Destructible overlays must be non-blocking and cleaned up when Ghosts disappear");
+  destructibleVisualRegistry.includes("private void Update()"),
+  "Destructible overlays must be non-blocking and prune expired Unity objects");
 assert.ok(destructibleVisualSystem.includes("PresentDamage(entity, prop.Kind") &&
   destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind") &&
-  destructibleVisualSystem.includes("RemoveMissing(visibleDestructibles)"),
+  destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind"),
   "Client destruction presentation must drive visual stages from replicated damage and destruction events");

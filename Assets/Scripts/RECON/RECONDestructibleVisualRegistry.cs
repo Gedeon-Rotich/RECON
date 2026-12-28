@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Unity.Entities;
 using UnityEngine;
 
@@ -26,6 +25,7 @@ namespace RECON
     {
         [SerializeField] private RECONDestructibleVisualBinding[] bindings =
             Array.Empty<RECONDestructibleVisualBinding>();
+        [SerializeField, Min(0.1f)] private float damageOverlayLifetime = 10f;
         [SerializeField, Min(0.1f)] private float destroyedOverlayLifetime = 20f;
         [SerializeField, Range(1, 128)] private int maximumActiveOverlays = 64;
 
@@ -75,7 +75,7 @@ namespace RECON
                 binding.damageStagePrefabs[index] == null) return;
 
             owner.ReplaceOverlay(entity, binding.damageStagePrefabs[index],
-                position, rotation, scale, 0f, binding);
+                position, rotation, scale, owner.damageOverlayLifetime, binding);
         }
 
         public static void PresentDestroyed(Entity entity, int kind,
@@ -94,14 +94,14 @@ namespace RECON
                 position, rotation, scale, owner.destroyedOverlayLifetime, binding);
         }
 
-        public static void RemoveMissing(HashSet<Entity> visibleEntities)
+        private void Update()
         {
-            if (instance == null) return;
-            var owner = instance;
+            // Destroyed Unity objects compare equal to null; prune their entity keys so
+            // timed-out overlays cannot permanently consume the scene-wide visual budget.
             var remove = new List<Entity>();
-            foreach (var pair in owner.activeOverlays)
-                if (!visibleEntities.Contains(pair.Key)) remove.Add(pair.Key);
-            foreach (var entity in remove) owner.RemoveOverlay(entity);
+            foreach (var pair in activeOverlays)
+                if (pair.Value == null) remove.Add(pair.Key);
+            foreach (var entity in remove) activeOverlays.Remove(entity);
         }
 
         private void ReplaceOverlay(Entity entity, GameObject prefab, Vector3 position,
