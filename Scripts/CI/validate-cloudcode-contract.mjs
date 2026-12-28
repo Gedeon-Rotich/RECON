@@ -370,8 +370,12 @@ assert.match(recommissionDuel, /WorldSystemFilterFlags\.ServerSimulation/,
   "Recommission pairing and duel resolution must be server authoritative");
 assert.match(recommissionDuel, /squadLookup\[candidate\]\.SquadId == squadLookup\[first\]\.SquadId/,
   "Recommission must never pair players from the same squad");
-assert.match(recommissionDuel, /PlayerOneSpawn[\s\S]*PlayerTwoSpawn[\s\S]*RecommissionActive/,
-  "Recommission pairing must place both duelists at the baked arena spawns");
+assert.match(recommissionDuel, /arena\.PlayerOneSpawn/,
+  "Recommission pairing must use the first baked arena spawn");
+assert.match(recommissionDuel, /arena\.PlayerTwoSpawn/,
+  "Recommission pairing must use the second baked arena spawn");
+assert.match(recommissionDuel, /firstFlow\.FlowState = RecommissionActive[\s\S]*secondFlow\.FlowState = RecommissionActive/,
+  "Recommission pairing must activate both duelists");
 assert.match(recommissionDuel, /DuelTimeRemaining[\s\S]*ReturnToLobby[\s\S]*ReturnSkyfall/,
   "Recommission must resolve knockout, ring-out and timeout outcomes");
 assert.match(lobbyReturnController, /GhostOwnerIsLocal[\s\S]*FlowState != 6[\s\S]*ReturnToPartyFromReconnect/,
