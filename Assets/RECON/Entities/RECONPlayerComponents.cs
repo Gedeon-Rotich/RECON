@@ -119,6 +119,7 @@ namespace RECON.Entities
         public InputEvent AircraftJump;
         public InputEvent SponsorRedeploy;
         public int SponsorRedeployTargetNetworkId;
+        public InputEvent CoverToggle;
     }
 
     /// <summary>Replicated aircraft insertion state. 0 ground, 1 aboard, 2 freefall, 3 parachute, 4 landed.</summary>
@@ -260,6 +261,8 @@ namespace RECON.Entities
         [GhostField] public bool IsGrounded;
         [GhostField] public bool IsCrouching;
         [GhostField] public sbyte LeanDirection;
+        [GhostField] public bool IsInCover;
+        [GhostField] public float3 CoverNormal;
     }
 
     /// <summary>

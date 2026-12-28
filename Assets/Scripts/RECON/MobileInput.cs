@@ -24,6 +24,7 @@ namespace RECON
         public static float LeanDirection => (LeanRightHeld ? 1f : 0f) - (LeanLeftHeld ? 1f : 0f);
 
         public static bool JumpPressed { get; set; }
+        public static bool CoverTogglePressed { get; private set; }
         public static bool AircraftJumpPressed { get; private set; }
         public static bool SponsorRedeployPressed { get; private set; }
         public static int SponsorRedeployTargetNetworkId { get; private set; }
@@ -78,6 +79,7 @@ namespace RECON
         public static void SetLeanRightHeld(bool held) => LeanRightHeld = held;
 
         public static void PressJump() => JumpPressed = true;
+        public static void PressCoverToggle() => CoverTogglePressed = true;
         public static void PressAircraftJump() => AircraftJumpPressed = true;
         public static void SelectSponsorRedeployTarget(int networkId) => SponsorRedeployTargetNetworkId = networkId > 0 ? networkId : 0;
         public static void PressSponsorRedeploy() => SponsorRedeployPressed = true;
@@ -109,6 +111,7 @@ namespace RECON
         {
             Look = Vector2.zero;
             JumpPressed = false;
+            CoverTogglePressed = false;
             AircraftJumpPressed = false;
             SponsorRedeployPressed = false;
             ReloadPressed = false;

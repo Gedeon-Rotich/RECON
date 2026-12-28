@@ -3,6 +3,12 @@
 ## Purpose
 This milestone establishes a configurable scene-lighting baseline and an Android-aware quality governor. It does not claim photorealism by itself: realistic art requires imported, licensed models, physically based textures, animation clips, terrain and environment audio.
 
+## Server-validated cover stance
+
+The ECS Character Controller accepts a cover-toggle request through the Netcode input command. Entry requires a chest-height physics ray to find a near-vertical surface directly ahead within a bounded distance. The server evaluates the same request against its own collision world and replicates the resulting cover state and surface normal; a client request alone cannot assert that cover was found. While attached, movement is constrained to the wall tangent. If the surface is no longer present, cover state clears. The mobile HUD builder adds a COVER button; keyboard testing uses C. Aircraft insertion clears cover state.
+
+This first pass does not snap the player to the wall, transition around corners, validate weapon peeks, or switch camera shoulders. Those remain follow-up work and require Unity physics/runtime testing.
+
 ## Install
 1. Open the Unity project and run **RECON → Visuals → Install Realism Foundation**.
 2. Assign the gameplay camera and the scene's directional sun to `RECONVisualEnvironmentProfile`.

@@ -44,6 +44,9 @@ namespace RECON.Entities
                 input.ValueRW.Jump = default;
                 if (RECON.MobileInput.JumpPressed || Input.GetKeyDown(KeyCode.Space))
                     input.ValueRW.Jump.Set();
+                input.ValueRW.CoverToggle = default;
+                if (RECON.MobileInput.CoverTogglePressed || Input.GetKeyDown(KeyCode.C))
+                    input.ValueRW.CoverToggle.Set();
                 input.ValueRW.AircraftJump = default;
                 if (RECON.MobileInput.AircraftJumpPressed || Input.GetKeyDown(KeyCode.J))
                     input.ValueRW.AircraftJump.Set();

@@ -9,6 +9,7 @@ namespace RECON
         Aim,
         Sprint,
         Crouch,
+        CoverToggle,
         LeanLeft,
         LeanRight,
         Jump,
@@ -71,6 +72,7 @@ namespace RECON
                 case MobileControlAction.Aim: MobileInput.SetAimHeld(true); break;
                 case MobileControlAction.Sprint: MobileInput.SetSprintHeld(true); break;
                 case MobileControlAction.Crouch: MobileInput.SetCrouchHeld(true); break;
+                case MobileControlAction.CoverToggle: MobileInput.PressCoverToggle(); break;
                 case MobileControlAction.LeanLeft: MobileInput.SetLeanLeftHeld(true); break;
                 case MobileControlAction.LeanRight: MobileInput.SetLeanRightHeld(true); break;
                 case MobileControlAction.Jump: MobileInput.PressJump(); break;

@@ -72,6 +72,62 @@ namespace RECON.Entities
             }
         }
 
+        private static bool TryFindCoverNormal(CollisionWorld world, Entity player, float3 position, float3 facing, out float3 normal)
+        {
+            normal = float3.zero;
+            float3 direction = math.normalizesafe(new float3(facing.x, 0f, facing.z));
+            if (math.lengthsq(direction) < 0.5f) return false;
+            const float distance = 0.95f;
+            float3 chest = position + new float3(0f, 0.95f, 0f);
+            var ray = new RaycastInput { Start = chest, End = chest + direction * distance,
+                Filter = new CollisionFilter { BelongsTo = uint.MaxValue, CollidesWith = uint.MaxValue, GroupIndex = 0 } };
+            using (var hits = new NativeList<RaycastHit>(4, Allocator.Temp))
+            {
+                if (!world.CastRay(ray, ref hits)) return false;
+                int nearest = -1; float fraction = float.MaxValue;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (hits[i].Entity == player || hits[i].Fraction >= fraction) continue;
+                    nearest = i; fraction = hits[i].Fraction;
+                }
+                if (nearest < 0) return false;
+                float3 hitNormal = hits[nearest].SurfaceNormal;
+                if (math.abs(hitNormal.y) > 0.25f || math.dot(hitNormal, direction) > -0.65f || fraction * distance < 0.20f) return false;
+                normal = math.normalizesafe(new float3(hitNormal.x, 0f, hitNormal.z));
+                return math.lengthsq(normal) > 0.5f;
+            }
+        }
+
+        private static bool HasCoverAtNormal(CollisionWorld world, Entity player, float3 position, float3 normal)
+        {
+            float3 direction = -math.normalizesafe(new float3(normal.x, 0f, normal.z));
+            if (math.lengthsq(direction) < 0.5f) return false;
+            const float distance = 0.95f;
+            float3 chest = position + new float3(0f, 0.95f, 0f);
+            var ray = new RaycastInput { Start = chest, End = chest + direction * distance,
+                Filter = new CollisionFilter { BelongsTo = uint.MaxValue, CollidesWith = uint.MaxValue, GroupIndex = 0 } };
+            using (var hits = new NativeList<RaycastHit>(4, Allocator.Temp))
+            {
+                if (!world.CastRay(ray, ref hits)) return false;
+                int nearest = -1; float fraction = float.MaxValue;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (hits[i].Entity == player || hits[i].Fraction >= fraction) continue;
+                    nearest = i; fraction = hits[i].Fraction;
+                }
+                if (nearest < 0) return false;
+                float3 hitNormal = hits[nearest].SurfaceNormal;
+                float3 flatNormal = math.normalizesafe(new float3(hitNormal.x, 0f, hitNormal.z));
+                return math.abs(hitNormal.y) <= 0.25f && math.dot(flatNormal, math.normalizesafe(normal)) >= 0.65f;
+            }
+        }
+
+        private static float3 ProjectAlongCover(float3 desiredMove, float3 normal)
+        {
+            float3 planar = new float3(desiredMove.x, 0f, desiredMove.z);
+            float3 tangent = math.normalizesafe(math.cross(new float3(0f, 1f, 0f), normal));
+            return math.lengthsq(tangent) < 0.5f ? float3.zero : tangent * math.dot(planar, tangent);
+        }
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<RECONPlayerInput>();
@@ -93,6 +149,11 @@ namespace RECON.Entities
                 var movementSettings = settings.ValueRW;
                 var body = characterBody.ValueRW;
                 var movementState = movement.ValueRW;
+                if (aircraft.State != 0)
+                {
+                    movementState.IsInCover = false;
+                    movementState.CoverNormal = float3.zero;
+                }
 
                 if (aircraft.State != 0 && !aircraft.HasOriginalMovementSettings)
                 {
@@ -213,9 +274,35 @@ namespace RECON.Entities
                     float3 right = math.mul(rotation, new float3(1f, 0f, 0f));
                     float3 move = forward * command.Move.y + right * command.Move.x;
                     float3 desiredMove = math.normalizesafe(math.clamp(move, -1f, 1f));
-                    if (hasPhysicsWorld)
-                        desiredMove = ProjectMovementAlongCover(
-                            physicsWorld.CollisionWorld, playerEntity, transform.ValueRO.Position, desiredMove);
+                    if (command.CoverToggle.IsSet())
+                    {
+                        if (movementState.IsInCover)
+                        {
+                            movementState.IsInCover = false;
+                            movementState.CoverNormal = float3.zero;
+                        }
+                        else if (hasPhysicsWorld && TryFindCoverNormal(physicsWorld.CollisionWorld,
+                            playerEntity, transform.ValueRO.Position, forward, out float3 foundNormal))
+                        {
+                            movementState.IsInCover = true;
+                            movementState.CoverNormal = foundNormal;
+                        }
+                    }
+                    if (movementState.IsInCover)
+                    {
+                        if (!hasPhysicsWorld || !HasCoverAtNormal(physicsWorld.CollisionWorld,
+                            playerEntity, transform.ValueRO.Position, movementState.CoverNormal))
+                        {
+                            movementState.IsInCover = false;
+                            movementState.CoverNormal = float3.zero;
+                        }
+                        else desiredMove = ProjectAlongCover(desiredMove, movementState.CoverNormal);
+                    }
+                    else if (hasPhysicsWorld)
+                    {
+                        desiredMove = ProjectMovementAlongCover(physicsWorld.CollisionWorld,
+                            playerEntity, transform.ValueRO.Position, desiredMove);
+                    }
                     control.ValueRW.MoveVector = desiredMove;
                     control.ValueRW.Jump = command.Jump.IsSet;
                     control.ValueRW.Sprint = command.Sprint;
