@@ -585,16 +585,16 @@ assert.match(profileHud, /ScrollRect[\s\S]*historyContent/,
   "Match history must use a scrollable list");
 const rankingSystem = readFileSync("Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
 const rankingComponents = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
-assert.match(rankingComponents, /MatchEliminationOrder[\\s\\S]*TotalEliminations/,
+assert.match(rankingComponents, /MatchEliminationOrder[\s\S]*TotalEliminations/,
   "Match-wide elimination ordering must be stored in authoritative state");
-assert.match(rankingSystem, /recordedEliminationThisTick[\\s\\S]*MatchEliminationOrder/,
+assert.match(rankingSystem, /recordedEliminationThisTick[\s\S]*MatchEliminationOrder/,
   "Server must stamp newly eliminated players with match-wide order");
-assert.match(rankingSystem, /AssignAuthoritativePlacements[\\s\\S]*CompareRankingRows/,
+assert.match(rankingSystem, /AssignAuthoritativePlacements[\s\S]*CompareRankingRows/,
   "Server must calculate deterministic placements before publishing participant results");
-assert.match(rankingSystem, /RankingGroupKey[\\s\\S]*SquadId/,
+assert.match(rankingSystem, /RankingGroupKey[\s\S]*SquadId/,
   "Team modes must share placement across squad members");
 assert.match(readFileSync("Backend/RECONRecoveryCoordinator/Program.cs", "utf8"),
-  /p\\.placement < 1[\\s\\S]*rankingGroups[\\s\\S]*contiguous server-ranked order/,
+  /p\.placement < 1[\s\S]*rankingGroups[\s\S]*contiguous server-ranked order/,
   "Coordinator must reject missing, duplicated or non-contiguous squad placements");
 const lobbyHudProfileSource = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 assert.match(lobbyHudProfileSource, /PLAYER PROFILE \/ MATCH HISTORY[\s\S]*OnOpenPlayerProfile/,
