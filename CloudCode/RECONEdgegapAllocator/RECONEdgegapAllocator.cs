@@ -97,7 +97,7 @@ public sealed class RECONEdgegapAllocator(
                     new { key = "MATCH_ID", value = request.MatchId, is_hidden = false },
                     new { key = "RECON_MATCHMAKER_PROVIDER", value = "unity-cloud-code", is_hidden = false }
                 },
-                tags = new[] { "recon", "match-" + SafeTag(request.MatchId) }
+                tags = new[] { "recon", "recon-" + SafeTag(request.MatchId) }
             };
 
             using var client = httpFactory.Create(token);
@@ -256,5 +256,5 @@ public sealed class RECONEdgegapAllocator(
     }
 
     private static string SafeTag(string value) =>
-        new(value.Where(char.IsLetterOrDigit).Take(16).ToArray());
+        new(value.Where(char.IsLetterOrDigit).Take(14).ToArray());
 }
