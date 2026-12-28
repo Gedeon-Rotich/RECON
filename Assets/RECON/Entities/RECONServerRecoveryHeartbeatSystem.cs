@@ -131,6 +131,47 @@ namespace RECON.Entities
             }
         }
 
+
+        public static async Task ReportParticipantResultsAsync(string matchId, string environmentId,
+            string instanceId, int generation, RECONServerMatchParticipantBatchPayload payload)
+        {
+            if (!RECONMatchCheckpointRemoteStorage.IsConfigured)
+                throw new InvalidOperationException("External recovery service is not configured.");
+            if (string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(environmentId) ||
+                !IsSafeInstanceId(instanceId) || generation < 1 || payload == null ||
+                payload.participants == null || payload.participants.Length < 1 ||
+                payload.participants.Length > 100 || payload.participantsAtStart != payload.participants.Length)
+                throw new InvalidOperationException("Dedicated-server participant result batch is invalid.");
+
+            string baseUrl = Environment.GetEnvironmentVariable(RECONMatchCheckpointRemoteStorage.BaseUrlEnvironmentVariable);
+            string url = baseUrl.TrimEnd('/') + "/v1/matches/" + Uri.EscapeDataString(matchId) +
+                "/participants?environmentId=" + Uri.EscapeDataString(environmentId);
+            string token = Environment.GetEnvironmentVariable(RECONMatchCheckpointRemoteStorage.TokenEnvironmentVariable);
+            payload.matchId = matchId;
+            payload.environmentId = environmentId;
+            payload.serverInstanceId = instanceId;
+            payload.serverGeneration = generation;
+            payload.sentAtUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+            using (var request = new HttpRequestMessage(HttpMethod.Post, url))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+                request.Headers.Add("X-RECON-Server-Instance", instanceId);
+                request.Headers.Add("X-RECON-Server-Generation", generation.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+                request.Content = new StringContent(JsonUtility.ToJson(payload), Encoding.UTF8, "application/json");
+                using (var response = await Http.SendAsync(request).ConfigureAwait(false))
+                {
+                    if (response.StatusCode == System.Net.HttpStatusCode.Conflict ||
+                        response.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+                        throw new RECONServerFencedException("The recovery coordinator rejected participant results from a stale server generation.");
+                    if (!response.IsSuccessStatusCode)
+                        throw new InvalidOperationException("Participant result batch rejected (HTTP " +
+                            (int)response.StatusCode + ").");
+                }
+            }
+        }
+
         private static bool IsSafeInstanceId(string value)
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length > 128)
@@ -285,6 +326,37 @@ namespace RECON.Entities
     }
 
 
+    [Serializable]
+    internal sealed class RECONServerMatchParticipantBatchPayload
+    {
+        public string matchId;
+        public string environmentId;
+        public string serverInstanceId;
+        public int serverGeneration;
+        public int matchSequence;
+        public string winnerUnityPlayerId;
+        public int alivePlayers;
+        public int participantsAtStart;
+        public long sentAtUnixSeconds;
+        public RECONServerMatchParticipantPayload[] participants;
+    }
+
+    [Serializable]
+    internal sealed class RECONServerMatchParticipantPayload
+    {
+        public string playerId;
+        public int squadId;
+        public int networkId;
+        public int kills;
+        public double damageDealt;
+        public double damageReceived;
+        public int eliminationSequence;
+        public bool wasEliminated;
+        public bool wasConnected;
+        public bool isWinner;
+        public int placement;
+    }
+
     /// <summary>
     /// Reports the server-authoritative ECS result after a short results-screen grace period.
     /// The coordinator fences this generation and queues active/pending Edgegap deployments
@@ -371,9 +443,51 @@ namespace RECON.Entities
                 if (!int.TryParse(generationText, out int generation))
                     throw new InvalidOperationException("RECON_SERVER_GENERATION must be a valid integer.");
 
-                pendingReport = RECONMatchRecoveryServiceClient.ReportMatchCompletionAsync(
-                    matchId, environmentId, instanceId, generation, runtime.MatchSequence,
-                    runtime.WinnerNetworkId, runtime.AlivePlayers, runtime.ParticipantsAtStart);
+                if (!int.TryParse(generationText, out int generation) || generation < 1)
+                    throw new InvalidOperationException("RECON_SERVER_GENERATION must be explicitly configured to a positive integer.");
+
+                RECONServerMatchParticipantBatchPayload participantBatch = null;
+                if (runtime.ParticipantsAtStart > 0)
+                {
+                    if (!SystemAPI.TryGetSingleton<RECONMatchResultSummary>(out var resultSummary) ||
+                        !resultSummary.Captured || resultSummary.MatchSequence != runtime.MatchSequence ||
+                        !SystemAPI.TryGetSingletonBuffer<RECONMatchParticipantResult>(out var participantBuffer) ||
+                        participantBuffer.Length != runtime.ParticipantsAtStart ||
+                        resultSummary.ParticipantCount != participantBuffer.Length)
+                        return; // Do not close the match until its trusted roster snapshot is complete.
+
+                    var participantRows = new RECONServerMatchParticipantPayload[participantBuffer.Length];
+                    for (int i = 0; i < participantBuffer.Length; i++)
+                    {
+                        var row = participantBuffer[i];
+                        participantRows[i] = new RECONServerMatchParticipantPayload
+                        {
+                            playerId = row.UnityPlayerId.ToString(),
+                            squadId = row.SquadId,
+                            networkId = row.NetworkIdAtCapture,
+                            kills = row.Kills,
+                            damageDealt = row.DamageDealt,
+                            damageReceived = row.DamageReceived,
+                            eliminationSequence = row.EliminationSequence,
+                            wasEliminated = row.WasEliminated,
+                            wasConnected = row.WasConnectedAtCapture,
+                            isWinner = row.IsWinner,
+                            placement = row.Placement
+                        };
+                    }
+
+                    participantBatch = new RECONServerMatchParticipantBatchPayload
+                    {
+                        matchSequence = resultSummary.MatchSequence,
+                        winnerUnityPlayerId = resultSummary.WinnerUnityPlayerId.ToString(),
+                        alivePlayers = resultSummary.AlivePlayers,
+                        participantsAtStart = resultSummary.ParticipantsAtStart,
+                        participants = participantRows
+                    };
+                }
+
+                pendingReport = ReportFinalMatchAsync(matchId, environmentId, instanceId,
+                    generation, runtime, participantBatch);
                 nextAttemptAt = SystemAPI.Time.ElapsedTime + RetrySeconds;
             }
             catch (Exception exception)
@@ -381,6 +495,21 @@ namespace RECON.Entities
                 Debug.LogError("RECON match completion report could not start: " + exception.Message);
                 nextAttemptAt = SystemAPI.Time.ElapsedTime + RetrySeconds;
             }
+        }
+
+        private static async Task ReportFinalMatchAsync(string matchId, string environmentId,
+            string instanceId, int generation, RECONMatchRuntime runtime,
+            RECONServerMatchParticipantBatchPayload participantBatch)
+        {
+            // Participant rows must be durable before the completion endpoint closes
+            // the match and queues its Edgegap deployment for shutdown.
+            if (participantBatch != null)
+                await RECONMatchRecoveryServiceClient.ReportParticipantResultsAsync(
+                    matchId, environmentId, instanceId, generation, participantBatch).ConfigureAwait(false);
+
+            await RECONMatchRecoveryServiceClient.ReportMatchCompletionAsync(
+                matchId, environmentId, instanceId, generation, runtime.MatchSequence,
+                runtime.WinnerNetworkId, runtime.AlivePlayers, runtime.ParticipantsAtStart).ConfigureAwait(false);
         }
 
         protected override void OnDestroy()
