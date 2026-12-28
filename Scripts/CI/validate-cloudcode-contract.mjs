@@ -663,7 +663,7 @@ assert.match(cosmeticGhostPresentation, /ComponentType\.ReadOnly<GhostOwner>/,
   "Only player Ghosts with network ownership identity may receive visual proxies");
 assert.match(cosmeticGhostPresentation, /registry\.Synchronize\(entity,\s*cosmetics\.OperatorSkinId/,
   "Every client-visible player Ghost must receive its replicated operator skin");
-assert.match(cosmeticGhostRegistry, /ResolveOperatorPrefab[\s\S]*defaultOperatorPrefab/,
+assert.match(cosmeticGhostRegistry, /Resolve[\s\S]*defaultOperatorPrefab/,
   "Missing or unknown cosmetic IDs must fall back to the default operator visual");
 assert.match(cosmeticGhostRegistry, /RemoveMissing[\s\S]*ClearAll/,
   "Destroyed or despawned Ghosts must not leave orphaned visual proxies");

@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace RECON
 {
+    /// Imported models are presentation only and must contain no gameplay colliders, Ghosts or gameplay scripts.
     public sealed class RECONCosmeticGhostPresentationRegistry : MonoBehaviour
     {
         [Serializable] public sealed class Binding
