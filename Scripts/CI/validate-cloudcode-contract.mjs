@@ -50,4 +50,14 @@ for (const action of ["reserve", "begin", "complete", "reject", "uncertain", "st
 assert.ok(cloudCode.includes("RECON_MATCHMAKING_API_URL"));
 assert.ok(cloudCode.includes("RECON_MATCHMAKING_API_TOKEN"));
 
+assert.match(cloudCode, /function publicIpv4PlacementHint\(value\)/,
+  "Cloud Code must validate per-player placement IP hints");
+assert.match(cloudCode, /propertyValue\(player\.data, "recon_placement_ip"\)/,
+  "Cloud Code must read each player's own Lobby placement hint");
+assert.match(cloudCode, /player_ip:\s*playerIp/,
+  "Matchmaker player custom data must carry the validated player_ip hint");
+assert.match(cloudCode, /client-controlled and spoofable/,
+  "Placement hints must remain explicitly documented as untrusted");
+
+
 console.log("RECON Cloud Code syntax/contract checks passed.");
