@@ -50,7 +50,7 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 - This is a bounded best-effort reconnect, not a guarantee that every disconnect can be recovered. The dedicated server must still be alive and the player must reconnect before the lease and attempt limits expire.
 - The current automatic retry policy is two attempts, with delays based on the configured 2-second base and 6-second maximum. A future UI should expose the reconnect state and the exhaustion event.
 - The current snapshot is held in the live dedicated server's admission roster. It survives a client transport interruption, but not a dedicated-server process crash. Server crash recovery remains a separate durable checkpoint / replacement-server flow.
-- The current client assignment is held in memory. This implementation handles a transport interruption while the game process remains alive; it does not yet restore an active match after the player force-closes or restarts the app. Party-session recovery can restore party membership, but that alone does not recover the active Netcode match.
+- The server endpoint and generation are not persisted on the client. The app stores only a non-secret match ID hint and re-resolves the assignment through authenticated Cloud Code after restart. This can recover a client process restart only while the original server remains available and the existing server-side reconnect lease is still valid; it does not extend the lease or restore an eliminated/expired roster entry.
 - If the player is eliminated while disconnected, reconnect is intentionally refused; reconnect must never resurrect an eliminated player.
 - No live server, Netcode transport, Unity compilation, ECS baking, Android build, or multi-client reconnect test has been performed for this source change.
 
@@ -63,4 +63,5 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 5. Disconnect intentionally through post-match CONTINUE; verify no reconnect starts.
 6. Disconnect while eliminated; verify the player cannot rejoin as alive.
 7. Test a blocked or invalid last-known position; verify server rejects recovery rather than spawning inside geometry.
-8. Kill the dedicated server; verify this client reconnect flow does not claim to restore the match from memory. Exercise the separate durable server-recovery workflow instead.
+8. Force-close and relaunch the Android app while a player is alive and still inside the 60-second reconnect lease; verify the same authenticated Unity Player ID resolves the saved match ID through Cloud Code, obtains a fresh credential, and reconnects without a saved IP/port. Repeat after the lease expires and verify admission is denied.
+9. Kill the dedicated server; verify this client reconnect flow does not claim to restore the match from memory. Exercise the separate durable server-recovery workflow instead.
