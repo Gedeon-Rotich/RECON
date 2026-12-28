@@ -32,6 +32,7 @@ namespace RECON
         private Button findMatchButton;
         private Button cancelButton;
         private Button placementConsentButton;
+        private Button reconnectPartyButton;
         private Text placementConsentText;
         private int selectedOperatorIndex = -1;
         private bool built;
@@ -135,6 +136,9 @@ namespace RECON
             CreateButton(onlineActionRow.transform, "CREATE ONLINE PARTY", OnCreateOnlineParty);
             CreateButton(onlineActionRow.transform, "COPY INVITE CODE", OnCopyInviteCode);
             CreateButton(onlineActionRow.transform, "LEAVE ONLINE PARTY", OnLeaveOnlineParty);
+            HorizontalLayoutGroup reconnectRow = CreateRow(root, 48);
+            reconnectPartyButton = CreateButton(
+                reconnectRow.transform, "RECONNECT SAVED PARTY", OnReconnectSavedParty);
 
             HorizontalLayoutGroup joinRow = CreateRow(root, 52);
             joinCodeInput = CreateInputField(joinRow.transform, "Enter invite code");
@@ -255,6 +259,9 @@ namespace RECON
                 lobbyManager.IsPartyLeader && lobbyManager.AreAllPartyMembersReady;
             cancelButton.interactable = lobbyManager.State == RECONLobbyState.Searching;
             bool hasOnlineParty = multiplayerServices != null && multiplayerServices.HasPartySession;
+            if (reconnectPartyButton != null)
+                reconnectPartyButton.interactable = multiplayerServices != null &&
+                    multiplayerServices.HasSavedPartySession && !hasOnlineParty && !multiplayerServices.IsBusy;
             bool placementConsented = hasOnlineParty && multiplayerServices.HasLocalPlacementConsent;
             placementConsentButton.interactable = hasOnlineParty && !multiplayerServices.IsBusy;
             placementConsentButton.GetComponentInChildren<Text>().text = placementConsented
@@ -376,6 +383,15 @@ namespace RECON
             onlineStatusMessage = message;
             if (onlineStatusText != null)
                 onlineStatusText.text = "ONLINE: " + message;
+            Refresh();
+        }
+
+        private async void OnReconnectSavedParty()
+        {
+            if (multiplayerServices == null)
+                return;
+            await multiplayerServices.TryReconnectToSavedPartyAsync();
+            Refresh();
         }
 
 
