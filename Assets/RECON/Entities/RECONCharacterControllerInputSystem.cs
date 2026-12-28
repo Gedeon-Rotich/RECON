@@ -67,7 +67,9 @@ namespace RECON.Entities
                 {
                     movementSettings.Gravity = aircraft.State == 2
                         ? new float3(0f, -24f, 0f)
-                        : new float3(0f, -8.5f, 0f);
+                        : float3.zero;
+                    if (aircraft.State == 3)
+                        body.RelativeVelocity.y = -8.5f;
                     movementSettings.AirMaxSpeed = aircraft.State == 2 ? 7f : 16f;
                     movementSettings.AirAcceleration = aircraft.State == 2 ? 12f : 22f;
                     movementSettings.AirDrag = aircraft.State == 2 ? 0f : 1.5f;
