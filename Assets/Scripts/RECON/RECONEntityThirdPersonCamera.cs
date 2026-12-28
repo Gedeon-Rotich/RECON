@@ -212,9 +212,11 @@ namespace RECON
 
             playerTransform = entityManager.GetComponentData<LocalTransform>(localPlayerEntity);
             if (entityManager.HasComponent<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity))
+            {
                 var movementState = entityManager.GetComponentData<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity);
                 isCrouching = movementState.IsCrouching;
                 validatedLean = movementState.LeanDirection;
+            }
             return true;
         }
 
