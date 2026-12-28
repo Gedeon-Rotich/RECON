@@ -291,6 +291,56 @@ async function cancelPartySearch({ params, context, logger, secretManager }) {
   return { cancelled: true };
 }
 
+
+async function verifyPartyAssignment({ params, context, secretManager }) {
+  const callerId = context.playerId;
+  if (!callerId) fail("An authenticated Unity player is required.");
+  const partySessionId = params.partySessionId;
+  const lobbyApi = new LobbyApi(context);
+  const ticketsApi = new TicketsApi(context);
+  const lobby = await getParty(lobbyApi, partySessionId);
+  if (!lobby.players.some((player) => player.id === callerId))
+    fail("Only a current member of this party can verify its match assignment.");
+  if (typeof params.matchId !== "string" || !/^[A-Za-z0-9_-]{1,50}$/.test(params.matchId))
+    fail("A valid Matchmaker match ID is required.");
+
+  const hostPlayerId = lobby.hostId;
+  if (typeof hostPlayerId !== "string" || !lobby.players.some((player) => player.id === hostPlayerId))
+    fail("The current party host could not be verified.");
+  const playerIds = lobby.players.map((player) => player.id);
+  const squadSize = parseInteger(propertyValue(lobby.data, "recon_squad_size"), -1);
+  const gameMode = parseInteger(propertyValue(lobby.data, "recon_game_mode"), -1);
+  const identity = {
+    environmentId: context.environmentId,
+    hostPlayerId,
+    partySessionId,
+    rosterCanonical: buildReservationIdentity(lobby, partySessionId, playerIds, squadSize, gameMode)
+  };
+  if (!identity.environmentId) fail("Unity environment identity is missing from Cloud Code context.");
+
+  const reservation = await callReservationCoordinator("status", identity, null, secretManager);
+  if (reservation.status !== "created" || !reservation.ticketId)
+    return { verified: false, status: reservation.status || "none", message: "The party has no confirmed active Matchmaker ticket." };
+
+  // The group ticket belongs to the party host. Cloud Code impersonates that
+  // authenticated host when reading the ticket; no client-supplied ticket ID is accepted.
+  const response = await ticketsApi.getTicketStatus(reservation.ticketId, hostPlayerId);
+  const ticketStatus = response && response.data;
+  if (!ticketStatus || !stringEquals(ticketStatus.status, "Found"))
+    return { verified: false, status: ticketStatus && ticketStatus.status || "Searching", message: "Matchmaker has not confirmed a server assignment yet." };
+  if (ticketStatus.matchId !== params.matchId)
+    fail("The party session endpoint does not match the authenticated Matchmaker assignment.");
+  if (!publicIpv4PlacementHint(ticketStatus.ip) ||
+      !Number.isInteger(ticketStatus.port) || ticketStatus.port < 1 || ticketStatus.port > 65535)
+    fail("Matchmaker returned an invalid public server endpoint.");
+
+  return { verified: true, ticketId: reservation.ticketId, ticketStatus };
+}
+
+function stringEquals(value, expected) {
+  return typeof value === "string" && value.toLowerCase() === expected.toLowerCase();
+}
+
 async function getPartySearchStatus({ params, context, secretManager }) {
   const callerId = context.playerId;
   if (!callerId) fail("An authenticated Unity player is required.");
@@ -325,8 +375,10 @@ module.exports = async (event) => {
         return await cancelPartySearch(event);
       case "status":
         return await getPartySearchStatus(event);
+      case "verifyAssignment":
+        return await verifyPartyAssignment(event);
       default:
-        fail("Unsupported action. Use start, cancel, or status.");
+        fail("Unsupported action. Use start, cancel, status, or verifyAssignment.");
     }
   } catch (error) {
     logger.error("RECON matchmaking request rejected or failed.", {
@@ -340,5 +392,6 @@ module.exports = async (event) => {
 
 module.exports.params = {
   action: { type: "String", required: true },
-  partySessionId: { type: "String", required: true }
+  partySessionId: { type: "String", required: true },
+  matchId: { type: "String", required: false }
 };
