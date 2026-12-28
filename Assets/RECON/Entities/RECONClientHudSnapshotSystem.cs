@@ -83,6 +83,14 @@ namespace RECON
         public float SafeZoneShrinkRemaining;
         public float SafeZoneCenterX;
         public float SafeZoneCenterY;
+        public byte AircraftPhase;
+        public int AircraftPassSequence;
+        public float AircraftAltitude;
+        public float AircraftPassRemaining;
+        public float AircraftJumpWindowRemaining;
+        public float NextAircraftRemaining;
+        public float AircraftWorldX;
+        public float AircraftWorldZ;
         public bool NearbyArmedMine;
         public float NearbyMineDistance;
         public float NearbyMineDirectionX;
@@ -313,6 +321,14 @@ namespace RECON.Entities
                     SafeZoneShrinkRemaining = matchState.SafeZoneShrinkRemaining,
                     SafeZoneCenterX = matchState.SafeZoneCenter.x,
                     SafeZoneCenterY = matchState.SafeZoneCenter.y,
+                    AircraftPhase = matchState.AircraftPhase,
+                    AircraftPassSequence = matchState.AircraftPassSequence,
+                    AircraftAltitude = matchState.AircraftAltitude,
+                    AircraftPassRemaining = matchState.AircraftPassRemaining,
+                    AircraftJumpWindowRemaining = matchState.AircraftJumpWindowRemaining,
+                    NextAircraftRemaining = matchState.NextAircraftRemaining,
+                    AircraftWorldX = matchState.AircraftPosition.x,
+                    AircraftWorldZ = matchState.AircraftPosition.z,
                     NearbyArmedMine = nearbyArmedMine,
                     NearbyMineDistance = nearbyArmedMine ? nearestMineDistance : 0f,
                     NearbyMineDirectionX = mineDirectionX,
