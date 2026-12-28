@@ -266,4 +266,33 @@ assert.match(partyRecoveryHud, /RECONNECT SAVED PARTY[\s\S]*OnReconnectParty/,
 assert.match(partyRecoveryBridge, /ClearSavedPartySessionIdentity\(\)/,
   "Explicit leave and service removal must clear the local saved party reference");
 
+const matchRuntime = readFileSync("Assets/RECON/Entities/RECONPlayerComponents.cs", "utf8");
+const safeZoneSystem = readFileSync("Assets/RECON/Entities/RECONServerSafeZoneSystem.cs", "utf8");
+const clientHudSnapshot = readFileSync("Assets/RECON/Entities/RECONClientHudSnapshotSystem.cs", "utf8");
+const gameplayHud = readFileSync("Assets/Scripts/RECON/RECONGameplayHUD.cs", "utf8");
+assert.match(matchRuntime, /GhostField\\] public int SafeZoneTotalPhases/,
+  "Safe-zone phase count must replicate with the authoritative match runtime");
+assert.match(safeZoneSystem, /SafeZoneTotalPhases = math\\.max\\(1, config\\.TotalPhases\\)/,
+  "Dedicated server must publish the configured total number of zone phases");
+assert.match(safeZoneSystem, /SafeZoneTargetRadius = GetTargetRadius\\(config, runtime\\.SafeZonePhase\\)/,
+  "Dedicated server must publish the next safe-zone target during inter-phase waits");
+for (const field of ["ConnectedPlayers", "ExpectedPlayers", "RosterReady", "ParticipantsAtStart", "SafeZoneTotalPhases", "SafeZoneTargetRadius"]) {
+  assert.ok(clientHudSnapshot.includes(field),
+    `Client HUD snapshot is missing replicated match lifecycle field: ${field}`);
+}
+assert.match(gameplayHud, /WAITING FOR SQUAD[\\s\\S]*ecsSnapshot\\.ConnectedPlayers[\\s\\S]*ecsSnapshot\\.ExpectedPlayers/,
+  "HUD must distinguish an incomplete admitted roster from an active warmup");
+assert.match(gameplayHud, /WARMUP[\\s\\S]*WarmupRemaining/,
+  "HUD warmup countdown must use the replicated server timer");
+assert.match(gameplayHud, /FINAL ZONE[\\s\\S]*SafeZoneTotalPhases/,
+  "HUD must show an explicit final-zone state after the last shrink phase");
+assert.match(gameplayHud, /SHRINKING[\\s\\S]*SafeZoneTargetRadius/,
+  "HUD must show the server-replicated shrink timer and target radius");
+assert.match(gameplayHud, /NEXT SHRINK[\\s\\S]*SafeZoneWaitRemaining[\\s\\S]*SafeZoneTargetRadius/,
+  "HUD must show the inter-phase countdown and upcoming target radius");
+assert.match(gameplayHud, /if \\(hasEcsSnapshot\\)[\\s\\S]*ALIVE  " \\+ Mathf\\.Max\\(0, ecsSnapshot\\.AlivePlayers\\)/,
+  "The replicated alive-player count must not be overwritten by the legacy prototype fallback");
+assert.doesNotMatch(gameplayHud, /;\\\\n\\s*(?:if|ammoText\\.text)/,
+  "Gameplay HUD source must not contain escaped newline tokens outside C# string literals");
+
 console.log("RECON Cloud Code, assignment, and party recovery contract checks passed.");
