@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS recon_edgegap_stop_queue (
   last_error text NULL,
   created_at_utc timestamptz NOT NULL,
   updated_at_utc timestamptz NOT NULL,
+  next_attempt_at_utc timestamptz NOT NULL DEFAULT now(),
   stopped_at_utc timestamptz NULL,
   CHECK ((status = 'stopped') = (stopped_at_utc IS NOT NULL))
 );
