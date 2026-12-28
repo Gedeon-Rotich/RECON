@@ -30,6 +30,7 @@ namespace RECON
         private Text aliveText;
         private Text matchText;
         private Text zoneText;
+        private Text aircraftText;
         private Text combatText;
         private Text supplyDropText;
         private Text supplyDropOpenButtonText;
@@ -241,6 +242,7 @@ namespace RECON
         {
             ResolveMissingReferences();
             RefreshHud();
+            UpdateAircraftHud();
             if (flashbangOverlay != null)
             {
                 float flashAlpha = hasEcsSnapshot ? Mathf.Clamp01(ecsSnapshot.FlashRemaining / 3f) * 0.92f : 0f;
@@ -353,6 +355,9 @@ namespace RECON
                 new Vector2(0f, -58f), new Vector2(440f, 42f), TextAnchor.MiddleCenter);
             zoneText = CreateText("ZoneText", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -108f), new Vector2(520f, 40f), TextAnchor.MiddleCenter);
+            aircraftText = CreateText("AircraftStatusText", root, new Vector2(0.5f, 1f),
+                new Vector2(0f, -190f), new Vector2(520f, 36f), TextAnchor.MiddleCenter);
+            aircraftText.color = new Color(0.55f, 0.85f, 1f, 1f);
             supplyDropText = CreateText("SupplyDropMarker", root, new Vector2(0.5f, 1f),
                 new Vector2(0f, -150f), new Vector2(520f, 38f), TextAnchor.MiddleCenter);
             supplyDropText.color = new Color(1f, 0.78f, 0.28f, 1f);
@@ -787,6 +792,43 @@ namespace RECON
             else if (!hasEcsSnapshot)
             {
                 zoneText.text = "SAFE ZONE  INACTIVE";
+            }
+        }
+
+
+        private void UpdateAircraftHud()
+        {
+            if (aircraftText == null)
+                return;
+            if (!hasEcsSnapshot)
+            {
+                aircraftText.text = string.Empty;
+                return;
+            }
+
+            switch (ecsSnapshot.AircraftPhase)
+            {
+                case 1:
+                    aircraftText.text = "INITIAL AIRCRAFT  ·  PASS " +
+                        ecsSnapshot.AircraftPassSequence + "  ·  " + FormatTime(ecsSnapshot.AircraftJumpWindowRemaining);
+                    break;
+                case 2:
+                    aircraftText.text = ecsSnapshot.MatchState == 2
+                        ? "NEXT AIRCRAFT  ·  " + FormatTime(ecsSnapshot.NextAircraftRemaining)
+                        : "AIRCRAFT INSERTION COMPLETE";
+                    break;
+                case 3:
+                    aircraftText.text = "REDEPLOYMENT AIRCRAFT  ·  PASS " +
+                        ecsSnapshot.AircraftPassSequence + "  ·  " + FormatTime(ecsSnapshot.AircraftJumpWindowRemaining);
+                    break;
+                case 4:
+                    aircraftText.text = "AIRCRAFT REDEPLOYMENT CLOSED";
+                    break;
+                default:
+                    aircraftText.text = ecsSnapshot.MatchState == 1
+                        ? "WAITING FOR AIRCRAFT"
+                        : string.Empty;
+                    break;
             }
         }
 
