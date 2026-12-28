@@ -96,6 +96,8 @@ namespace RECON.Entities
         public bool ProximityMineHeld;
         public int WeaponSlotRequest; // -1 none, 0-2 selects a slot
         public InputEvent AircraftJump;
+        public InputEvent SponsorRedeploy;
+        public int SponsorRedeployTargetNetworkId;
     }
 
     /// <summary>Replicated aircraft insertion state. 0 ground, 1 aboard, 2 freefall, 3 parachute, 4 landed.</summary>
