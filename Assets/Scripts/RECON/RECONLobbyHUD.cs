@@ -15,6 +15,7 @@ namespace RECON
         [SerializeField] private CharacterSelectionManager characterSelectionManager;
         [SerializeField] private RECONMultiplayerServicesBridge multiplayerServices;
 
+        private RECONPlayerProfileHUD profileHUD;
         private Text titleText;
         private Text statusText;
         private Text partyText;
@@ -45,6 +46,9 @@ namespace RECON
                 characterSelectionManager = FindFirstObjectByType<CharacterSelectionManager>();
             if (multiplayerServices == null)
                 multiplayerServices = FindFirstObjectByType<RECONMultiplayerServicesBridge>();
+            profileHUD = GetComponent<RECONPlayerProfileHUD>();
+            if (profileHUD == null)
+                profileHUD = gameObject.AddComponent<RECONPlayerProfileHUD>();
 
             if (lobbyManager != null && characterSelectionManager != null)
                 lobbyManager.SetCharacterSelectionManager(characterSelectionManager);
@@ -123,6 +127,8 @@ namespace RECON
             layout.childForceExpandHeight = false;
 
             titleText = CreateText(root, "RECON // DEPLOYMENT LOBBY", 32, 64);
+            HorizontalLayoutGroup profileRow = CreateRow(root, 48);
+            CreateButton(profileRow.transform, "PLAYER PROFILE / MATCH HISTORY", OnOpenPlayerProfile);
             statusText = CreateText(root, "STATE: MAIN MENU", 19, 38);
             partyText = CreateText(root, "SQUAD", 22, 180);
             operatorText = CreateText(root, "OPERATOR: NONE", 20, 38);
@@ -295,6 +301,12 @@ namespace RECON
             }
         }
 
+
+        private void OnOpenPlayerProfile()
+        {
+            if (profileHUD != null)
+                profileHUD.Toggle();
+        }
 
         private async void OnCreateOnlineParty()
         {

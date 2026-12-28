@@ -574,4 +574,16 @@ assert.match(historyClient, /No player ID is sent[\s\S]*AuthenticationService\.I
   "The client must not choose a player ID for history queries");
 assert.match(historyClient, /response\.playerId, authenticatedPlayerId/,
   "The client must reject history belonging to another authenticated player");
-console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, and authenticated history client checks passed.");
+const profileHud = readFileSync("Assets/Scripts/RECON/RECONPlayerProfileHUD.cs", "utf8");
+assert.match(profileHud, /MATCHES[\s\S]*WINS[\s\S]*WIN RATE[\s\S]*TOTAL KILLS/,
+  "Player profile must summarize completed match performance");
+assert.match(profileHud, /LoadMyHistoryAsync\(\)/,
+  "Player profile must load through the authenticated history client");
+assert.match(profileHud, /PLACE NOT YET CALCULATED/,
+  "Uncalculated placement must not be presented as a real rank");
+assert.match(profileHud, /ScrollRect[\s\S]*historyContent/,
+  "Match history must use a scrollable list");
+const lobbyHudProfileSource = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+assert.match(lobbyHudProfileSource, /PLAYER PROFILE \/ MATCH HISTORY[\s\S]*OnOpenPlayerProfile/,
+  "Lobby must expose the player profile entry point");
+console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, authenticated history client, and profile HUD checks passed.");

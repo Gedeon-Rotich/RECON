@@ -30,6 +30,10 @@ This route requires the recovery lookup service token. Cloud Code must authentic
 
 `Assets/Scripts/RECON/RECONMatchHistoryClient.cs` calls the `GetMyMatchHistory` Cloud Code module endpoint without sending a player ID. It checks the returned identity against the locally authenticated Unity Player ID and exposes `OnHistoryLoaded` / `OnHistoryError` events for the lobby or profile UI. It currently retrieves the 20 most recent completed matches; a dedicated history screen and pagination remain separate UI work.
 
+## Player profile and match-history UI
+
+`Assets/Scripts/RECON/RECONPlayerProfileHUD.cs` is a runtime-built scrollable profile panel opened from the lobby. It displays completed match count, wins, win rate, total kills, eliminations, damage dealt, and per-match date, outcome, kills, damage, squad and survivor totals. It labels placement as not yet calculated while the stored value remains zero. The HUD creates/uses the authenticated `RECONMatchHistoryClient` component; a deployed Cloud Code module and signed-in player session are required for live data.
+
 ## Current integration boundary
 
 The dedicated-server publisher now serializes the server-captured `RECONMatchParticipantResult` buffer and submits it before calling the match-completion endpoint. It retries the exact participant batch idempotently if completion reporting must be retried. A started match will not be closed if the captured participant count does not equal the match-start roster count. The Cloud Code authenticated history wrapper remains to be wired and deployed. Placement is deliberately stored as zero until deterministic ranking/tie-break rules are implemented.
