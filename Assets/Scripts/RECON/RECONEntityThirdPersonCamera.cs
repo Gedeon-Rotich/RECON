@@ -84,7 +84,7 @@ namespace RECON
 
         private void LateUpdate()
         {
-            if (!TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching))
+            if (!TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean))
                 return;
 
             // The ECS movement system owns body yaw. The camera owns only pitch.
@@ -112,12 +112,8 @@ namespace RECON
             float recoilFactor = GetSharpnessFactor(recoilPresentationSharpness);
             visualRecoilPitch = Mathf.Lerp(visualRecoilPitch, replicatedRecoilPitch, recoilFactor);
             visualRecoilYaw = Mathf.Lerp(visualRecoilYaw, replicatedRecoilYaw, recoilFactor);
-            float targetLean = aiming ? MobileInput.LeanDirection : 0f;
-            if (aiming && targetLean == 0f)
-            {
-                if (Input.GetKey(KeyCode.Q)) targetLean = -1f;
-                else if (Input.GetKey(KeyCode.E)) targetLean = 1f;
-            }
+            float targetLean = aiming ? validatedLean : 0f;
+            
             float leanFactor = GetSharpnessFactor(leanSharpness);
             currentLean = Mathf.Lerp(currentLean, targetLean, leanFactor);
             currentCameraHeight = Mathf.Lerp(currentCameraHeight,
@@ -172,10 +168,11 @@ namespace RECON
                 : 1f - Mathf.Exp(-sharpness * Time.deltaTime);
         }
 
-        private bool TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching)
+        private bool TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean)
         {
             playerTransform = default;
             isCrouching = false;
+            validatedLean = 0;
             World world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
                 return false;
@@ -215,7 +212,9 @@ namespace RECON
 
             playerTransform = entityManager.GetComponentData<LocalTransform>(localPlayerEntity);
             if (entityManager.HasComponent<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity))
-                isCrouching = entityManager.GetComponentData<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity).IsCrouching;
+                var movementState = entityManager.GetComponentData<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity);
+                isCrouching = movementState.IsCrouching;
+                validatedLean = movementState.LeanDirection;
             return true;
         }
 

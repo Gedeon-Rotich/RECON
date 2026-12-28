@@ -17,6 +17,48 @@ namespace RECON.Entities
     [UpdateAfter(typeof(PredictedFixedStepSimulationSystemGroup))]
     public partial struct RECONServerWeaponSystem : ISystem
     {
+        private static bool HasNearbyCoverOnLeanSide(
+            CollisionWorld collisionWorld, Entity shooterEntity, float3 bodyPosition,
+            float3 bodyRight, int leanDirection)
+        {
+            if (leanDirection == 0)
+                return false;
+
+            float3 torso = bodyPosition + new float3(0f, 1.10f, 0f);
+            float3 sidePoint = torso + bodyRight * (leanDirection * 0.70f);
+            var probe = new RaycastInput
+            {
+                Start = torso,
+                End = sidePoint,
+                Filter = new CollisionFilter
+                {
+                    BelongsTo = uint.MaxValue,
+                    CollidesWith = uint.MaxValue,
+                    GroupIndex = 0
+                }
+            };
+
+            using (var hits = new NativeList<RaycastHit>(4, Allocator.Temp))
+            {
+                if (!collisionWorld.CastRay(probe, ref hits))
+                    return false;
+
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var hit = hits[i];
+                    if (hit.Entity == shooterEntity)
+                        continue;
+
+                    float distance = math.distance(torso, sidePoint) * hit.Fraction;
+                    // Very close geometry blocks leaning; a nearby side surface provides cover.
+                    if (distance >= 0.28f && distance <= 0.70f)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<NetworkStreamInGame>();
@@ -38,7 +80,7 @@ namespace RECON.Entities
                              RefRW<RECONWeaponInventory>,
                              RefRW<RECONCombatStats>,
                              RefRO<RECONPlayerVitals>,
-                             RefRO<RECONPlayerMovementState>,
+                             RefRW<RECONPlayerMovementState>,
                              RefRO<RECONMatchRuntime>,
                              RefRO<LocalTransform>,
                              RefRO<GhostOwner>>()
@@ -171,9 +213,14 @@ namespace RECON.Entities
                     // Server derives muzzle origin from authoritative crouch and lean state.
                     float3 bodyRight = math.normalizesafe(math.mul(
                         transform.ValueRO.Rotation, new float3(1f, 0f, 0f)));
+                    int requestedLean = math.clamp((int)movementState.ValueRO.LeanDirection, -1, 1);
+                    bool hasSideCover = requestedLean != 0 && HasNearbyCoverOnLeanSide(
+                        collisionWorld, shooterEntity, transform.ValueRO.Position, bodyRight, requestedLean);
+                    int acceptedLean = hasSideCover ? requestedLean : 0;
+                    movementState.ValueRW.LeanDirection = (sbyte)acceptedLean;
                     float3 origin = transform.ValueRO.Position +
                         new float3(0f, movementState.ValueRO.IsCrouching ? 1.05f : 1.45f, 0f) +
-                        bodyRight * (math.clamp((int)movementState.ValueRO.LeanDirection, -1, 1) * 0.22f);
+                        bodyRight * (acceptedLean * 0.22f);
 
                     var ray = new RaycastInput
                     {
