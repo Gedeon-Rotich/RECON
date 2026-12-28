@@ -10,7 +10,6 @@ namespace RECON.Entities
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial struct RECONClientDestructionPresentationSystem : ISystem
     {
-        private const byte MaximumDamageStage = 3;
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<NetworkStreamInGame>();

@@ -898,7 +898,7 @@ assert.ok(destructibleVisualRegistry.includes("damageStagePrefabs") &&
 assert.ok(destructibleVisualRegistry.includes("collider.enabled = false") &&
   destructibleVisualRegistry.includes("private void Update()"),
   "Destructible overlays must be non-blocking and prune expired Unity objects");
-assert.ok(destructibleVisualSystem.includes("PresentDamage(entity, prop.Kind") &&
-  destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind") &&
+assert.ok(destructibleVisualSystem.includes("WithEntityAccess()") &&
+  destructibleVisualSystem.includes("PresentDamage(entity, prop.Kind") &&
   destructibleVisualSystem.includes("PresentDestroyed(entity, prop.Kind"),
   "Client destruction presentation must drive visual stages from replicated damage and destruction events");
