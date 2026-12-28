@@ -62,7 +62,7 @@ The game client must never call a provider's privileged allocation API. The serv
 8. The party host may publish the Matchmaker endpoint into member-visible party properties as a notification only. Those properties are not trusted as proof of allocation.
 9. Every client calls the authenticated Cloud Code `verifyAssignment` action. Cloud Code verifies the caller is still a party member, resolves the host-owned group ticket through the durable reservation, and reads the authoritative Matchmaker ticket status while impersonating the authenticated party host. It returns the endpoint only when the ticket is `Found` and its match ID and public IPv4/UDP port are valid.
 10. The client connects using only that verified endpoint and claims its own short-lived admission credential. The dedicated server validates the signed credential and the expected Matchmaker roster before spawning anyone.
-10. On cancel, the backend verifies the party leader and deletes the active ticket. If allocation has already completed, cancellation becomes a controlled leave/abort flow rather than pretending the ticket was still queued.
+11. On cancel, the backend verifies the party leader and deletes the active ticket. If allocation has already completed, cancellation becomes a controlled leave/abort flow rather than pretending the ticket was still queued.
 
 ## Matchmaker queue proposal
 
