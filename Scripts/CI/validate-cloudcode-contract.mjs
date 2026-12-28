@@ -620,3 +620,24 @@ const lobbyHudProfileSource = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.c
 assert.match(lobbyHudProfileSource, /PLAYER PROFILE \/ MATCH HISTORY[\s\S]*OnOpenPlayerProfile/,
   "Lobby must expose the player profile entry point");
 console.log("RECON Cloud Code, party recovery, capacity, match-cash, Recommission, aircraft, teammate redeployment, durable result publication, authenticated history client, and profile HUD checks passed.");
+
+const accountProfileModule = readFileSync("CloudCode/RECONMatchmaking/RECONPlayerProfileModule.cs", "utf8");
+assert.match(accountProfileModule, /CloudCodeFunction\("GetMyPlayerProfile"\)/,
+  "Account profile reads must be exposed through authenticated Cloud Code");
+assert.match(accountProfileModule, /CloudCodeFunction\("CheckMyCallsignAvailability"\)/,
+  "Callsign availability must be exposed through authenticated Cloud Code");
+assert.match(accountProfileModule, /CloudCodeFunction\("ClaimMyCallsign"\)/,
+  "Callsign claims must be exposed through authenticated Cloud Code");
+assert.match(accountProfileModule, /context\.PlayerId[\s\S]*RECON_RECOVERY_LOOKUP_API_TOKEN[\s\S]*Bearer/,
+  "Profile identity must come from the authenticated caller and private service token");
+assert.match(accountProfileModule, /NormalizeUsername[\s\S]*char\.IsAsciiLetterOrDigit/,
+  "Cloud Code must validate callsigns before proxying them");
+const accountClient = readFileSync("Assets/Scripts/RECON/RECONAccountProfileClient.cs", "utf8");
+assert.match(accountClient, /GetMyPlayerProfile[\s\S]*CheckMyCallsignAvailability[\s\S]*ClaimMyCallsign/,
+  "Unity must expose authenticated profile, availability and claim calls");
+const accountHud = readFileSync("Assets/Scripts/RECON/RECONAccountIdentityHUD.cs", "utf8");
+assert.match(accountHud, /CALLSIGN: NOT CLAIMED[\s\S]*CHECK[\s\S]*CLAIM CALLSIGN/,
+  "Lobby account UI must support checking and claiming a permanent callsign");
+const lobbyAccount = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
+assert.match(lobbyAccount, /ACCOUNT \/ CALLSIGN[\s\S]*OnOpenAccountIdentity[\s\S]*accountIdentityHUD\.Toggle/,
+  "Lobby must expose the account identity screen");
