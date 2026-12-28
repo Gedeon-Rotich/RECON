@@ -77,29 +77,67 @@ namespace RECONAdmission
                 }
             }
 
+            // Resolve the live generation at credential issuance; reconnects repeat this lookup.
+            var liveAssignment = await FetchActiveAssignmentAsync(context, gameApiClient, matchId);
             long expiry = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + CredentialLifetimeSeconds;
-            string payload = "recon-admission-v1|" + matchId + "|" + context.PlayerId + "|" +
-                expiry.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string payload = "recon-admission-v2|" + matchId + "|" +
+                liveAssignment.generation.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" +
+                context.PlayerId + "|" + expiry.ToString(System.Globalization.CultureInfo.InvariantCulture);
             byte[] signature;
             using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret.Value)))
                 signature = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
 
             string encodedSignature = Convert.ToBase64String(signature).TrimEnd('=')
                 .Replace('+', '-').Replace('/', '_');
-            string credential = "v1." + expiry.ToString(
+            string credential = "v2." + expiry.ToString(
                 System.Globalization.CultureInfo.InvariantCulture) + "." + encodedSignature;
 
             // Never log the signing secret or the credential itself.
             return new RECONAdmissionCredentialResponse
             {
-                version = 1,
+                version = 2,
                 matchId = matchId,
                 playerId = context.PlayerId,
+                generation = liveAssignment.generation,
+                ip = liveAssignment.ip,
+                port = liveAssignment.port,
                 expiresAtUnixSeconds = expiry,
                 credential = credential
             };
         }
 
+        private static async Task<RECONMatchRecoveryAssignmentResponse> FetchActiveAssignmentAsync(
+            IExecutionContext context, IGameApiClient gameApiClient, string matchId)
+        {
+            var tokenSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_RECOVERY_LOOKUP_API_TOKEN");
+            var baseUrlSecret = await gameApiClient.SecretManager.GetSecret(context, "RECON_CHECKPOINT_API_URL");
+            string token = tokenSecret == null ? null : tokenSecret.Value;
+            string baseUrl = baseUrlSecret == null ? null : baseUrlSecret.Value;
+            if (string.IsNullOrWhiteSpace(token) || Encoding.UTF8.GetByteCount(token) < 32 ||
+                !Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme != Uri.UriSchemeHttps)
+                throw new Exception("Read-only live-match lookup is not configured in Cloud Code Secret Manager.");
+            string url = baseUri.AbsoluteUri.TrimEnd('/') + "/v1/matches/" + Uri.EscapeDataString(matchId) +
+                "/recovery-assignment?environmentId=" + Uri.EscapeDataString(context.EnvironmentId);
+            using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using (var response = await Http.SendAsync(request))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new Exception("The live match assignment is unavailable; retry after the server is healthy.");
+                    string json = await response.Content.ReadAsStringAsync();
+                    var assignment = JsonSerializer.Deserialize<RECONMatchRecoveryAssignmentResponse>(json,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (assignment == null || assignment.matchId != matchId ||
+                        assignment.environmentId != context.EnvironmentId || assignment.status != "active" ||
+                        assignment.generation < 1 || assignment.port < 1 || assignment.port > 65535 ||
+                        !IPAddress.TryParse(assignment.ip, out var ip) ||
+                        ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                        throw new Exception("The coordinator did not return a valid active server generation.");
+                    return assignment;
+                }
+            }
+        }
         [CloudCodeFunction("GetMatchRecoveryAssignment")]
         public async Task<RECONMatchRecoveryAssignmentResponse> GetMatchRecoveryAssignment(
             IExecutionContext context, IGameApiClient gameApiClient, string matchId)
@@ -212,6 +250,9 @@ namespace RECONAdmission
         public int version { get; set; }
         public string matchId { get; set; }
         public string playerId { get; set; }
+        public int generation { get; set; }
+        public string ip { get; set; }
+        public int port { get; set; }
         public long expiresAtUnixSeconds { get; set; }
         public string credential { get; set; }
     }

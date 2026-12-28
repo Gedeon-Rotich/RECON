@@ -45,20 +45,22 @@ namespace RECON.Entities
         public const string SecretEnvironmentVariable = "RECON_ADMISSION_HMAC_SECRET";
         public const string MatchIdEnvironmentVariable = "MATCH_ID";
         public const long MaximumCredentialLifetimeSeconds = 600;
-        public static bool IsValid(string secret, string matchId, string playerId, long expiryUnixSeconds, string suppliedCredential)
+        public static bool IsValid(string secret, string matchId, int serverGeneration,
+            string playerId, long expiryUnixSeconds, string suppliedCredential)
         {
             if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret) < 32 ||
-                string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(playerId) ||
-                string.IsNullOrWhiteSpace(suppliedCredential)) return false;
+                string.IsNullOrWhiteSpace(matchId) || serverGeneration < 1 ||
+                string.IsNullOrWhiteSpace(playerId) || string.IsNullOrWhiteSpace(suppliedCredential)) return false;
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (expiryUnixSeconds <= now || expiryUnixSeconds > now + MaximumCredentialLifetimeSeconds) return false;
-            string payload = "recon-admission-v1|" + matchId + "|" + playerId + "|" +
-                expiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string payload = "recon-admission-v2|" + matchId + "|" +
+                serverGeneration.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" +
+                playerId + "|" + expiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             byte[] digest;
             using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret)))
                 digest = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
             string signature = Convert.ToBase64String(digest).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            string expected = "v1." + expiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + signature;
+            string expected = "v2." + expiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + signature;
             if (expected.Length != suppliedCredential.Length) return false;
             int difference = 0;
             for (int i = 0; i < expected.Length; i++) difference |= expected[i] ^ suppliedCredential[i];
@@ -105,6 +107,9 @@ namespace RECON.Entities
             bool hasRoster = requireRoster && SystemAPI.TryGetSingletonBuffer<RECONMatchAdmissionEntry>(out roster);
             string secret = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.SecretEnvironmentVariable);
             string matchId = Environment.GetEnvironmentVariable(RECONAdmissionCredentialVerifier.MatchIdEnvironmentVariable);
+            string generationText = Environment.GetEnvironmentVariable("RECON_SERVER_GENERATION");
+            if (string.IsNullOrWhiteSpace(generationText)) generationText = "1";
+            bool hasServerGeneration = int.TryParse(generationText, out int serverGeneration) && serverGeneration > 0;
             foreach (var (receive, request, requestEntity) in SystemAPI.Query<RefRO<ReceiveRpcCommandRequest>, RefRO<RECONConnectionApprovalRequest>>().WithEntityAccess())
             {
                 var connection = receive.ValueRO.SourceConnection;
@@ -112,8 +117,9 @@ namespace RECON.Entities
                 RECONApprovedConnection identity = default;
                 string playerId = request.ValueRO.UnityPlayerId.ToString();
                 string token = request.ValueRO.AdmissionCredential.ToString();
-                if (hasRoster && state.EntityManager.Exists(connection) &&
-                    RECONAdmissionCredentialVerifier.IsValid(secret, matchId, playerId, request.ValueRO.ExpiresAtUnixSeconds, token))
+                if (hasRoster && hasServerGeneration && state.EntityManager.Exists(connection) &&
+                    RECONAdmissionCredentialVerifier.IsValid(secret, matchId, serverGeneration,
+                        playerId, request.ValueRO.ExpiresAtUnixSeconds, token))
                 {
                     for (int i = 0; i < roster.Length; i++)
                     {

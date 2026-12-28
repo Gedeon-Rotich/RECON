@@ -133,6 +133,19 @@ const connectionManager = readFileSync("Assets/Scripts/RECON/RECONMatchConnectio
 assert.match(connectionManager, /TryParsePublicIPv4\(assignment\.ServerIp/,
   "Netcode connection manager must reject non-public IPv4 endpoints");
 
+assert.ok(admissionModule.includes("recon-admission-v2|") && admissionModule.includes("liveAssignment.generation") && admissionModule.includes("version = 2"),
+  "Cloud Code credentials must be signed for the coordinator's current live server generation");
+assert.ok(admissionModule.includes("FetchActiveAssignmentAsync") && admissionModule.includes('assignment.status != "active"'),
+  "Credential issuance must fail closed unless the coordinator reports an active generation");
+const connectionApproval = readFileSync("Assets/RECON/Entities/RECONConnectionApprovalSystems.cs", "utf8");
+assert.ok(connectionApproval.includes("RECON_SERVER_GENERATION") && connectionApproval.includes("IsValid(secret, matchId, serverGeneration"),
+  "The dedicated server must validate credentials against its own configured generation");
+assert.ok(connectionApproval.includes("recon-admission-v2|") && connectionApproval.includes("serverGeneration"),
+  "The server verifier must reject credentials signed for a different generation");
+assert.ok(connectionManager.includes("credential.version != 2") && connectionManager.includes("credential.generation") && connectionManager.includes("credential.ip") && connectionManager.includes("credential.port"),
+  "The client must validate the generation-bound response and use its authoritative endpoint");
+assert.ok(connectionManager.includes("Generation = credential.generation"),
+  "Reconnect must refresh its cached assignment after a replacement generation is promoted");
 
 
 const reconnectLease = readFileSync(

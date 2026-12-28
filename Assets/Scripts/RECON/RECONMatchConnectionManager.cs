@@ -30,6 +30,9 @@ namespace RECON
         public int version;
         public string matchId;
         public string playerId;
+        public int generation;
+        public string ip;
+        public int port;
         public long expiresAtUnixSeconds;
         public string credential;
     }
@@ -141,12 +144,26 @@ namespace RECON
                     await CloudCodeService.Instance.CallModuleEndpointAsync<RECONAdmissionCredentialResponse>(
                         cloudCodeModuleName, credentialEndpointName, args);
 
-                if (credential == null || credential.version != 1 ||
+                if (credential == null || credential.version != 2 ||
                     !string.Equals(credential.matchId, assignment.MatchId, StringComparison.Ordinal) ||
                     !string.Equals(credential.playerId, authenticatedPlayerId, StringComparison.Ordinal) ||
+                    credential.generation < 1 || credential.port < 1 || credential.port > 65535 ||
                     credential.expiresAtUnixSeconds <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
-                    string.IsNullOrWhiteSpace(credential.credential))
-                    throw new InvalidOperationException("Cloud Code returned an invalid or expired admission credential.");
+                    string.IsNullOrWhiteSpace(credential.credential) ||
+                    !RECONPlacementHintProvider.TryParsePublicIPv4(credential.ip, out string liveAddress) ||
+                    !IPAddress.TryParse(liveAddress, out IPAddress liveParsedAddress) ||
+                    liveParsedAddress.AddressFamily != AddressFamily.InterNetwork)
+                    throw new InvalidOperationException("Cloud Code returned an invalid, stale or expired generation-bound admission credential.");
+
+                // A reconnect may have crossed a recovery promotion. Refresh the cached
+                // endpoint from the coordinator-authorised generation before connecting.
+                lastAssignment = new RECONMatchServerAssignment
+                {
+                    MatchId = credential.matchId,
+                    ServerIp = liveAddress,
+                    ExternalUdpPort = credential.port,
+                    Generation = credential.generation
+                };
 
                 World world = World.DefaultGameObjectInjectionWorld;
                 if (world == null || !world.IsCreated)
@@ -158,10 +175,10 @@ namespace RECON
                     if (driverQuery.IsEmptyIgnoreFilter)
                         throw new InvalidOperationException("The Netcode NetworkStreamDriver is not ready.");
 
-                    if (!NetworkEndpoint.TryParse(parsedAddress.ToString(),
-                            (ushort)assignment.ExternalUdpPort, out NetworkEndpoint endpoint,
+                    if (!NetworkEndpoint.TryParse(liveParsedAddress.ToString(),
+                            (ushort)credential.port, out NetworkEndpoint endpoint,
                             NetworkFamily.Ipv4) || !endpoint.IsValid)
-                        throw new InvalidOperationException("The allocated server endpoint could not be parsed.");
+                        throw new InvalidOperationException("The current server-generation endpoint could not be parsed.");
 
                     RECONConnectionCredentials.SetAdmissionCredential(
                         credential.playerId, credential.credential, credential.expiresAtUnixSeconds);
@@ -176,7 +193,8 @@ namespace RECON
 
                 clientWorld = world;
                 SetState(RECONServerConnectionState.Connecting,
-                    "Connecting to match server " + parsedAddress + ":" + assignment.ExternalUdpPort + "...");
+                    "Connecting to match server " + liveParsedAddress + ":" + credential.port +
+                    " (generation " + credential.generation + ")...");
 
                 if (monitorRoutine != null)
                     StopCoroutine(monitorRoutine);

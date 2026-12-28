@@ -10,7 +10,7 @@ This flow is separate from Multiplayer Services party-session recovery. Party re
 2. `RECONMatchConnectionManager` stores a local in-memory copy of that assignment for the current match.
 3. On an unexpected transport loss, the manager enters `Reconnecting` and schedules up to two automatic retries with a short bounded delay.
 4. Each retry calls the authenticated Cloud Code admission endpoint again. It does not reuse the prior one-use credential and does not send a player ID, squad ID, inventory, position, or health as trusted data.
-5. The manager reconnects to the same public endpoint and generation. It refuses a reconnect assignment that changes the match ID, endpoint, or server generation.
+5. At each credential request, Cloud Code re-reads the coordinator's authoritative active assignment. If recovery promoted a replacement, the response carries the replacement endpoint and generation; the client refreshes its in-memory assignment before connecting.
 6. `OnReconnectAttemptStarted`, `OnReconnectExhausted`, and `OnStateChanged` are available for a future reconnect banner / retry UI.
 7. `DisconnectFromMatch()` intentionally suppresses reconnect, clears the saved assignment, and is used by the post-match return flow.
 
@@ -43,7 +43,8 @@ Once connected, the dedicated server's replicated ECS match runtime and server-o
 ## Server enforcement
 
 - The server admission roster binds the credential's authenticated Unity Player ID to the original Matchmaker roster entry and squad.
-- HMAC credentials are match-bound, short-lived, and one-use.
+- HMAC v2 credentials are bound to match ID, current server generation, authenticated player ID and expiry. The dedicated server validates the signature against its own `RECON_SERVER_GENERATION`; a credential minted for an older generation cannot authorise entry to a replacement.
+- Every credential request requires a fresh `active` coordinator assignment. `recovering`, `closed`, missing and stale-heartbeat states do not receive an admission credential.
 - The server opens a 60-second reconnect lease after it detects the prior connection is gone (or an approved reconnect never reaches player spawn).
 - The server permits no more than two reconnect attempts for a player in the same match.
 - A reconnect is denied if the lease expired, the roster entry was revoked, the recovery snapshot is missing, or the player was eliminated.
@@ -56,7 +57,7 @@ Once connected, the dedicated server's replicated ECS match runtime and server-o
 - This is a bounded best-effort reconnect, not a guarantee that every disconnect can be recovered. The dedicated server must still be alive and the player must reconnect before the lease and attempt limits expire.
 - The in-match reconnect overlay exposes the reconnect state, attempt counter, retry exhaustion and return-to-party action. The app-start recovery overlay also shows secure lookup progress and offers RETRY RECOVERY or RETURN TO PARTY after a failed lookup when party membership is available.
 - The current snapshot is held in the live dedicated server's admission roster. It survives a client transport interruption, but not a dedicated-server process crash. Server crash recovery remains a separate durable checkpoint / replacement-server flow.
-- The server endpoint and generation are not persisted on the client. The app stores only a non-secret match ID hint and re-resolves the assignment through authenticated Cloud Code after restart. This can recover a client process restart only while the original server remains available and the existing server-side reconnect lease is still valid; it does not extend the lease or restore an eliminated/expired roster entry.
+- The server endpoint and generation are not persisted on the client. The app stores only a non-secret match ID hint and re-resolves the assignment through authenticated Cloud Code after restart. Every in-process reconnect also re-resolves the live generation, preventing a replacement promotion from leaving the client on an old endpoint. This can recover a client process restart only while the original server remains available and the existing server-side reconnect lease is still valid; it does not extend the lease or restore an eliminated/expired roster entry.
 - If the player is eliminated while disconnected, reconnect is intentionally refused; reconnect must never resurrect an eliminated player.
 - No live server, Netcode transport, Unity compilation, ECS baking, Android build, or multi-client reconnect test has been performed for this source change.
 
