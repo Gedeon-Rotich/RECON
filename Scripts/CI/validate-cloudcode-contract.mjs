@@ -149,6 +149,22 @@ assert.match(playerSpawn, /approved\.RestoreRecovery[\s\S]*TryFindSafeTransform/
 assert.match(playerSpawn, /ecb\.SetComponent\(player, recovery\.Vitals\)/,
   "Server must restore recovered gameplay state rather than accept client state");
 
+const reconnectHud = readFileSync("Assets/Scripts/RECON/RECONMatchReconnectHUD.cs", "utf8");
+const postMatchReturn = readFileSync("Assets/Scripts/RECON/RECONPostMatchReturnCoordinator.cs", "utf8");
+assert.match(connectionManager, /HasReconnectableMatch/);
+assert.match(connectionManager, /MaximumAutomaticReconnectAttempts/);
+assert.match(connectionManager, /AutomaticReconnectEnabled/);
+assert.match(reconnectHud, /OnStateChanged \+= HandleStateChanged/);
+assert.match(reconnectHud, /OnReconnectAttemptStarted \+= HandleAttemptStarted/);
+assert.match(reconnectHud, /OnReconnectExhausted \+= HandleReconnectExhausted/);
+assert.match(reconnectHud, /AutomaticReconnectAttempts >=[\s\S]*MaximumAutomaticReconnectAttempts/,
+  "Reconnect HUD must respect the configured server-aligned retry ceiling");
+assert.match(reconnectHud, /DisconnectFromMatch\(\)[\s\S]*ReturnToPartyFromReconnect\(\)/,
+  "Reconnect exit must intentionally stop local retries and invoke the party return flow");
+assert.match(postMatchReturn, /ReturnToPartyFromReconnect\(\)/);
+assert.match(postMatchReturn, /MarkLocalPostMatchReturnedAsync\(\)/,
+  "Reconnect exit must record the player's return in the existing party session");
+
 const lobbyManager = readFileSync("Assets/Scripts/RECON/RECONLobbyManager.cs", "utf8");
 const lobbyHud = readFileSync("Assets/Scripts/RECON/RECONLobbyHUD.cs", "utf8");
 const postMatchBridge = readFileSync("Assets/Scripts/RECON/RECONMultiplayerServicesBridge.cs", "utf8");
