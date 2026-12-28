@@ -23,15 +23,16 @@ namespace RECON.Entities
         {
             bool hasAircraftConfig = SystemAPI.TryGetSingleton<RECONAircraftDeploymentConfig>(out var aircraftConfig);
             float parachuteOpenHeight = hasAircraftConfig ? aircraftConfig.ParachuteOpenHeight : 120f;
-            foreach (var (input, control, transform, deployment, settings, characterBody) in
+            foreach (var (input, control, transform, deployment, settings, characterBody, movement) in
                      SystemAPI.Query<RefRO<RECONPlayerInput>, RefRW<RECONCharacterControllerControl>, RefRW<LocalTransform>,
-                         RefRW<RECONAircraftPlayerState>, RefRW<RECONCharacterControllerSettings>, RefRW<KinematicCharacterBody>>()
+                         RefRW<RECONAircraftPlayerState>, RefRW<RECONCharacterControllerSettings>, RefRW<KinematicCharacterBody>, RefRW<RECONPlayerMovementState>>()
                          .WithAll<Simulate, RECONCharacterControllerTag>())
             {
                 var command = input.ValueRO;
                 var aircraft = deployment.ValueRW;
                 var movementSettings = settings.ValueRW;
                 var body = characterBody.ValueRW;
+                var movementState = movement.ValueRW;
 
                 if (aircraft.State != 0 && !aircraft.HasOriginalMovementSettings)
                 {
@@ -48,6 +49,8 @@ namespace RECON.Entities
                     control.ValueRW.Jump = false;
                     control.ValueRW.Sprint = false;
                     control.ValueRW.Crouch = false;
+                    movementState.IsCrouching = false;
+                    movementState.LeanDirection = 0;
                     movementSettings.Gravity = float3.zero;
                     movementSettings.AirMaxSpeed = 0f;
                     movementSettings.AirAcceleration = 0f;
@@ -152,11 +155,14 @@ namespace RECON.Entities
                     control.ValueRW.Jump = command.Jump.IsSet;
                     control.ValueRW.Sprint = command.Sprint;
                     control.ValueRW.Crouch = command.Crouch;
+                    movementState.IsCrouching = command.Crouch;
+                    movementState.LeanDirection = command.AimHeld ? (sbyte)math.clamp((int)command.LeanDirection, -1, 1) : (sbyte)0;
                 }
 
                 settings.ValueRW = movementSettings;
                 characterBody.ValueRW = body;
                 deployment.ValueRW = aircraft;
+                movement.ValueRW = movementState;
             }
         }
     }
