@@ -122,11 +122,11 @@ The structural-collapse emitter can optionally spawn a small set of supplied fra
 - The cap is per client emitter, so a busy firefight cannot create an unbounded debris population. This is a bounded instantiate/destroy implementation, not an object pool; profile allocation spikes on target Android devices before increasing the cap.
 
 
-## Staged destructible mesh overlays
-Add `RECONDestructibleVisualRegistry` to the gameplay presentation scene and configure one binding per destructible kind:
-- Stage 1, 2 and 3 overlay prefabs correspond to light, heavy and critical damage. Use cracked plaster, splintered wood, fractured concrete, bent metal or progressively shattered glass overlays.
-- The optional destroyed overlay prefab can represent a broken window frame, fractured wall face or other damaged-state detail. It is spawned when the server-replicated destruction sequence changes.
-- Each binding supports a local offset and rotation so overlays can be aligned to the supplied prop mesh.
-- Overlays are client-side, have colliders disabled, expire automatically after their configured visual lifetime, and are subject to a scene-wide active-overlay cap (default 64).
-- Assign transparent/decal materials carefully for the active render pipeline. For wall holes, author a broken-state overlay mesh with an actual opening in its geometry; a flat decal cannot create a physical or visual opening by itself.
-- This stage overlays supplied art assets; it does not automatically fracture arbitrary meshes, hide the original Entities Graphics renderer, alter server collision, or generate wall geometry. The authoritative collider is still removed on server destruction. True intact-to-broken mesh replacement requires a separately authored renderer-state workflow and validation against the installed Entities Graphics package.
+## Destructible mesh-state replacement
+Add `RECONDestructibleVisualRegistry` to the gameplay presentation scene and configure one binding per destructible kind. Configure each destructible Ghost prefab as logic-only (no visible renderer) when using these replacement proxies, otherwise the original mesh and proxy will overlap:
+- Assign a complete intact visual prefab and complete replacement prefabs for light, heavy and critical damage. Use separate meshes/materials for cracked plaster, splintered wood, fractured concrete, bent metal or progressively shattered glass.
+- The destroyed visual prefab replaces the previous mesh when the server-replicated destruction sequence changes. Model real holes into the broken wall/window mesh so players can see and shoot through the opening after the server removes its collider.
+- Each binding supports a local offset and rotation. Initial state is also applied to late joiners, so they see the correct intact/damaged/destroyed model without replaying old damage effects.
+- Replacement models are client-side, have colliders disabled and are subject to a scene-wide active visual cap (default 256). Proxies are removed when their Ghost disappears.
+- The proxy prefab supplies the complete visible mesh; the ECS Ghost retains the authoritative physics collider and health. Do not put gameplay scripts, Ghost components or active colliders on visual prefabs. The server remains responsible for collision removal, health and match outcomes.
+- This does not procedurally fracture arbitrary meshes. Broken-state geometry must be authored and licensed, and the scene must not also render the original Ghost mesh.

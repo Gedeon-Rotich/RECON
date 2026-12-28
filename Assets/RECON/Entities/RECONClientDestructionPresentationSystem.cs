@@ -2,6 +2,7 @@ using Unity.Entities;
 using Unity.NetCode;
 using Unity.Transforms;
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace RECON.Entities
 {
@@ -17,6 +18,7 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
+            var visibleEntities = new HashSet<Entity>();
             foreach (var (propRef, transform, entity) in
                      SystemAPI.Query<RefRW<RECONDestructible>, RefRO<LocalTransform>>()
                          .WithEntityAccess())
@@ -24,6 +26,7 @@ namespace RECON.Entities
                 var prop = propRef.ValueRW;
                 var p = transform.ValueRO.Position;
                 var position = new Vector3(p.x, p.y, p.z);
+                visibleEntities.Add(entity);
                 var q = transform.ValueRO.Rotation.value;
                 var rotation = new Quaternion(q.x, q.y, q.z, q.w);
 
@@ -33,6 +36,8 @@ namespace RECON.Entities
                     prop.ClientHasPresentedDamage = true;
                     prop.ClientPresentedDamageSequence = prop.DamageSequence;
                     prop.ClientPresentedSequence = prop.DestructionSequence;
+                    RECONDestructibleVisualRegistry.PresentInitial(entity, prop.Kind,
+                        prop.DamageStage, prop.IsDestroyed, position, rotation, transform.ValueRO.Scale);
                     propRef.ValueRW = prop;
                     continue;
                 }
@@ -56,6 +61,7 @@ namespace RECON.Entities
                 }
                 propRef.ValueRW = prop;
             }
+            RECONDestructibleVisualRegistry.RemoveMissing(visibleEntities);
         }
     }
 }
