@@ -86,6 +86,7 @@ namespace RECON
         public byte AircraftPhase;
         public byte AircraftPlayerState;
         public byte RedeploymentFlowState;
+        public bool HasUsedSponsorRedeployment;
         public int AircraftPassSequence;
         public float AircraftAltitude;
         public float AircraftPassRemaining;
@@ -328,6 +329,7 @@ namespace RECON.Entities
                     AircraftPhase = matchState.AircraftPhase,
                     AircraftPlayerState = deployment.ValueRO.State,
                     RedeploymentFlowState = redeployment.ValueRO.FlowState,
+                    HasUsedSponsorRedeployment = redeployment.ValueRO.HasUsedSponsorRedeployment,
                     AircraftPassSequence = matchState.AircraftPassSequence,
                     AircraftAltitude = matchState.AircraftAltitude,
                     AircraftPassRemaining = matchState.AircraftPassRemaining,
