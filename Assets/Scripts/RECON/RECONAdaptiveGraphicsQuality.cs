@@ -122,7 +122,7 @@ namespace RECON
             if(Camera.main!=null)
             {
                 Camera.main.allowHDR=(int)tier>=(int)QualityTier.High;
-                Camera.main.allowMSAA=tier>=QualityTier.Balanced;
+                Camera.main.allowMSAA=(int)tier>=(int)QualityTier.Balanced;
             }
             Debug.Log("RECON graphics tier: "+tier+" ("+fps+" FPS target)");
         }
