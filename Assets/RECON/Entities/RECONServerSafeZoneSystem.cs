@@ -70,6 +70,7 @@ namespace RECON.Entities
                     runtime.SafeZoneActive = true;
                     runtime.SafeZoneShrinking = false;
                     runtime.SafeZonePhase = 0;
+                    runtime.SafeZoneTotalPhases = math.max(1, config.TotalPhases);
                     runtime.SafeZoneRadius = config.InitialRadius;
                     runtime.SafeZoneTargetRadius = config.InitialRadius;
                     runtime.SafeZoneWaitRemaining = config.InitialDelay;
