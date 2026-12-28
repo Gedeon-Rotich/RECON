@@ -111,3 +111,10 @@ PlayerPrefs is local-device recovery metadata, not an authoritative identity or 
 7. Test the flow on Android with process death and app-data clearing.
 
 The implementation is based on the Unity Multiplayer Services SDK reconnect contract: persist the session ID-to-type mapping, retrieve joined session IDs, and reconnect with `ReconnectSessionOptions`. It has not yet been compiled or exercised in the Unity Editor or on Android.
+
+
+### Same-process network recovery
+
+When the app remains open and connectivity returns, the bridge calls `ISession.ReconnectAsync()` on the existing session handle. A transition from `NotReachable` to a reachable network and returning to the foreground both trigger this path. The automatic attempt is throttled to avoid duplicate calls when Android emits both focus and pause callbacks. The lobby's reconnect control also works while a party is already open, allowing a manual retry.
+
+If the reconnect request fails, the bridge checks the authenticated player's joined-session list. It only discards the local session reference when the service confirms that membership no longer exists; if the membership query itself fails, the reference is retained for another retry. This is session-layer recovery only. It does not restore a dropped Netcode gameplay connection or rejoin an active match server; gameplay reconnection remains a separate recovery flow.
