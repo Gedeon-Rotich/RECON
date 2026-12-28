@@ -724,3 +724,8 @@ assert.match(cosmeticGhostRegistrySource, /SetPlayerVisualVisible[\\s\\S]*Trigge
   "Combat visuals must reuse the existing cosmetic Ghost proxy and weapon attachments");
 assert.match(combatVisualSystem, /if\\(!eventStates\\.TryGetValue[\\s\\S]*ShotSequence=weapon\\.ShotSequence/,
   "Newly observed Ghosts must baseline event counters rather than replay historical combat effects");
+
+assert.match(combatVisualSystem, /UpdateAfter\\(typeof\\(RECONCosmeticGhostPresentationSystem\\)\\)/,
+  "Combat effects must run after cosmetic proxies and weapon attachments are synchronized");
+assert.match(combatVisualRegistry, /!firstPerson\\|\\|weaponType<=0/,
+  "First-person viewmodels must remain hidden when the selected slot is empty");

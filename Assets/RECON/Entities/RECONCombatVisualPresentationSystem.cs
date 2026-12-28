@@ -10,6 +10,7 @@ namespace RECON.Entities
     /// Converts server-authored Ghost event sequences into client-only combat presentation.
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateAfter(typeof(RECONCosmeticGhostPresentationSystem))]
     public partial class RECONCombatVisualPresentationSystem : SystemBase
     {
         private struct EventState

@@ -78,7 +78,7 @@ namespace RECON
                 perspectiveController.CurrentView==CameraPerspectiveController.ViewMode.FirstPerson;
             if(cosmeticRegistry!=null)cosmeticRegistry.SetPlayerVisualVisible(entity,!firstPerson);
 
-            if(!isLocal||firstPersonWeaponSocket==null||!firstPerson)
+            if(!isLocal||firstPersonWeaponSocket==null||!firstPerson||weaponType<=0)
             {
                 if(view.firstPersonWeapon!=null)view.firstPersonWeapon.SetActive(false);
                 view.firstPerson=false;
