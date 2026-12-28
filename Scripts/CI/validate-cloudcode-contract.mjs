@@ -378,8 +378,9 @@ assert.match(aircraftSystem, /AircraftJump\.IsSet[\s\S]*deployment\.State = 2[\s
 assert.match(aircraftInput, /deploymentState\.State == 2[\s\S]*deploymentState\.State == 3[\s\S]*VerticalVelocity = -8\.5f/,
   "Predicted movement must simulate freefall and parachute descent");
 assert.match(aircraftCharacterInput, /aircraft\.State == 1[\s\S]*aircraft\.State == 2[\s\S]*aircraft\.State == 3[\s\S]*AirMaxSpeed = aircraft\.State == 2 \? 7f : 16f/,
-assert.match(aircraftCharacterInput, /aircraft\.State == 3[\s\S]*movementSettings\.Gravity[\s\S]*float3\.zero[\s\S]*body\.RelativeVelocity\.y = -8\.5f/,
   "Kinematic Character Controller players must receive boarding, freefall, and parachute movement settings");
+assert.match(aircraftCharacterInput, /aircraft\.State == 3[\s\S]*movementSettings\.Gravity[\s\S]*float3\.zero[\s\S]*body\.RelativeVelocity\.y = -8\.5f/,
+  "Parachute movement must hold a bounded terminal descent speed");
 assert.match(aircraftMobileInput, /PressAircraftJump\(\)[\s\S]*AircraftJumpPressed/,
   "Mobile UI must send an aircraft jump input event");
 assert.match(aircraftHud, /JUMP FROM AIRCRAFT[\s\S]*PARACHUTE OPEN[\s\S]*STEER TO LAND/,
