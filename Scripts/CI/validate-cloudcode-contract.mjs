@@ -314,11 +314,11 @@ assert.match(admissionBootstrap, /Server player Ghost or its baked RECONMatchCon
 
 const matchLifecycle = readFileSync(
   "Assets/RECON/Entities/RECONServerBattleRoyaleMatchSystem.cs", "utf8");
-assert.match(matchLifecycle, /registered > config\\.MaximumPlayers \\|\\| expectedPlayers > config\\.MaximumPlayers/,
+assert.match(matchLifecycle, /registered > config\.MaximumPlayers \|\| expectedPlayers > config\.MaximumPlayers/,
   "Server match lifecycle must fail closed if connected Ghosts or admitted roster exceed capacity");
-assert.match(matchLifecycle, /runtime\\.State = Completed;[\\s\\S]*runtime\\.WinnerNetworkId = 0;[\\s\\S]*invalidRosterStatus\\.State = 3/,
+assert.match(matchLifecycle, /runtime\.State = Completed;[\s\S]*runtime\.WinnerNetworkId = 0;[\s\S]*invalidRosterStatus\.State = 3/,
   "An over-capacity server population must abort without declaring a winner");
-assert.match(matchLifecycle, /for \\(int i = 0; i < entities\\.Length; i\\+\\+\\)\\s*runtimeLookup\\[entities\\[i\\]\\] = runtime;[\\s\\S]*return;/,
+assert.match(matchLifecycle, /for \(int i = 0; i < entities\.Length; i\+\+\)\s*runtimeLookup\[entities\[i\]\] = runtime;[\s\S]*return;/,
   "The aborted match state must be replicated to connected player Ghosts before the system exits");
 
 console.log("RECON Cloud Code, assignment, and party recovery contract checks passed.");
