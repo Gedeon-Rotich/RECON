@@ -92,7 +92,6 @@ namespace RECON
 
         private void LateUpdate()
         {
-            if(Input.GetKeyDown(KeyCode.V))TogglePerspective();
             if (!TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean,out Entity localPlayer))
                 return;
 

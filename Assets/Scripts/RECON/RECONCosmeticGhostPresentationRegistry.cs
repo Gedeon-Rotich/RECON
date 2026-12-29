@@ -29,6 +29,8 @@ namespace RECON
             public bool fpAiming, fpReloading;
             public int fpShotSequence, fpShotWeaponType, fpWeaponType;
             public bool hasFirstPersonAnimationState;
+            public Vector3 firstPersonLocalPosition;
+            public bool hasFirstPersonLocalPosition;
             public Renderer[] bodyRenderers=Array.Empty<Renderer>();
             public bool[] bodyRendererDefaults=Array.Empty<bool>();
             public bool firstPersonActive;
@@ -93,6 +95,9 @@ namespace RECON
         [SerializeField] private string firstPersonWeaponSwitchTrigger="WeaponSwitch";
         [SerializeField] private string firstPersonWeaponTypeParameter="WeaponType";
         [SerializeField] private string firstPersonShotWeaponTypeParameter="ShotWeaponType";
+        [Header("First-person presentation smoothing")]
+        [SerializeField,Min(0f)] private float firstPersonPositionSharpness=20f;
+        [SerializeField,Min(0f)] private float firstPersonRotationSharpness=20f;
         [SerializeField] private string weaponTypeParameter="WeaponType";
         [SerializeField] private string parachuteParameter="Parachute";
 
@@ -220,6 +225,7 @@ namespace RECON
             }
             string signature=instance.weaponSkinId+":"+instance.weaponType+":"+
                 instance.opticId+":"+instance.barrelId+":"+instance.magazineAttachmentId+":"+instance.gripId;
+            bool createdWeaponClone=false;
             if(instance.firstPersonWeapon==null||instance.firstPersonWeaponSignature!=signature)
             {
                 if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
@@ -230,12 +236,32 @@ namespace RECON
                 instance.firstPersonWeapon.name=instance.weapon.name+"_FirstPerson";
                 instance.firstPersonAnimator=instance.firstPersonWeapon.GetComponentInChildren<Animator>(true);
                 instance.hasFirstPersonAnimationState=false;
+                instance.hasFirstPersonLocalPosition=false;
                 instance.firstPersonWeaponSignature=signature;
+                createdWeaponClone=true;
             }
             instance.weapon.SetActive(false);
-            instance.firstPersonWeapon.transform.localPosition=aiming?aimLocalPosition:hipLocalPosition;
-            instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;
+            Vector3 desiredPosition=aiming?aimLocalPosition:hipLocalPosition;
+            if(!instance.hasFirstPersonLocalPosition)
+            {
+                instance.firstPersonLocalPosition=desiredPosition;
+                instance.hasFirstPersonLocalPosition=true;
+            }
+            else
+            {
+                float positionFactor=firstPersonPositionSharpness<=0f?1f:
+                    1f-Mathf.Exp(-firstPersonPositionSharpness*Time.deltaTime);
+                instance.firstPersonLocalPosition=Vector3.Lerp(instance.firstPersonLocalPosition,desiredPosition,positionFactor);
+            }
+            instance.firstPersonWeapon.transform.localPosition=instance.firstPersonLocalPosition;
+            float rotationFactor=firstPersonRotationSharpness<=0f?1f:
+                1f-Mathf.Exp(-firstPersonRotationSharpness*Time.deltaTime);
+            instance.firstPersonWeapon.transform.localRotation=Quaternion.Slerp(
+                instance.firstPersonWeapon.transform.localRotation,Quaternion.identity,rotationFactor);
             InitializeFirstPersonWeaponAnimator(instance);
+            if(createdWeaponClone&&instance.firstPersonAnimator!=null&&
+                instance.firstPersonAnimator.isActiveAndEnabled&&firstPersonWeaponSwitchHash!=0)
+                instance.firstPersonAnimator.SetTrigger(firstPersonWeaponSwitchHash);
         }
 
         public void SetPlayerVisualVisible(Entity player,bool visible)
@@ -451,6 +477,7 @@ namespace RECON
             instance.weapon=null;instance.firstPersonWeapon=null;instance.parachute=null;
             instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
             instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
+            instance.hasFirstPersonLocalPosition=false;
             instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
             instance.opticAttachment=null;instance.barrelAttachment=null;
             instance.magazineAttachment=null;instance.gripAttachment=null;
