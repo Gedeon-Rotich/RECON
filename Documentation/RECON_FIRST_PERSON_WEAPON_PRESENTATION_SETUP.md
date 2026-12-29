@@ -184,3 +184,16 @@ The vehicle controller exposes `SetHornHeld(bool held)` for a mobile HUD or vehi
 Collision audio is driven by `OnCollisionEnter` on the vehicle visual root. Assign a collision impact clip and tune the minimum/maximum relative impact speed and cooldown. The impact is positioned at the first collision contact and its volume scales with impact speed. Contacts whose surface normal has a sufficiently strong vertical component can also trigger the optional suspension-bump cue. This is a simple impact approximation, not a physical suspension simulation; it requires a non-kinematic Rigidbody and collision callbacks on the object carrying this component. Ensure the vehicle's collision layers and Rigidbody collision detection are configured in Unity.
 
 These additions remain client-side audio only. They do not apply damage, change vehicle handling, create horn gameplay effects, or replicate horn events to other players. For multiplayer horn audibility, the vehicle's network presentation layer must explicitly replicate a horn event and invoke this controller on relevant clients. Collision and suspension cues likewise need local collision contacts on each client. Assign licensed clips and validate collision callbacks, horn press/release/cancel behaviour and audio pooling in Unity; no Unity runtime test has been performed.
+
+
+### Vehicle damage, puncture and destruction audio
+
+Assign optional Engine Failure Loop, Tyre Puncture Loop and Vehicle Destroyed clips on `RECONVehicleAudioController`. The controller exposes presentation hooks for a future authoritative vehicle-state bridge:
+
+- `SetDamageState(float normalizedDamage)`: pass server-replicated damage from 0 (undamaged) to 1 (fully damaged). At or above Severe Damage Threshold, the optional failure loop fades in while the normal engine loop is attenuated. The failure loop pitch follows estimated speed.
+- `SetTyrePunctured(bool punctured)`: start or stop the optional puncture/flat-tyre rolling loop. Its volume scales with vehicle speed.
+- `PlayVehicleDestroyed()`: play the destruction one-shot once, stop engine/reverse/horn/failure/puncture loops, and prevent later damage/puncture updates from restarting them.
+
+These are audio presentation APIs only. They do not calculate damage, puncture tyres, disable vehicle physics, despawn a vehicle, or replicate state. Call them from the client vehicle presentation layer after it receives the server-authoritative damage/destruction state; do not invoke them from an untrusted local collision guess. The failure and puncture sounds are optional and remain silent when clips are unassigned. Tune Severe Damage Threshold, Engine Failure Volume and Puncture Volume per vehicle class.
+
+The destruction one-shot is played locally at the vehicle audio component's position. For multiplayer, clients need to receive the authoritative destroyed state and invoke the method on their local vehicle presentation. Assign licensed clips and validate damage transitions, puncture toggles, destruction idempotency and overlapping sound behavior in Unity. This source has not been compiled or runtime-tested in Unity.

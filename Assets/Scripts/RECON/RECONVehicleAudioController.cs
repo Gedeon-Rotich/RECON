@@ -19,6 +19,9 @@ namespace RECON
         [SerializeField] private AudioClip hornLoopClip;
         [SerializeField] private AudioClip collisionImpactClip;
         [SerializeField] private AudioClip suspensionBumpClip;
+        [SerializeField] private AudioClip engineFailureLoopClip;
+        [SerializeField] private AudioClip tyrePunctureLoopClip;
+        [SerializeField] private AudioClip vehicleDestroyedClip;
         [Tooltip("Optional rolling/tread loops indexed by the ground collider's Unity layer (0-31).")]
         [SerializeField] private AudioClip[] rollingSurfaceLoops = new AudioClip[32];
         [SerializeField] private LayerMask roadSurfaceMask = ~0;
@@ -42,6 +45,9 @@ namespace RECON
         [SerializeField, Min(0f)] private float maximumCollisionImpactSpeed = 22f;
         [SerializeField, Min(0.1f)] private float collisionAudioCooldown = 0.18f;
         [SerializeField, Min(0f)] private float suspensionBumpMinimumSpeed = 2.5f;
+        [SerializeField, Range(0f, 1f)] private float severeDamageThreshold = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float engineFailureVolume = 0.75f;
+        [SerializeField, Range(0f, 1f)] private float punctureVolume = 0.55f;
         [SerializeField, Range(0f, 1f)] private float rollingSurfaceVolume = 0.32f;
         [Header("Tyre Scrub")]
         [SerializeField, Min(0f)] private float minimumSkidSpeed = 5f;
@@ -60,6 +66,9 @@ namespace RECON
         private AudioSource hornSource;
         private AudioSource collisionSource;
         private AudioSource suspensionSource;
+        private AudioSource engineFailureSource;
+        private AudioSource tyrePunctureSource;
+        private AudioSource destructionSource;
         private AudioSource rollingSurfaceSource;
         private Vector3 previousPosition;
         private Vector3 estimatedVelocity;
@@ -72,6 +81,9 @@ namespace RECON
         private bool hornHeld;
         private float hornCooldownTimer;
         private float collisionCooldownTimer;
+        private float damage01;
+        private bool tyrePunctured;
+        private bool vehicleDestroyed;
 
         private void Awake()
         {
@@ -87,6 +99,9 @@ namespace RECON
             hornSource = CreateLoopSource("RECON Vehicle Horn", hornLoopClip);
             collisionSource = CreateOneShotSource("RECON Vehicle Collision");
             suspensionSource = CreateOneShotSource("RECON Vehicle Suspension");
+            engineFailureSource = CreateLoopSource("RECON Vehicle Engine Failure", engineFailureLoopClip);
+            tyrePunctureSource = CreateLoopSource("RECON Vehicle Tyre Puncture", tyrePunctureLoopClip);
+            destructionSource = CreateOneShotSource("RECON Vehicle Destruction");
         }
 
         private void OnEnable()
@@ -102,6 +117,9 @@ namespace RECON
             hornHeld = false;
             hornCooldownTimer = 0f;
             collisionCooldownTimer = 0f;
+            damage01 = 0f;
+            tyrePunctured = false;
+            vehicleDestroyed = false;
         }
 
         private void OnDisable()
@@ -115,6 +133,9 @@ namespace RECON
             if (hornSource != null) hornSource.Stop();
             if (collisionSource != null) collisionSource.Stop();
             if (suspensionSource != null) suspensionSource.Stop();
+            if (engineFailureSource != null) engineFailureSource.Stop();
+            if (tyrePunctureSource != null) tyrePunctureSource.Stop();
+            if (destructionSource != null) destructionSource.Stop();
         }
 
         /// <summary>Call with true while the horn control is held, false on release.</summary>
@@ -132,6 +153,36 @@ namespace RECON
                 hornSource.Stop();
             }
             hornHeld = held;
+        }
+
+        /// <summary>Apply replicated/server-authoritative normalized vehicle damage for local audio presentation.</summary>
+        public void SetDamageState(float normalizedDamage)
+        {
+            if (vehicleDestroyed) return;
+            damage01 = Mathf.Clamp01(normalizedDamage);
+        }
+
+        /// <summary>Call when authoritative vehicle state reports a punctured tyre.</summary>
+        public void SetTyrePunctured(bool punctured)
+        {
+            if (vehicleDestroyed) return;
+            tyrePunctured = punctured;
+            if (!punctured && tyrePunctureSource != null)
+                tyrePunctureSource.Stop();
+        }
+
+        /// <summary>Play once when authoritative vehicle state reports destruction.</summary>
+        public void PlayVehicleDestroyed()
+        {
+            if (vehicleDestroyed) return;
+            vehicleDestroyed = true;
+            if (engineSource != null) engineSource.Stop();
+            if (reverseEngineSource != null) reverseEngineSource.Stop();
+            if (hornSource != null) hornSource.Stop();
+            if (engineFailureSource != null) engineFailureSource.Stop();
+            if (tyrePunctureSource != null) tyrePunctureSource.Stop();
+            if (destructionSource != null && vehicleDestroyedClip != null)
+                destructionSource.PlayOneShot(vehicleDestroyedClip);
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -207,6 +258,7 @@ namespace RECON
         {
             float deltaTime = Time.deltaTime;
             if (deltaTime <= 0f) return;
+            if (vehicleDestroyed) return;
             if (hornCooldownTimer > 0f) hornCooldownTimer -= deltaTime;
             if (collisionCooldownTimer > 0f) collisionCooldownTimer -= deltaTime;
 
@@ -230,9 +282,22 @@ namespace RECON
 
         private void UpdateEngineAudio()
         {
-            if (engineSource == null || engineSource.clip == null) return;
-
+            if (vehicleDestroyed) return;
             float speed01 = Mathf.Clamp01(smoothedSpeed / Mathf.Max(1f, maximumSpeed));
+            bool severeDamage = damage01 >= severeDamageThreshold;
+            if (engineFailureSource != null && engineFailureSource.clip != null)
+            {
+                float failureBlend = severeDamage
+                    ? Mathf.InverseLerp(severeDamageThreshold, 1f, damage01)
+                    : 0f;
+                engineFailureSource.volume = failureBlend * engineFailureVolume;
+                engineFailureSource.pitch = Mathf.Lerp(0.9f, 1.08f, speed01);
+                if (failureBlend > 0.01f && !engineFailureSource.isPlaying)
+                    engineFailureSource.Play();
+                else if (failureBlend <= 0.01f && engineFailureSource.isPlaying)
+                    engineFailureSource.Stop();
+            }
+            if (engineSource == null || engineSource.clip == null) return;
             float acceleration01 = Mathf.Clamp(
                 smoothedAcceleration / Mathf.Max(0.1f, accelerationForMaximumPitch), -1f, 1f);
             float targetPitch = idlePitch + speed01 * speedPitchRange +
@@ -241,7 +306,8 @@ namespace RECON
                 Mathf.Clamp(targetPitch, 0.1f, 3f),
                 1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
 
-            float targetVolume = idleVolume + speed01 * movingVolumeBoost;
+            float damageAttenuation = Mathf.Lerp(1f, 0.28f, damage01);
+            float targetVolume = (idleVolume + speed01 * movingVolumeBoost) * damageAttenuation;
             engineSource.volume = Mathf.Lerp(engineSource.volume,
                 Mathf.Clamp01(targetVolume),
                 1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
@@ -348,6 +414,18 @@ namespace RECON
             float targetVolume = skid01 * maximumTyreScrubVolume;
             tyreSource.volume = Mathf.Lerp(tyreSource.volume, targetVolume,
                 1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
+            if (tyrePunctureSource != null && tyrePunctureSource.clip != null && !vehicleDestroyed)
+            {
+                float punctureTarget = tyrePunctured
+                    ? Mathf.Clamp01(smoothedSpeed / Mathf.Max(1f, maximumSpeed * 0.35f)) * punctureVolume
+                    : 0f;
+                tyrePunctureSource.volume = Mathf.Lerp(tyrePunctureSource.volume, punctureTarget,
+                    1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
+                if (punctureTarget > 0.01f && !tyrePunctureSource.isPlaying)
+                    tyrePunctureSource.Play();
+                else if (punctureTarget <= 0.01f && tyrePunctureSource.isPlaying)
+                    tyrePunctureSource.Stop();
+            }
             tyreSource.pitch = Mathf.Lerp(0.9f, 1.12f, skid01);
         }
     }
