@@ -26,6 +26,11 @@ namespace RECON
         [SerializeField, Min(0f)] private float leanCameraOffset = 0.22f;
         [SerializeField, Min(0f)] private float leanSharpness = 12f;
 
+        [Header("View Mode")]
+        [SerializeField] private bool startInFirstPerson;
+        [SerializeField] private Vector3 firstPersonHipWeaponOffset = new Vector3(0.22f,-0.22f,0.48f);
+        [SerializeField] private Vector3 firstPersonAimWeaponOffset = new Vector3(0.12f,-0.16f,0.42f);
+
         [Header("Third Person")]
         [SerializeField, Min(0.2f)] private float followDistance = 3.6f;
         [SerializeField] private Vector2 shoulderOffset = new Vector2(0.38f, 0.08f);
@@ -61,6 +66,8 @@ namespace RECON
         private float visualRecoilYaw;
         private float currentLean;
         private float currentCameraHeight;
+        private bool firstPerson;
+        private RECONCosmeticGhostPresentationRegistry presentationRegistry;
 
         private void OnEnable()
         {
@@ -80,11 +87,12 @@ namespace RECON
             currentFov = thirdPersonFov;
             currentCameraHeight = cameraHeight;
             targetCamera.fieldOfView = currentFov;
+            firstPerson=startInFirstPerson;
         }
 
         private void LateUpdate()
         {
-            if (!TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean))
+            if (!TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean,out Entity localPlayer))
                 return;
 
             // The ECS movement system owns body yaw. The camera owns only pitch.
@@ -130,11 +138,11 @@ namespace RECON
             pivot += Quaternion.Euler(0f, yaw, 0f) * Vector3.right *
                 (currentLean * leanCameraOffset);
             Vector3 localOffset = new Vector3(offset.x, offset.y, -desiredDistance);
-            Vector3 desiredPosition = pivot + orbitRotation * localOffset;
+            Vector3 desiredPosition = firstPerson ? pivot : pivot + orbitRotation * localOffset;
 
             Vector3 toCamera = desiredPosition - pivot;
             float unobstructedDistance = toCamera.magnitude;
-            if (unobstructedDistance > 0.001f &&
+            if (!firstPerson && unobstructedDistance > 0.001f &&
                 Physics.SphereCast(
                     pivot,
                     collisionRadius,
@@ -154,7 +162,7 @@ namespace RECON
 
             // Pull inward immediately when an obstruction is detected; smooth only the
             // return to the preferred orbit distance so the camera cannot visibly lag through a wall.
-            if (unobstructedDistance > 0.001f &&
+            if (!firstPerson && unobstructedDistance > 0.001f &&
                 Physics.SphereCast(pivot, collisionRadius, toCamera / unobstructedDistance,
                     out RaycastHit safetyHit, unobstructedDistance, collisionMask,
                     QueryTriggerInteraction.Ignore))
@@ -176,6 +184,11 @@ namespace RECON
 
             currentFov = Mathf.Lerp(currentFov, desiredFov, rotationFactor);
             targetCamera.fieldOfView = currentFov;
+            if(presentationRegistry==null)
+                presentationRegistry=FindFirstObjectByType<RECONCosmeticGhostPresentationRegistry>();
+            if(presentationRegistry!=null)
+                presentationRegistry.SetFirstPersonPresentation(localPlayer,firstPerson,transform,
+                    firstPersonHipWeaponOffset,firstPersonAimWeaponOffset,aiming);
         }
 
         private float GetSharpnessFactor(float sharpness)
@@ -185,9 +198,20 @@ namespace RECON
                 : 1f - Mathf.Exp(-sharpness * Time.deltaTime);
         }
 
-        private bool TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean)
+        public void TogglePerspective()=>SetFirstPerson(!firstPerson);
+        public void SetFirstPerson(bool enabled)
+        {
+            firstPerson=enabled;
+            if(!firstPerson&&presentationRegistry!=null&&localPlayerEntity!=Entity.Null)
+                presentationRegistry.SetFirstPersonPresentation(localPlayerEntity,false,transform,
+                    firstPersonHipWeaponOffset,firstPersonAimWeaponOffset,false);
+        }
+        public bool IsFirstPerson=>firstPerson;
+
+        private bool TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching, out sbyte validatedLean,out Entity resolvedEntity)
         {
             playerTransform = default;
+            resolvedEntity=Entity.Null;
             isCrouching = false;
             validatedLean = 0;
             World world = World.DefaultGameObjectInjectionWorld;
@@ -227,6 +251,7 @@ namespace RECON
             if (!entityManager.HasComponent<LocalTransform>(localPlayerEntity))
                 return false;
 
+            resolvedEntity=localPlayerEntity;
             playerTransform = entityManager.GetComponentData<LocalTransform>(localPlayerEntity);
             if (entityManager.HasComponent<RECON.Entities.RECONPlayerMovementState>(localPlayerEntity))
             {
@@ -243,6 +268,9 @@ namespace RECON
             if (queryCreated && cachedWorld != null && cachedWorld.IsCreated)
                 localPlayerQuery.Dispose();
 
+            if(presentationRegistry!=null&&localPlayerEntity!=Entity.Null)
+                presentationRegistry.SetFirstPersonPresentation(localPlayerEntity,false,transform,
+                    firstPersonHipWeaponOffset,firstPersonAimWeaponOffset,false);
             queryCreated = false;
             cachedWorld = null;
             localPlayerEntity = Entity.Null;

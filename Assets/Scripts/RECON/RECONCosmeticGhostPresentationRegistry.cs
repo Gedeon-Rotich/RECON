@@ -24,7 +24,10 @@ namespace RECON
 
         private sealed class Instance
         {
-            public GameObject root, model, weapon, parachute;
+            public GameObject root, model, weapon, parachute, firstPersonWeapon;
+            public Renderer[] bodyRenderers=Array.Empty<Renderer>();
+            public bool firstPersonActive;
+            public string firstPersonWeaponSignature=string.Empty;
             public GameObject opticAttachment, barrelAttachment, magazineAttachment, gripAttachment;
             public int opticId=int.MinValue, barrelId=int.MinValue, magazineAttachmentId=int.MinValue, gripId=int.MinValue;
             public Animator animator;
@@ -118,6 +121,8 @@ namespace RECON
                 instance.model=Instantiate(operatorPrefab,instance.root.transform,false);
                 instance.model.name=operatorPrefab.name;
                 instance.animator=instance.model.GetComponentInChildren<Animator>(true);
+                instance.bodyRenderers=instance.model.GetComponentsInChildren<Renderer>(true);
+                instance.firstPersonActive=false;
                 instance.operatorId=operatorSkinId;
                 ResetAttachments(instance);
             }
@@ -159,6 +164,44 @@ namespace RECON
         public Transform GetWeaponVisualRoot(Entity player)
             => instances.TryGetValue(player,out var instance)&&instance.weapon!=null
                 ? instance.weapon.transform : null;
+
+        /// <summary>Switches the locally owned visual to a camera-mounted weapon clone without changing gameplay state.</summary>
+        public void SetFirstPersonPresentation(Entity player,bool enabled,Transform cameraTransform,
+            Vector3 hipLocalPosition,Vector3 aimLocalPosition,bool aiming)
+        {
+            if(!instances.TryGetValue(player,out var instance)||instance.model==null)return;
+            if(instance.firstPersonActive!=enabled)
+            {
+                instance.firstPersonActive=enabled;
+                foreach(var renderer in instance.bodyRenderers)
+                    if(renderer!=null)renderer.enabled=!enabled;
+                if(!enabled)
+                {
+                    if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
+                    instance.firstPersonWeapon=null;
+                    instance.firstPersonWeaponSignature=string.Empty;
+                }
+            }
+            if(!enabled||cameraTransform==null)return;
+            if(instance.weapon==null)
+            {
+                if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
+                instance.firstPersonWeapon=null;
+                return;
+            }
+            instance.weapon.SetActive(false);
+            string signature=instance.weaponSkinId+":"+instance.weaponType+":"+
+                instance.opticId+":"+instance.barrelId+":"+instance.magazineAttachmentId+":"+instance.gripId;
+            if(instance.firstPersonWeapon==null||instance.firstPersonWeaponSignature!=signature)
+            {
+                if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
+                instance.firstPersonWeapon=Instantiate(instance.weapon,cameraTransform,false);
+                instance.firstPersonWeapon.name=instance.weapon.name+"_FirstPerson";
+                instance.firstPersonWeaponSignature=signature;
+            }
+            instance.firstPersonWeapon.transform.localPosition=aiming?aimLocalPosition:hipLocalPosition;
+            instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;
+        }
 
         public void SetPlayerVisualVisible(Entity player,bool visible)
         {
@@ -319,12 +362,14 @@ namespace RECON
         private static void ResetAttachments(Instance instance)
         {
             if(instance.weapon!=null)Destroy(instance.weapon);
+            if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
             if(instance.parachute!=null)Destroy(instance.parachute);
             if(instance.opticAttachment!=null)Destroy(instance.opticAttachment);
             if(instance.barrelAttachment!=null)Destroy(instance.barrelAttachment);
             if(instance.magazineAttachment!=null)Destroy(instance.magazineAttachment);
             if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
-            instance.weapon=null;instance.parachute=null;
+            instance.weapon=null;instance.firstPersonWeapon=null;instance.parachute=null;
+            instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
             instance.opticAttachment=null;instance.barrelAttachment=null;
             instance.magazineAttachment=null;instance.gripAttachment=null;
             instance.opticId=instance.barrelId=instance.magazineAttachmentId=instance.gripId=int.MinValue;
@@ -332,7 +377,7 @@ namespace RECON
             instance.parachuteId=int.MinValue;instance.parachuteVisible=false;
         }
         private void Remove(Entity player)
-        {if(!instances.TryGetValue(player,out var instance))return;if(instance.root!=null)Destroy(instance.root);instances.Remove(player);}
+        {if(!instances.TryGetValue(player,out var instance))return;if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);if(instance.root!=null)Destroy(instance.root);instances.Remove(player);}
         private void OnDestroy()=>ClearAll();
     }
 }
