@@ -47,6 +47,9 @@ namespace RECON.Entities
                 input.ValueRW.StanceToggle = default;
                 if (RECON.MobileInput.StanceTogglePressed || Input.GetKeyDown(KeyCode.C))
                     input.ValueRW.StanceToggle.Set();
+                input.ValueRW.VehicleInteract = default;
+                if (RECON.MobileInput.VehicleInteractPressed || Input.GetKeyDown(KeyCode.V))
+                    input.ValueRW.VehicleInteract.Set();
                 input.ValueRW.AircraftJump = default;
                 if (RECON.MobileInput.AircraftJumpPressed || Input.GetKeyDown(KeyCode.J))
                     input.ValueRW.AircraftJump.Set();
