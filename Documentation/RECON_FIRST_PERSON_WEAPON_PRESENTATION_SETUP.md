@@ -126,6 +126,14 @@ The emitter can use separate far-field report clips for each weapon category (ar
 
 Grenade explosion presentation uses the same distance-tier approach. At or beyond Explosion Far Field Start, the optional Explosion Distant Clip is selected (or the normal explosion clip is used as fallback) with its own maximum range and volume scale. VFX still spawn at the replicated detonation position; no extra far-distance VFX are created. Far-field audio is only possible for shooter/grenade Ghost events that the client actually receives through Netcode relevancy, so this does not create a global event broadcast or guarantee hearing shots from entities outside replication scope. The tier selection and source playback are local presentation only.
 
+## Directional 3D positioning and moving aircraft audio
+
+World-event pool voices are configured as fully 3D sources with zero stereo spread, allowing Unity's AudioListener/spatializer to place gunfire, impacts and explosions around the listener instead of widening them into an artificial stereo wash. Keep one active AudioListener on the local camera and use headphones or stereo speakers when evaluating direction. Actual spatial quality depends on the project's Unity audio settings, platform output and authored clip mix.
+
+The supply-aircraft flyover voice now follows the replicated aircraft Ghost position on each client presentation update while its one-shot clip is playing. The initial event starts the voice; subsequent Ghost transform updates move the source so the flyover pans across the sound field instead of remaining at the aircraft's spawn point. Doppler remains disabled to avoid unstable pitch changes from network-interpolated motion. The audio voice is still a one-shot with its authored clip length; it is not a continuously looping engine bed. If the Ghost leaves relevancy, the source remains at its last observed position until that one-shot ends.
+
+This is local audio presentation only. It does not change aircraft movement, replication, supply-drop timing or gameplay. Validate direction and moving-source continuity with a moving aircraft Ghost and multiple clients; Unity runtime and device testing have not yet been performed.
+
 Tune the two start distances, maximum ranges and volume scales against authored clips. The source pool remains bounded and reuses voices; in heavy firefights some sounds may be replaced when all pooled sources are busy. Assign properly licensed near/far clips and validate event relevancy, distance falloff, voice contention and 100-player load in Unity. This source change has not been compiled or run in Unity.
 
 Assign real licensed audio clips in the Inspector. No commercial weapon recordings or sound assets are bundled by this source change. Test indoor/outdoor transitions, occlusion, overlapping gunfire and reload completion with multiple clients; the system has not yet been compiled or run in Unity.

@@ -21,13 +21,19 @@ namespace RECON.Entities
                      SystemAPI.Query<RefRW<RECONSupplyAircraft>, RefRO<LocalTransform>>())
             {
                 var aircraft = aircraftRef.ValueRW;
-                if (aircraft.ClientPresentedFlyoverAudio)
-                    continue;
-
-                aircraft.ClientPresentedFlyoverAudio = true;
-                aircraftRef.ValueRW = aircraft;
                 var position = transform.ValueRO.Position;
-                RECONWorldAudioEmitter.PlaySupplyAircraftAt(new Vector3(position.x, position.y, position.z));
+                Vector3 worldPosition = new Vector3(position.x, position.y, position.z);
+                if (!aircraft.ClientPresentedFlyoverAudio)
+                {
+                    aircraft.ClientPresentedFlyoverAudio = true;
+                    aircraftRef.ValueRW = aircraft;
+                    RECONWorldAudioEmitter.PlaySupplyAircraftAt(worldPosition);
+                }
+                else
+                {
+                    // Keep the one-shot flyover voice spatially attached as the Ghost moves.
+                    RECONWorldAudioEmitter.UpdateSupplyAircraftAudioAt(worldPosition);
+                }
             }
 
             foreach (var (dropRef, transform) in

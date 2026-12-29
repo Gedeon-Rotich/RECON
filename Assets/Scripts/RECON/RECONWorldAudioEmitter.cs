@@ -117,6 +117,7 @@ namespace RECON
 
         private AudioSource[] sources;
         private AudioLowPassFilter[] lowPassFilters;
+        private AudioSource supplyAircraftAudioSource;
         private int nextSource;
         private static RECONWorldAudioEmitter instance;
 
@@ -146,6 +147,8 @@ namespace RECON
                 source.playOnAwake = false;
                 source.loop = false;
                 source.spatialBlend = 1f;
+                source.spread = 0f;
+                source.panStereo = 0f;
                 source.rolloffMode = AudioRolloffMode.Custom;
                 source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, distanceVolumeCurve);
                 source.minDistance = Mathf.Max(0f, minimumDistance);
@@ -321,18 +324,31 @@ namespace RECON
         public static void PlaySupplyAircraftAt(Vector3 worldPosition)
         {
             if (instance == null || instance.supplyAircraftFlyoverClip == null) return;
+            if (instance.supplyAircraftAudioSource != null)
+                Destroy(instance.supplyAircraftAudioSource.gameObject);
+
             var audioObject = new GameObject("RECON Supply Aircraft Audio");
             audioObject.transform.position = worldPosition;
             var source = audioObject.AddComponent<AudioSource>();
             source.clip = instance.supplyAircraftFlyoverClip;
             source.spatialBlend = 1f;
+            source.spread = 0f;
+            source.panStereo = 0f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 35f;
             source.maxDistance = Mathf.Max(100f, instance.supplyAircraftAudioDistance);
             source.dopplerLevel = 0f;
             source.volume = instance.volume;
             source.Play();
+            instance.supplyAircraftAudioSource = source;
             Destroy(audioObject, source.clip.length + 0.25f);
+        }
+
+        /// <summary>Moves the active supply-aircraft audio source with its replicated Ghost.</summary>
+        public static void UpdateSupplyAircraftAudioAt(Vector3 worldPosition)
+        {
+            if (instance == null || instance.supplyAircraftAudioSource == null) return;
+            instance.supplyAircraftAudioSource.transform.position = worldPosition;
         }
 
         /// <summary>Plays a local opening cue and optional animated lid overlay when a server Ghost enters opening state.</summary>
