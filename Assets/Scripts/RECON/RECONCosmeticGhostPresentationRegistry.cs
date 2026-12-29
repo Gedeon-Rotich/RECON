@@ -15,10 +15,18 @@ namespace RECON
             public int weaponType; // 0 = any
             public GameObject visualPrefab;
         }
+        [Serializable] public sealed class AttachmentBinding
+        {
+            public string itemId;
+            public int weaponType; // 0 = any weapon category
+            public GameObject visualPrefab;
+        }
 
         private sealed class Instance
         {
             public GameObject root, model, weapon, parachute;
+            public GameObject opticAttachment, barrelAttachment, magazineAttachment, gripAttachment;
+            public int opticId=int.MinValue, barrelId=int.MinValue, magazineAttachmentId=int.MinValue, gripId=int.MinValue;
             public Animator animator;
             public int operatorId=int.MinValue, weaponSkinId=int.MinValue, weaponType=int.MinValue, parachuteId=int.MinValue;
             public bool parachuteVisible;
@@ -41,6 +49,15 @@ namespace RECON
         [SerializeField] private string weaponSocketPath="Rig/RightHand/WeaponSocket";
         [SerializeField] private GameObject defaultWeaponPrefab;
         [SerializeField] private Binding[] weaponSkins=Array.Empty<Binding>();
+        [Header("Weapon attachment bindings")]
+        [SerializeField] private string opticSocketPath="AttachmentSockets/Optic";
+        [SerializeField] private string barrelSocketPath="AttachmentSockets/Barrel";
+        [SerializeField] private string magazineSocketPath="AttachmentSockets/Magazine";
+        [SerializeField] private string gripSocketPath="AttachmentSockets/Grip";
+        [SerializeField] private AttachmentBinding[] optics=Array.Empty<AttachmentBinding>();
+        [SerializeField] private AttachmentBinding[] barrels=Array.Empty<AttachmentBinding>();
+        [SerializeField] private AttachmentBinding[] magazineAttachments=Array.Empty<AttachmentBinding>();
+        [SerializeField] private AttachmentBinding[] grips=Array.Empty<AttachmentBinding>();
         [Header("Parachute")]
         [SerializeField] private string parachuteSocketPath="Rig/ParachuteSocket";
         [SerializeField] private GameObject defaultParachutePrefab;
@@ -81,7 +98,8 @@ namespace RECON
             parachuteHash=Hash(parachuteParameter);
         }
 
-        public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,int parachuteId,
+        public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,
+            int opticId,int barrelId,int magazineAttachmentId,int gripId,int parachuteId,
             bool parachuteVisible,bool crouched,bool grounded,bool aiming,bool reloading,int shotSequence,int shotWeaponType,
             float verticalSpeed,bool inCover,int coverTransitionSequence,float3 position,quaternion rotation,float scale)
         {
@@ -131,6 +149,7 @@ namespace RECON
                 verticalSpeed,grounded,crouched,aiming,reloading,shotSequence,shotWeaponType,weaponType,parachuteVisible,
                 inCover,coverTransitionSequence);
             SyncWeapon(instance,weaponSkinId,weaponType);
+            SyncWeaponAttachments(instance,opticId,barrelId,magazineAttachmentId,gripId,weaponType);
             SyncParachute(instance,parachuteId,parachuteVisible);
         }
 
@@ -225,6 +244,49 @@ namespace RECON
             var socket=FindSocket(instance.model.transform,weaponSocketPath);
             if(prefab!=null&&socket!=null)instance.weapon=Instantiate(prefab,socket,false);
         }
+        private void SyncWeaponAttachments(Instance instance,int opticId,int barrelId,int magazineId,int gripId,int weaponType)
+        {
+            if(instance.weapon==null)
+            {
+                ClearAttachment(ref instance.opticAttachment,ref instance.opticId,0);
+                ClearAttachment(ref instance.barrelAttachment,ref instance.barrelId,0);
+                ClearAttachment(ref instance.magazineAttachment,ref instance.magazineAttachmentId,0);
+                ClearAttachment(ref instance.gripAttachment,ref instance.gripId,0);
+                return;
+            }
+            SyncAttachment(instance.weapon.transform,ref instance.opticAttachment,ref instance.opticId,
+                optics,opticId,weaponType,opticSocketPath);
+            SyncAttachment(instance.weapon.transform,ref instance.barrelAttachment,ref instance.barrelId,
+                barrels,barrelId,weaponType,barrelSocketPath);
+            SyncAttachment(instance.weapon.transform,ref instance.magazineAttachment,ref instance.magazineAttachmentId,
+                magazineAttachments,magazineId,weaponType,magazineSocketPath);
+            SyncAttachment(instance.weapon.transform,ref instance.gripAttachment,ref instance.gripId,
+                grips,gripId,weaponType,gripSocketPath);
+        }
+        private static void SyncAttachment(Transform weaponRoot,ref GameObject current,ref int currentId,
+            AttachmentBinding[] bindings,int itemId,int weaponType,string socketPath)
+        {
+            if(currentId==itemId&&current!=null)return;
+            if(current!=null)Destroy(current);
+            current=null;currentId=itemId;
+            if(itemId==0||weaponRoot==null)return;
+            var prefab=ResolveAttachment(bindings,itemId,weaponType);
+            var socket=FindSocket(weaponRoot,socketPath);
+            if(prefab!=null&&socket!=null)current=Instantiate(prefab,socket,false);
+        }
+        private static void ClearAttachment(ref GameObject current,ref int currentId,int nextId)
+        {
+            if(current!=null)Destroy(current);
+            current=null;currentId=nextId;
+        }
+        private static GameObject ResolveAttachment(AttachmentBinding[] bindings,int id,int weaponType)
+        {
+            if(id==0||bindings==null)return null;
+            foreach(var binding in bindings)
+                if(binding!=null&&binding.visualPrefab!=null&&RECON.Entities.RECONCosmeticId.Hash(binding.itemId)==id&&
+                    (binding.weaponType==0||binding.weaponType==weaponType))return binding.visualPrefab;
+            return null;
+        }
         private void SyncParachute(Instance instance,int cosmeticId,bool visible)
         {
             if(instance.parachuteId==cosmeticId&&instance.parachuteVisible==visible&&(instance.parachute!=null||!visible))return;
@@ -250,7 +312,14 @@ namespace RECON
         {
             if(instance.weapon!=null)Destroy(instance.weapon);
             if(instance.parachute!=null)Destroy(instance.parachute);
+            if(instance.opticAttachment!=null)Destroy(instance.opticAttachment);
+            if(instance.barrelAttachment!=null)Destroy(instance.barrelAttachment);
+            if(instance.magazineAttachment!=null)Destroy(instance.magazineAttachment);
+            if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
             instance.weapon=null;instance.parachute=null;
+            instance.opticAttachment=null;instance.barrelAttachment=null;
+            instance.magazineAttachment=null;instance.gripAttachment=null;
+            instance.opticId=instance.barrelId=instance.magazineAttachmentId=instance.gripId=int.MinValue;
             instance.weaponSkinId=int.MinValue;instance.weaponType=int.MinValue;
             instance.parachuteId=int.MinValue;instance.parachuteVisible=false;
         }

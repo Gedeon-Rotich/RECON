@@ -43,15 +43,29 @@ namespace RECON.Entities
                     ? EntityManager.GetComponentData<RECONAircraftPlayerState>(entity)
                     : default;
                 int weaponType=SelectedWeaponType(inventory);
+                int opticId=SelectedAttachment(inventory,inventory.SelectedSlot,1);
+                int barrelId=SelectedAttachment(inventory,inventory.SelectedSlot,2);
+                int magazineAttachmentId=SelectedAttachment(inventory,inventory.SelectedSlot,3);
+                int gripId=SelectedAttachment(inventory,inventory.SelectedSlot,4);
                 bool parachuteVisible=aircraft.State==3;
                 livePlayers.Add(entity);
                 registry.Synchronize(entity,cosmetics.OperatorSkinId,cosmetics.WeaponSkinId,weaponType,
-                    cosmetics.ParachuteId,parachuteVisible,movement.IsCrouching,movement.IsGrounded,
+                    opticId,barrelId,magazineAttachmentId,gripId,cosmetics.ParachuteId,parachuteVisible,movement.IsCrouching,movement.IsGrounded,
                     weapon.IsAiming,weapon.IsReloading,weapon.ShotSequence,weapon.ShotWeaponType,
                     movement.VerticalVelocity,movement.IsInCover,movement.CoverTransitionSequence,
                     transform.Position,transform.Rotation,transform.Scale);
             }
             registry.RemoveMissing(livePlayers);
+        }
+        private static int SelectedAttachment(RECONWeaponInventory inventory,int slot,int category)
+        {
+            if(slot==0)
+                return category==1?inventory.Slot0Optic:category==2?inventory.Slot0Barrel:category==3?inventory.Slot0AttachmentMagazine:inventory.Slot0Grip;
+            if(slot==1)
+                return category==1?inventory.Slot1Optic:category==2?inventory.Slot1Barrel:category==3?inventory.Slot1AttachmentMagazine:inventory.Slot1Grip;
+            if(slot==2)
+                return category==1?inventory.Slot2Optic:category==2?inventory.Slot2Barrel:category==3?inventory.Slot2AttachmentMagazine:inventory.Slot2Grip;
+            return 0;
         }
         private static int SelectedWeaponType(RECONWeaponInventory inventory)
         {
