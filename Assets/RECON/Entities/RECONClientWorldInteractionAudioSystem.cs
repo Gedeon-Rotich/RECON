@@ -19,8 +19,8 @@ namespace RECON.Entities
 
         public void OnCreate(ref SystemState state)
         {
-            doorStates = new NativeParallelHashMap<Entity, bool>(64, Allocator.Persistent);
-            lootPositions = new NativeParallelHashMap<Entity, float3>(256, Allocator.Persistent);
+            doorStates = new NativeParallelHashMap<Entity, bool>(2048, Allocator.Persistent);
+            lootPositions = new NativeParallelHashMap<Entity, float3>(8192, Allocator.Persistent);
         }
 
         public void OnDestroy(ref SystemState state)
@@ -31,7 +31,7 @@ namespace RECON.Entities
 
         public void OnUpdate(ref SystemState state)
         {
-            var seenDoors = new NativeParallelHashSet<Entity>(64, Allocator.Temp);
+            var seenDoors = new NativeParallelHashSet<Entity>(2048, Allocator.Temp);
             foreach (var (door, transform, entity) in
                 SystemAPI.Query<RefRO<RECONDestructible>, RefRO<LocalTransform>>()
                     .WithEntityAccess())
@@ -59,7 +59,7 @@ namespace RECON.Entities
             doorKeys.Dispose();
             seenDoors.Dispose();
 
-            var seenLoot = new NativeParallelHashSet<Entity>(256, Allocator.Temp);
+            var seenLoot = new NativeParallelHashSet<Entity>(8192, Allocator.Temp);
             foreach (var (transform, entity) in
                 SystemAPI.Query<RefRO<LocalTransform>>().WithAll<RECONLootItem>().WithEntityAccess())
             {
