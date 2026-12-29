@@ -4,6 +4,10 @@ The local ECS camera now supports first-person and third-person modes. Press **V
 
 In first person, the camera moves to the player's configured camera height (including crouch drop), hides the local operator renderers and hand-mounted weapon, and displays a camera-mounted clone of the currently equipped weapon. The clone includes the selected weapon's optic, barrel, magazine attachment and grip visuals. Returning to third person restores the operator renderers and hand-mounted weapon and destroys the clone. The camera-mounted clone can also drive its own Animator from replicated weapon state.
 
+## First-person arms and hands rig
+
+Assign a dedicated arms-and-hands prefab to `First Person Arms Prefab` on `RECONCosmeticGhostPresentationRegistry`. The prefab is instantiated as a child of the active camera, independently of the third-person operator model, and is destroyed when returning to third person. Tune `First Person Arms Local Position` and `First Person Arms Local Euler` to align wrists and hands with the camera and weapon. Its Animator receives `Aiming` and `Reloading` bools plus `Fire`, `Recoil` and `WeaponSwitch` triggers (parameter names are configurable). Keep the arms rig presentation-only: no gameplay colliders, Ghost components, or gameplay scripts. Author the arm meshes, hand poses, weapon grips and animation clips in the prefab; this source provides runtime mounting and state synchronization, not the art assets.
+
 ## First-person weapon Animator setup
 
 If a weapon prefab contains an Animator, the registry automatically uses the Animator on the camera-mounted clone. Configure these parameters on that Animator Controller (parameter names are configurable on `RECONCosmeticGhostPresentationRegistry`):
@@ -30,7 +34,7 @@ Weapon pivots should point down local +Z. Calibrate weapon pivot, sight line, op
 
 ## Boundaries and validation
 
-- This reuses the weapon visual mesh; it is not a dedicated first-person arms rig or bespoke first-person animation set.
+- A dedicated first-person arms rig is supported through an Inspector-assigned prefab, but no arms mesh, hand model, rigging or animation clips are bundled in source.
 - ADS FOV still uses the selected optic category. Exact optic-glass/reticle alignment requires per-weapon calibration.
 - The first-person clone is presentation-only. Server-authoritative firing, hit detection, muzzle origin, damage and recoil are unchanged.
 - Verify V and mobile UI toggle, renderer restoration, weapon swaps, attachment swaps, reload/fire animation, crouch and ADS with two clients. Add a mobile HUD button wired to `TogglePerspective()`; this source exposes the API but does not add a button automatically.
