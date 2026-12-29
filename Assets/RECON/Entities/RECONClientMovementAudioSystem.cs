@@ -75,7 +75,8 @@ namespace RECON.Entities
                 if (grounded && distance > 0.001f)
                 {
                     float stepThreshold = crouching ? 1.05f : 1.55f;
-                    bool sprinting = !crouching && distance > 0.12f;
+                    float observedSpeed = distance / math.max(0.0001f, SystemAPI.Time.DeltaTime);
+                    bool sprinting = !crouching && observedSpeed > 5.4f;
                     if (previous.StepDistance >= stepThreshold)
                     {
                         RECONWorldAudioEmitter.PlayMovementStepAt(ToVector3(position), sprinting, crouching);
