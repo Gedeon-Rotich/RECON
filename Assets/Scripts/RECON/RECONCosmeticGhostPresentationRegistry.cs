@@ -314,6 +314,12 @@ namespace RECON
                 instance.firstPersonWeapon.transform.localRotation=Quaternion.Slerp(
                     instance.firstPersonWeapon.transform.localRotation,Quaternion.identity,rotationFactor);
             }
+            if(createdWeaponClone&&weaponProfile!=null&&weaponProfile.weaponAnimatorOverride!=null&&
+                instance.firstPersonAnimator!=null)
+            {
+                instance.firstPersonAnimator.runtimeAnimatorController=weaponProfile.weaponAnimatorOverride;
+                instance.hasFirstPersonAnimationState=false;
+            }
             InitializeFirstPersonWeaponAnimator(instance);
             if(createdWeaponClone&&instance.firstPersonAnimator!=null&&
                 instance.firstPersonAnimator.isActiveAndEnabled&&firstPersonWeaponSwitchHash!=0)
