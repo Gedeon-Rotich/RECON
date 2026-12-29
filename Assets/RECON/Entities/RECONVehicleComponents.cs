@@ -9,6 +9,25 @@ namespace RECON.Entities
     }
 
     /// <summary>
+    /// Server-maintained seat authorization. DriverNetworkId is zero when the seat is empty.
+    /// NextHornAllowedTime uses server simulation time and is never replicated.
+    /// </summary>
+    public struct RECONVehicleDriverSeat : IComponentData
+    {
+        public int DriverNetworkId;
+        public float NextHornAllowedTime;
+    }
+
+    /// <summary>
+    /// Server-only link added to a player entity by the authoritative seat-entry flow.
+    /// Clients cannot assign this link through player input.
+    /// </summary>
+    public struct RECONVehicleDriverLink : IComponentData
+    {
+        public Entity VehicleEntity;
+    }
+
+    /// <summary>
     /// Server-authored vehicle state replicated to clients.
     /// Only server gameplay systems may write this component.
     /// HornSequence is an event counter; increment once for each accepted horn press.

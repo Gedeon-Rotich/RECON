@@ -42,3 +42,9 @@ The horn sequence is event-like: clients compare it with the previous snapshot a
 ## Validation status
 
 Source only. Unity compilation, source-generated Ghost serialization, Ghost baking, prefab registration, transform replication, dedicated-server execution, client presentation and multiplayer tests are pending. Do not treat the presence of these components as proof that vehicles are currently networked in a running build.
+
+## Server-validated horn request milestone
+
+`RECONPlayerInput.VehicleHorn` is a one-shot request. The request carries no target vehicle, driver identity, event sequence or duration. The server resolves the vehicle only through the server-maintained `RECONVehicleDriverLink`, checks the vehicle seat's `DriverNetworkId` against the requesting player's `GhostOwner.NetworkId`, requires an active match and living player, rejects destroyed vehicles, and applies a server-side cooldown. Only then does it increment the replicated horn sequence and set the fixed audible duration.
+
+The vehicle authoring Baker adds an initially empty `RECONVehicleDriverSeat`. A future authoritative seat-entry/exit system must set and clear both the vehicle seat's driver ID and the player's `RECONVehicleDriverLink` atomically. Until that exists, horn requests are intentionally rejected because no player is authorized to drive a vehicle. The current system does not implement seat entry, vehicle movement, or audio presentation.

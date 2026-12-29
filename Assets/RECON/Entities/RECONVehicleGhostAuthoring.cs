@@ -16,6 +16,7 @@ namespace RECON.Entities
             {
                 Entity entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent<RECONVehicleTag>(entity);
+                AddComponent<RECONVehicleDriverSeat>(entity);
                 AddComponent(entity, new RECONVehicleReplicatedState
                 {
                     NormalizedDamage = 0f,
