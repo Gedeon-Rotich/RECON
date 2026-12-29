@@ -96,3 +96,17 @@ Add these optional Animator parameters to both the weapon and arms controllers (
 - `SprintEnd` (trigger): transition from sprint-lowered pose to ready/raised pose.
 
 Recommended Animator flow: locomotion/sprint state driven by `Sprinting`; sprint exit can use `SprintEnd`; inspection is an Any State transition guarded against ADS/reload/sprint and returns to the prior ready pose; weapon swaps use `WeaponSwitch` to enter the new weapon's equip/raise clip. Keep inspection clips short and avoid allowing them to override reload, ADS or confirmed-fire transitions. Since inspection is a local presentation request, connect it only to the locally owned camera/HUD.
+
+
+## Confirmed-shot muzzle flash and casing presentation
+
+The presentation registry now reacts to the replicated `ShotSequence` change, which represents a confirmed shot event, rather than playing effects from a raw fire-button press. Assign the optional `Muzzle Flash Prefab` and `Shell Casing Prefab` fields on the registry.
+
+Add two child transforms to each weapon prefab (and ensure they are also present in the first-person clone):
+
+- `MuzzleSocket`: positioned at the end of the barrel; its forward axis should point along the barrel.
+- `ShellEjectSocket`: positioned at the ejection port; its right axis should point toward the casing's ejection direction.
+
+For third-person weapon visuals, the muzzle flash is spawned at `MuzzleSocket` on the replicated weapon model. For the local first-person weapon, the flash and casing are spawned on the camera-mounted weapon clone. Shell casings are deliberately limited to the local first-person view to avoid unnecessary physics objects for every remote shooter. The casing prefab should include a Rigidbody; the registry applies configurable ejection, upward and spin impulses, then removes it after the configured lifetime. The muzzle prefab should contain ParticleSystem components; the registry starts them and removes the effect after its configured lifetime.
+
+All effects are cosmetic client presentation. No muzzle position is sent to the server, and no client effect controls hit detection, damage, ammo, fire rate or authoritative shot validation. If either socket or prefab is missing, that effect is skipped safely. Tune the socket transforms and prefab particle/rigidbody settings per weapon category in Unity.

@@ -151,6 +151,16 @@ namespace RECON
         [SerializeField,Min(0f)] private float firstPersonSwayRotation=1.6f;
         [SerializeField,Min(0f)] private float firstPersonMovementBob=0.012f;
         [SerializeField,Min(0f)] private float firstPersonBobFrequency=8f;
+        [Header("Confirmed-shot visual effects")]
+        [SerializeField] private GameObject muzzleFlashPrefab;
+        [SerializeField] private GameObject shellCasingPrefab;
+        [SerializeField] private string muzzleSocketPath="MuzzleSocket";
+        [SerializeField] private string shellEjectSocketPath="ShellEjectSocket";
+        [SerializeField,Min(0.05f)] private float muzzleFlashLifetime=0.8f;
+        [SerializeField,Min(0.1f)] private float shellCasingLifetime=3f;
+        [SerializeField,Min(0f)] private float shellEjectionImpulse=1.2f;
+        [SerializeField,Min(0f)] private float shellUpwardImpulse=0.45f;
+        [SerializeField,Min(0f)] private float shellSpinImpulse=0.3f;
         [SerializeField] private string weaponTypeParameter="WeaponType";
         [SerializeField] private string parachuteParameter="Parachute";
 
@@ -423,6 +433,7 @@ namespace RECON
             bool reloadInterrupted=reloadEnded&&(shotChanged||weaponChanged);
             if(shotChanged)
             {
+                PresentFirstPersonShot(instance);
                 var profile=ResolveFirstPersonWeaponProfile(shotWeaponType);
                 float recoilScale=profile!=null?profile.recoilMultiplier:1f;
                 instance.firstPersonRecoilEuler+=new Vector3(
@@ -536,6 +547,37 @@ namespace RECON
                 instance.firstPersonWeapon.transform.SetParent(instance.firstPersonWeaponSocket,false);
         }
 
+        private void PresentFirstPersonShot(Instance instance)
+        {
+            if(instance.firstPersonWeapon==null)return;
+            Transform weaponRoot=instance.firstPersonWeapon.transform;
+            PresentMuzzleFlash(weaponRoot);
+            if(shellCasingPrefab==null)return;
+            Transform ejectSocket=FindSocket(weaponRoot,shellEjectSocketPath);
+            if(ejectSocket==null)return;
+            GameObject casing=Instantiate(shellCasingPrefab,ejectSocket.position,ejectSocket.rotation);
+            Rigidbody body=casing.GetComponentInChildren<Rigidbody>();
+            if(body!=null)
+            {
+                Vector3 ejectDirection=(ejectSocket.right+ejectSocket.up*0.2f).normalized;
+                body.AddForce(ejectDirection*shellEjectionImpulse+Vector3.up*shellUpwardImpulse,ForceMode.Impulse);
+                if(shellSpinImpulse>0f)
+                    body.AddTorque(UnityEngine.Random.insideUnitSphere*shellSpinImpulse,ForceMode.Impulse);
+            }
+            Destroy(casing,Mathf.Max(0.1f,shellCasingLifetime));
+        }
+
+        private void PresentMuzzleFlash(Transform weaponRoot)
+        {
+            if(muzzleFlashPrefab==null||weaponRoot==null)return;
+            Transform muzzleSocket=FindSocket(weaponRoot,muzzleSocketPath);
+            if(muzzleSocket==null)return;
+            GameObject flash=Instantiate(muzzleFlashPrefab,muzzleSocket.position,muzzleSocket.rotation);
+            var particles=flash.GetComponentsInChildren<ParticleSystem>(true);
+            foreach(var particle in particles)particle.Play(true);
+            Destroy(flash,Mathf.Max(0.05f,muzzleFlashLifetime));
+        }
+
         private void SyncFirstPersonArmsAnimator(Instance instance,bool aiming,bool reloading,bool shotChanged,
             bool weaponChanged,bool sprinting,bool reloadStarted,bool reloadEnded,bool reloadInterrupted,bool sprintToFire,bool sprintEnded)
         {
@@ -585,6 +627,17 @@ namespace RECON
             bool grounded,bool crouched,bool aiming,bool reloading,int shotSequence,int shotWeaponType,int weaponType,
             bool parachute,bool inCover,int coverTransitionSequence)
         {
+            bool confirmedShot=instance.hasShotSequence&&instance.lastShotSequence!=shotSequence;
+            if(confirmedShot)
+            {
+                instance.lastShotSequence=shotSequence;
+                if(!instance.firstPersonActive)PresentMuzzleFlash(instance.weapon!=null?instance.weapon.transform:null);
+            }
+            else if(!instance.hasShotSequence)
+            {
+                instance.lastShotSequence=shotSequence;
+                instance.hasShotSequence=true;
+            }
             var animator=instance.animator;
             if(animator==null||!animator.isActiveAndEnabled)return;
             if(speedHash!=0)animator.SetFloat(speedHash,Mathf.Clamp(speed,0f,12f));
@@ -611,17 +664,11 @@ namespace RECON
                 animator.SetTrigger(weaponSwitchHash);
             instance.lastPresentedWeaponType=weaponType;
             instance.hasPresentedWeaponType=true;
-            if(instance.hasShotSequence && instance.lastShotSequence!=shotSequence)
+            if(confirmedShot)
             {
-                instance.lastShotSequence=shotSequence;
                 if(shotWeaponTypeHash!=0)animator.SetInteger(shotWeaponTypeHash,Mathf.Clamp(shotWeaponType,0,5));
                 if(fireHash!=0)animator.SetTrigger(fireHash);
                 if(recoilHash!=0)animator.SetTrigger(recoilHash);
-            }
-            else if(!instance.hasShotSequence)
-            {
-                instance.lastShotSequence=shotSequence;
-                instance.hasShotSequence=true;
             }
             if(weaponTypeHash!=0)animator.SetInteger(weaponTypeHash,Mathf.Clamp(weaponType,0,5));
             if(parachuteHash!=0)animator.SetBool(parachuteHash,parachute);
