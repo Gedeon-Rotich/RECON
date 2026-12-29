@@ -16,6 +16,9 @@ namespace RECON
         [SerializeField] private AudioClip tyreScrubLoopClip;
         [SerializeField] private AudioClip gearShiftClip;
         [SerializeField] private AudioClip brakingClip;
+        [SerializeField] private AudioClip hornLoopClip;
+        [SerializeField] private AudioClip collisionImpactClip;
+        [SerializeField] private AudioClip suspensionBumpClip;
         [Tooltip("Optional rolling/tread loops indexed by the ground collider's Unity layer (0-31).")]
         [SerializeField] private AudioClip[] rollingSurfaceLoops = new AudioClip[32];
         [SerializeField] private LayerMask roadSurfaceMask = ~0;
@@ -34,6 +37,11 @@ namespace RECON
         [SerializeField, Min(0f)] private float reverseDetectionSpeed = 1.2f;
         [SerializeField, Min(0f)] private float brakingDecelerationThreshold = 3.5f;
         [SerializeField, Min(0.1f)] private float brakingCueCooldown = 1.1f;
+        [SerializeField, Min(0.1f)] private float hornCooldown = 0.35f;
+        [SerializeField, Min(0f)] private float minimumCollisionImpactSpeed = 3f;
+        [SerializeField, Min(0f)] private float maximumCollisionImpactSpeed = 22f;
+        [SerializeField, Min(0.1f)] private float collisionAudioCooldown = 0.18f;
+        [SerializeField, Min(0f)] private float suspensionBumpMinimumSpeed = 2.5f;
         [SerializeField, Range(0f, 1f)] private float rollingSurfaceVolume = 0.32f;
         [Header("Tyre Scrub")]
         [SerializeField, Min(0f)] private float minimumSkidSpeed = 5f;
@@ -49,6 +57,9 @@ namespace RECON
         private AudioSource tyreSource;
         private AudioSource gearShiftSource;
         private AudioSource brakingSource;
+        private AudioSource hornSource;
+        private AudioSource collisionSource;
+        private AudioSource suspensionSource;
         private AudioSource rollingSurfaceSource;
         private Vector3 previousPosition;
         private Vector3 estimatedVelocity;
@@ -58,6 +69,9 @@ namespace RECON
         private int currentSurfaceLayer = -1;
         private float brakingCueTimer;
         private bool reversing;
+        private bool hornHeld;
+        private float hornCooldownTimer;
+        private float collisionCooldownTimer;
 
         private void Awake()
         {
@@ -70,6 +84,9 @@ namespace RECON
             rollingSurfaceSource = CreateLoopSource("RECON Vehicle Road Surface", null);
             gearShiftSource = CreateOneShotSource("RECON Vehicle Gear Shift");
             brakingSource = CreateOneShotSource("RECON Vehicle Braking");
+            hornSource = CreateLoopSource("RECON Vehicle Horn", hornLoopClip);
+            collisionSource = CreateOneShotSource("RECON Vehicle Collision");
+            suspensionSource = CreateOneShotSource("RECON Vehicle Suspension");
         }
 
         private void OnEnable()
@@ -82,6 +99,9 @@ namespace RECON
             currentSurfaceLayer = -1;
             brakingCueTimer = 0f;
             reversing = false;
+            hornHeld = false;
+            hornCooldownTimer = 0f;
+            collisionCooldownTimer = 0f;
         }
 
         private void OnDisable()
@@ -92,6 +112,56 @@ namespace RECON
             if (rollingSurfaceSource != null) rollingSurfaceSource.Stop();
             if (gearShiftSource != null) gearShiftSource.Stop();
             if (brakingSource != null) brakingSource.Stop();
+            if (hornSource != null) hornSource.Stop();
+            if (collisionSource != null) collisionSource.Stop();
+            if (suspensionSource != null) suspensionSource.Stop();
+        }
+
+        /// <summary>Call with true while the horn control is held, false on release.</summary>
+        public void SetHornHeld(bool held)
+        {
+            if (hornSource == null || hornSource.clip == null) return;
+            if (held && !hornHeld && hornCooldownTimer <= 0f)
+            {
+                hornSource.volume = 1f;
+                hornSource.Play();
+                hornCooldownTimer = hornCooldown;
+            }
+            else if (!held && hornHeld)
+            {
+                hornSource.Stop();
+            }
+            hornHeld = held;
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (collision == null || collision.contactCount == 0) return;
+            float impactSpeed = collision.relativeVelocity.magnitude;
+            if (impactSpeed < minimumCollisionImpactSpeed || collisionCooldownTimer > 0f)
+                return;
+
+            ContactPoint contact = collision.GetContact(0);
+            Vector3 impactPosition = contact.point;
+            if (collisionSource != null && collisionImpactClip != null)
+            {
+                collisionSource.transform.position = impactPosition;
+                float impact01 = Mathf.InverseLerp(minimumCollisionImpactSpeed,
+                    Mathf.Max(minimumCollisionImpactSpeed + 0.1f, maximumCollisionImpactSpeed),
+                    impactSpeed);
+                collisionSource.PlayOneShot(collisionImpactClip, Mathf.Lerp(0.2f, 1f, impact01));
+            }
+
+            if (Mathf.Abs(Vector3.Dot(contact.normal, Vector3.up)) >= 0.45f &&
+                impactSpeed >= suspensionBumpMinimumSpeed &&
+                suspensionSource != null && suspensionBumpClip != null)
+            {
+                suspensionSource.transform.position = impactPosition;
+                suspensionSource.PlayOneShot(suspensionBumpClip,
+                    Mathf.Clamp01(impactSpeed / Mathf.Max(1f, maximumCollisionImpactSpeed)));
+            }
+
+            collisionCooldownTimer = collisionAudioCooldown;
         }
 
         private AudioSource CreateLoopSource(string objectName, AudioClip clip)
@@ -137,6 +207,8 @@ namespace RECON
         {
             float deltaTime = Time.deltaTime;
             if (deltaTime <= 0f) return;
+            if (hornCooldownTimer > 0f) hornCooldownTimer -= deltaTime;
+            if (collisionCooldownTimer > 0f) collisionCooldownTimer -= deltaTime;
 
             Vector3 velocity = vehicleBody != null
                 ? vehicleBody.velocity
