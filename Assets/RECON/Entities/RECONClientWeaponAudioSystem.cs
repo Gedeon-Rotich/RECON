@@ -68,6 +68,8 @@ namespace RECON.Entities
 
                 if (current.IsReloading && !previous.IsReloading)
                     RECONWorldAudioEmitter.PlayReloadAt(current.ShotWeaponType, currentPosition);
+                else if (!current.IsReloading && previous.IsReloading)
+                    RECONWorldAudioEmitter.PlayReloadCompleteAt(current.ShotWeaponType, currentPosition);
 
                 if (current.ImpactSequence != previous.ImpactSequence)
                 {

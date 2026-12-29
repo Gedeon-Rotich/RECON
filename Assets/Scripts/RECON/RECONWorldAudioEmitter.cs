@@ -12,6 +12,12 @@ namespace RECON
         [Header("Weapon Audio (index by weapon ID: 1-5)")]
         [SerializeField] private AudioClip[] weaponFireClips = new AudioClip[6];
         [SerializeField] private AudioClip[] weaponReloadClips = new AudioClip[6];
+        [Tooltip("Optional indoor variants; leave an entry empty to use the normal clip.")]
+        [SerializeField] private AudioClip[] weaponFireIndoorClips = new AudioClip[6];
+        [SerializeField] private AudioClip[] weaponReloadIndoorClips = new AudioClip[6];
+        [Tooltip("Optional completion cue played when the replicated reload state ends.")]
+        [SerializeField] private AudioClip[] weaponReloadCompleteClips = new AudioClip[6];
+        [SerializeField] private AudioClip[] weaponReloadCompleteIndoorClips = new AudioClip[6];
 
         [Header("Impact Audio")]
         [SerializeField] private AudioClip playerImpactClip;
@@ -68,8 +74,18 @@ namespace RECON
         [SerializeField, Min(1f)] private float maximumDistance = 55f;
         [SerializeField, Range(0f, 1f)] private float volume = 0.85f;
         [SerializeField, Range(4, 64)] private int sourcePoolSize = 32;
+        [Header("Indoor / occlusion presentation")]
+        [SerializeField] private LayerMask environmentAudioMask = ~0;
+        [SerializeField, Min(1f)] private float indoorRoofProbeDistance = 14f;
+        [SerializeField, Min(0.1f)] private float indoorRoofProbeStartHeight = 1.4f;
+        [SerializeField, Range(200f, 8000f)] private float occludedLowPassCutoff = 1250f;
+        [SerializeField] private bool enableAudioOcclusion = true;
+        [SerializeField] private AnimationCurve distanceVolumeCurve = new AnimationCurve(
+            new Keyframe(0f, 1f), new Keyframe(0.25f, 0.78f),
+            new Keyframe(0.65f, 0.22f), new Keyframe(1f, 0f));
 
         private AudioSource[] sources;
+        private AudioLowPassFilter[] lowPassFilters;
         private int nextSource;
         private static RECONWorldAudioEmitter instance;
 
@@ -90,6 +106,7 @@ namespace RECON
         {
             int count = Mathf.Clamp(sourcePoolSize, 4, 64);
             sources = new AudioSource[count];
+            lowPassFilters = new AudioLowPassFilter[count];
             for (int i = 0; i < count; i++)
             {
                 var child = new GameObject("RECON 3D Audio " + i);
@@ -98,23 +115,54 @@ namespace RECON
                 source.playOnAwake = false;
                 source.loop = false;
                 source.spatialBlend = 1f;
-                source.rolloffMode = AudioRolloffMode.Linear;
+                source.rolloffMode = AudioRolloffMode.Custom;
+                source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, distanceVolumeCurve);
                 source.minDistance = Mathf.Max(0f, minimumDistance);
                 source.maxDistance = Mathf.Max(source.minDistance + 0.1f, maximumDistance);
                 source.dopplerLevel = 0f;
                 source.volume = volume;
+                lowPassFilters[i] = child.AddComponent<AudioLowPassFilter>();
+                lowPassFilters[i].enabled = false;
                 sources[i] = source;
             }
         }
 
         public static void PlayWeaponFireAt(int weaponType, Vector3 worldPosition)
         {
-            if (instance != null) instance.PlayAt(instance.GetWeaponClip(instance.weaponFireClips, weaponType), worldPosition);
+            if (instance == null) return;
+            bool indoors = instance.IsIndoors(worldPosition);
+            AudioClip clip = indoors
+                ? instance.GetWeaponClip(instance.weaponFireIndoorClips, weaponType) ?? instance.GetWeaponClip(instance.weaponFireClips, weaponType)
+                : instance.GetWeaponClip(instance.weaponFireClips, weaponType);
+            instance.PlayAt(clip, worldPosition);
         }
 
         public static void PlayReloadAt(int weaponType, Vector3 worldPosition)
         {
-            if (instance != null) instance.PlayAt(instance.GetWeaponClip(instance.weaponReloadClips, weaponType), worldPosition);
+            if (instance == null) return;
+            bool indoors = instance.IsIndoors(worldPosition);
+            AudioClip clip = indoors
+                ? instance.GetWeaponClip(instance.weaponReloadIndoorClips, weaponType) ?? instance.GetWeaponClip(instance.weaponReloadClips, weaponType)
+                : instance.GetWeaponClip(instance.weaponReloadClips, weaponType);
+            instance.PlayAt(clip, worldPosition);
+        }
+
+        public static void PlayReloadCompleteAt(int weaponType, Vector3 worldPosition)
+        {
+            if (instance == null) return;
+            bool indoors = instance.IsIndoors(worldPosition);
+            AudioClip clip = indoors
+                ? instance.GetWeaponClip(instance.weaponReloadCompleteIndoorClips, weaponType) ??
+                  instance.GetWeaponClip(instance.weaponReloadCompleteClips, weaponType)
+                : instance.GetWeaponClip(instance.weaponReloadCompleteClips, weaponType);
+            instance.PlayAt(clip, worldPosition);
+        }
+
+        private bool IsIndoors(Vector3 worldPosition)
+        {
+            Vector3 probe = worldPosition + Vector3.up * Mathf.Max(0.1f, indoorRoofProbeStartHeight);
+            return Physics.Raycast(probe, Vector3.up, indoorRoofProbeDistance,
+                environmentAudioMask, QueryTriggerInteraction.Ignore);
         }
 
         public static void PlayImpactAt(int impactKind, Vector3 worldPosition)
@@ -359,6 +407,22 @@ namespace RECON
 
             selected.transform.position = worldPosition;
             selected.volume = volume;
+            selected.spatialBlend = 1f;
+            selected.rolloffMode = AudioRolloffMode.Custom;
+            selected.SetCustomCurve(AudioSourceCurveType.CustomRolloff, distanceVolumeCurve);
+            var listener = Camera.main;
+            bool occluded = enableAudioOcclusion && listener != null &&
+                Physics.Linecast(worldPosition + Vector3.up * 0.5f, listener.transform.position,
+                    environmentAudioMask, QueryTriggerInteraction.Ignore);
+            if (lowPassFilters != null)
+            {
+                int selectedIndex = System.Array.IndexOf(sources, selected);
+                if (selectedIndex >= 0 && selectedIndex < lowPassFilters.Length && lowPassFilters[selectedIndex] != null)
+                {
+                    lowPassFilters[selectedIndex].enabled = occluded;
+                    lowPassFilters[selectedIndex].cutoffFrequency = Mathf.Clamp(occludedLowPassCutoff, 200f, 8000f);
+                }
+            }
             selected.PlayOneShot(clip);
         }
     }
