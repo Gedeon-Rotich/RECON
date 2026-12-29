@@ -84,6 +84,9 @@ namespace RECON
         private float damage01;
         private bool tyrePunctured;
         private bool vehicleDestroyed;
+        private bool hasReplicatedHornSequence;
+        private uint lastReplicatedHornSequence;
+        private float replicatedHornRemaining;
 
         private void Awake()
         {
@@ -120,6 +123,9 @@ namespace RECON
             damage01 = 0f;
             tyrePunctured = false;
             vehicleDestroyed = false;
+            hasReplicatedHornSequence = false;
+            lastReplicatedHornSequence = 0;
+            replicatedHornRemaining = 0f;
         }
 
         private void OnDisable()
@@ -131,6 +137,7 @@ namespace RECON
             if (gearShiftSource != null) gearShiftSource.Stop();
             if (brakingSource != null) brakingSource.Stop();
             if (hornSource != null) hornSource.Stop();
+            replicatedHornRemaining = 0f;
             if (collisionSource != null) collisionSource.Stop();
             if (suspensionSource != null) suspensionSource.Stop();
             if (engineFailureSource != null) engineFailureSource.Stop();
@@ -153,6 +160,51 @@ namespace RECON
                 hornSource.Stop();
             }
             hornHeld = held;
+        }
+
+        /// <summary>
+        /// Apply a replicated horn event. The sequence must change only for a newly accepted
+        /// server-authoritative horn press. The first snapshot establishes a baseline and is silent.
+        /// </summary>
+        public void ApplyReplicatedHornEvent(uint hornSequence, float audibleDurationSeconds)
+        {
+            if (!hasReplicatedHornSequence)
+            {
+                hasReplicatedHornSequence = true;
+                lastReplicatedHornSequence = hornSequence;
+                return;
+            }
+
+            if (hornSequence == lastReplicatedHornSequence || vehicleDestroyed)
+                return;
+
+            lastReplicatedHornSequence = hornSequence;
+            if (hornSource == null || hornSource.clip == null)
+                return;
+
+            hornSource.Stop();
+            hornSource.volume = 1f;
+            hornSource.Play();
+            replicatedHornRemaining = Mathf.Clamp(audibleDurationSeconds, 0.1f, 3f);
+            hornHeld = true;
+        }
+
+        /// <summary>
+        /// Apply a complete authoritative vehicle audio snapshot from the local network presentation layer.
+        /// Horn sequence is event-like; damage and puncture are state-like and safe to reapply each snapshot.
+        /// </summary>
+        public void ApplyReplicatedAudioState(float normalizedDamage, bool punctured,
+            bool destroyed, uint hornSequence, float hornDurationSeconds)
+        {
+            if (destroyed)
+            {
+                PlayVehicleDestroyed();
+                return;
+            }
+
+            SetDamageState(normalizedDamage);
+            SetTyrePunctured(punctured);
+            ApplyReplicatedHornEvent(hornSequence, hornDurationSeconds);
         }
 
         /// <summary>Apply replicated/server-authoritative normalized vehicle damage for local audio presentation.</summary>
@@ -260,6 +312,15 @@ namespace RECON
             if (deltaTime <= 0f) return;
             if (vehicleDestroyed) return;
             if (hornCooldownTimer > 0f) hornCooldownTimer -= deltaTime;
+            if (replicatedHornRemaining > 0f)
+            {
+                replicatedHornRemaining -= deltaTime;
+                if (replicatedHornRemaining <= 0f && hornHeld)
+                {
+                    if (hornSource != null) hornSource.Stop();
+                    hornHeld = false;
+                }
+            }
             if (collisionCooldownTimer > 0f) collisionCooldownTimer -= deltaTime;
 
             Vector3 velocity = vehicleBody != null

@@ -197,3 +197,18 @@ Assign optional Engine Failure Loop, Tyre Puncture Loop and Vehicle Destroyed cl
 These are audio presentation APIs only. They do not calculate damage, puncture tyres, disable vehicle physics, despawn a vehicle, or replicate state. Call them from the client vehicle presentation layer after it receives the server-authoritative damage/destruction state; do not invoke them from an untrusted local collision guess. The failure and puncture sounds are optional and remain silent when clips are unassigned. Tune Severe Damage Threshold, Engine Failure Volume and Puncture Volume per vehicle class.
 
 The destruction one-shot is played locally at the vehicle audio component's position. For multiplayer, clients need to receive the authoritative destroyed state and invoke the method on their local vehicle presentation. Assign licensed clips and validate damage transitions, puncture toggles, destruction idempotency and overlapping sound behavior in Unity. This source has not been compiled or runtime-tested in Unity.
+
+
+### Multiplayer vehicle audio state bridge contract
+
+The vehicle audio controller now exposes `ApplyReplicatedAudioState(damage, punctured, destroyed, hornSequence, hornDurationSeconds)` for a future client-side vehicle Ghost/presentation adapter. Feed it values only after they have been accepted from the server-authoritative vehicle state:
+
+- `damage`: normalized 0–1 health loss; reapplying the same value is safe.
+- `punctured`: current replicated puncture state; reapplying the same value is safe.
+- `destroyed`: terminal replicated state; triggers destruction audio once and stops active vehicle loops.
+- `hornSequence`: monotonically changing event counter incremented by the server for each accepted horn event. The first received snapshot establishes a silent baseline; later changes play one local horn event, so ordinary repeated snapshots do not retrigger it.
+- `hornDurationSeconds`: server-approved audible duration, clamped locally to 0.1–3 seconds.
+
+Call the snapshot method from the client vehicle presentation update after interpolated/replicated state is available. Do not increment horn sequence on the client, and do not trust a raw local button press as a network-wide horn event. The vehicle Ghost/component serializer, server horn validation/rate limiting, vehicle spawning, and remote-client adapter are not present yet; therefore this commit defines and implements the presentation-side contract, not actual multiplayer replication. A later vehicle networking milestone must add those authoritative data fields and call this API for each relevant client. Keep owner-only local horn prediction separate if desired, then reconcile it against the server event sequence.
+
+Validate initial snapshot silence, repeated snapshot idempotency, sequence changes, duration clamping, destruction during horn playback, and multiple clients once the vehicle Ghost pipeline exists. Unity compile/runtime and network tests have not been performed.
