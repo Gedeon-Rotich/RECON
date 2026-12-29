@@ -12,7 +12,13 @@ namespace RECON
     {
         [Header("Audio Clips")]
         [SerializeField] private AudioClip engineLoopClip;
+        [SerializeField] private AudioClip reverseEngineLoopClip;
         [SerializeField] private AudioClip tyreScrubLoopClip;
+        [SerializeField] private AudioClip gearShiftClip;
+        [SerializeField] private AudioClip brakingClip;
+        [Tooltip("Optional rolling/tread loops indexed by the ground collider's Unity layer (0-31).")]
+        [SerializeField] private AudioClip[] rollingSurfaceLoops = new AudioClip[32];
+        [SerializeField] private LayerMask roadSurfaceMask = ~0;
         [Header("Optional Motion Source")]
         [SerializeField] private Rigidbody vehicleBody;
         [Header("Engine Response")]
@@ -23,6 +29,12 @@ namespace RECON
         [SerializeField, Min(0.1f)] private float accelerationForMaximumPitch = 8f;
         [SerializeField, Range(0f, 1f)] private float idleVolume = 0.32f;
         [SerializeField, Range(0f, 1f)] private float movingVolumeBoost = 0.48f;
+        [Tooltip("Normalized speed thresholds for automatic gear changes, ascending from first gear.")]
+        [SerializeField] private float[] gearSpeedThresholds = { 0.18f, 0.38f, 0.62f, 0.82f };
+        [SerializeField, Min(0f)] private float reverseDetectionSpeed = 1.2f;
+        [SerializeField, Min(0f)] private float brakingDecelerationThreshold = 3.5f;
+        [SerializeField, Min(0.1f)] private float brakingCueCooldown = 1.1f;
+        [SerializeField, Range(0f, 1f)] private float rollingSurfaceVolume = 0.32f;
         [Header("Tyre Scrub")]
         [SerializeField, Min(0f)] private float minimumSkidSpeed = 5f;
         [SerializeField, Min(0.1f)] private float lateralSlipForFullVolume = 7f;
@@ -33,11 +45,19 @@ namespace RECON
         [SerializeField, Range(0.1f, 20f)] private float responseSharpness = 7f;
 
         private AudioSource engineSource;
+        private AudioSource reverseEngineSource;
         private AudioSource tyreSource;
+        private AudioSource gearShiftSource;
+        private AudioSource brakingSource;
+        private AudioSource rollingSurfaceSource;
         private Vector3 previousPosition;
         private Vector3 estimatedVelocity;
         private float smoothedSpeed;
         private float smoothedAcceleration;
+        private int currentGear = 1;
+        private int currentSurfaceLayer = -1;
+        private float brakingCueTimer;
+        private bool reversing;
 
         private void Awake()
         {
@@ -45,7 +65,11 @@ namespace RECON
                 vehicleBody = GetComponent<Rigidbody>();
 
             engineSource = CreateLoopSource("RECON Vehicle Engine", engineLoopClip);
+            reverseEngineSource = CreateLoopSource("RECON Vehicle Reverse Engine", reverseEngineLoopClip);
             tyreSource = CreateLoopSource("RECON Vehicle Tyre Scrub", tyreScrubLoopClip);
+            rollingSurfaceSource = CreateLoopSource("RECON Vehicle Road Surface", null);
+            gearShiftSource = CreateOneShotSource("RECON Vehicle Gear Shift");
+            brakingSource = CreateOneShotSource("RECON Vehicle Braking");
         }
 
         private void OnEnable()
@@ -54,12 +78,20 @@ namespace RECON
             estimatedVelocity = Vector3.zero;
             smoothedSpeed = 0f;
             smoothedAcceleration = 0f;
+            currentGear = 1;
+            currentSurfaceLayer = -1;
+            brakingCueTimer = 0f;
+            reversing = false;
         }
 
         private void OnDisable()
         {
             if (engineSource != null) engineSource.Stop();
+            if (reverseEngineSource != null) reverseEngineSource.Stop();
             if (tyreSource != null) tyreSource.Stop();
+            if (rollingSurfaceSource != null) rollingSurfaceSource.Stop();
+            if (gearShiftSource != null) gearShiftSource.Stop();
+            if (brakingSource != null) brakingSource.Stop();
         }
 
         private AudioSource CreateLoopSource(string objectName, AudioClip clip)
@@ -83,6 +115,24 @@ namespace RECON
             return source;
         }
 
+        private AudioSource CreateOneShotSource(string objectName)
+        {
+            var child = new GameObject(objectName);
+            child.transform.SetParent(transform, false);
+            var source = child.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = false;
+            source.spatialBlend = 1f;
+            source.spread = 0f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = Mathf.Max(0f, minimumDistance);
+            source.maxDistance = Mathf.Max(source.minDistance + 0.1f, maximumDistance);
+            source.volume = 1f;
+            source.priority = 128;
+            return source;
+        }
+
         private void Update()
         {
             float deltaTime = Time.deltaTime;
@@ -100,7 +150,10 @@ namespace RECON
             smoothedAcceleration = Mathf.Lerp(smoothedAcceleration, acceleration, blend);
 
             UpdateEngineAudio();
+            UpdateReverseAudio(velocity);
             UpdateTyreAudio(velocity);
+            UpdateGearAndBrakeAudio();
+            UpdateRoadSurfaceAudio();
         }
 
         private void UpdateEngineAudio()
@@ -120,6 +173,94 @@ namespace RECON
             engineSource.volume = Mathf.Lerp(engineSource.volume,
                 Mathf.Clamp01(targetVolume),
                 1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
+        }
+
+        private void UpdateReverseAudio(Vector3 velocity)
+        {
+            if (reverseEngineSource == null || reverseEngineSource.clip == null) return;
+            bool shouldReverse = smoothedSpeed >= reverseDetectionSpeed &&
+                                 Vector3.Dot(velocity, transform.forward) < -0.35f;
+            if (shouldReverse && !reversing)
+            {
+                reverseEngineSource.volume = 0f;
+                reverseEngineSource.Play();
+            }
+            else if (!shouldReverse && reversing)
+            {
+                reverseEngineSource.Stop();
+            }
+
+            reversing = shouldReverse;
+            float targetVolume = shouldReverse ? Mathf.Clamp01(idleVolume + movingVolumeBoost * 0.55f) : 0f;
+            reverseEngineSource.volume = Mathf.Lerp(reverseEngineSource.volume, targetVolume,
+                1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
+            if (shouldReverse)
+                reverseEngineSource.pitch = Mathf.Lerp(0.9f, 1.2f,
+                    Mathf.Clamp01(smoothedSpeed / Mathf.Max(1f, maximumSpeed)));
+        }
+
+        private void UpdateGearAndBrakeAudio()
+        {
+            if (brakingCueTimer > 0f)
+                brakingCueTimer -= Time.deltaTime;
+
+            float normalizedSpeed = Mathf.Clamp01(smoothedSpeed / Mathf.Max(1f, maximumSpeed));
+            int targetGear = 1;
+            if (gearSpeedThresholds != null)
+            {
+                for (int i = 0; i < gearSpeedThresholds.Length; i++)
+                {
+                    if (normalizedSpeed >= Mathf.Clamp01(gearSpeedThresholds[i]))
+                        targetGear = i + 2;
+                }
+            }
+
+            if (targetGear != currentGear)
+            {
+                if (gearShiftSource != null && gearShiftClip != null && smoothedSpeed > 2f)
+                    gearShiftSource.PlayOneShot(gearShiftClip);
+                currentGear = targetGear;
+            }
+
+            if (smoothedAcceleration <= -brakingDecelerationThreshold &&
+                smoothedSpeed >= minimumSkidSpeed && brakingCueTimer <= 0f &&
+                brakingSource != null && brakingClip != null)
+            {
+                brakingSource.PlayOneShot(brakingClip);
+                brakingCueTimer = brakingCueCooldown;
+            }
+        }
+
+        private void UpdateRoadSurfaceAudio()
+        {
+            if (rollingSurfaceSource == null) return;
+            AudioClip surfaceClip = null;
+            int surfaceLayer = -1;
+            Vector3 rayOrigin = transform.position + Vector3.up * 0.35f;
+            if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 2.5f,
+                roadSurfaceMask, QueryTriggerInteraction.Ignore))
+            {
+                surfaceLayer = hit.collider.gameObject.layer;
+                if (rollingSurfaceLoops != null && surfaceLayer >= 0 &&
+                    surfaceLayer < rollingSurfaceLoops.Length)
+                    surfaceClip = rollingSurfaceLoops[surfaceLayer];
+            }
+
+            if (surfaceLayer != currentSurfaceLayer ||
+                rollingSurfaceSource.clip != surfaceClip)
+            {
+                currentSurfaceLayer = surfaceLayer;
+                rollingSurfaceSource.Stop();
+                rollingSurfaceSource.clip = surfaceClip;
+                if (surfaceClip != null)
+                    rollingSurfaceSource.Play();
+            }
+
+            float speedBlend = Mathf.Clamp01(smoothedSpeed / Mathf.Max(1f, maximumSpeed * 0.5f));
+            float targetVolume = surfaceClip != null ? speedBlend * rollingSurfaceVolume : 0f;
+            rollingSurfaceSource.volume = Mathf.Lerp(rollingSurfaceSource.volume, targetVolume,
+                1f - Mathf.Exp(-responseSharpness * Time.deltaTime));
+            rollingSurfaceSource.pitch = Mathf.Lerp(0.85f, 1.12f, speedBlend);
         }
 
         private void UpdateTyreAudio(Vector3 velocity)
