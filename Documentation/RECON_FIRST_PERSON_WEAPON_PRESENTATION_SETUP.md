@@ -8,6 +8,12 @@ In first person, the camera moves to the player's configured camera height (incl
 
 Assign a dedicated arms-and-hands prefab to `First Person Arms Prefab` on `RECONCosmeticGhostPresentationRegistry`. The prefab is instantiated as a child of the active camera, independently of the third-person operator model, and is destroyed when returning to third person. Tune `First Person Arms Local Position` and `First Person Arms Local Euler` to align the arms rig. Add a child transform at the weapon's right-hand grip and set `First Person Arms Weapon Socket Path` (default `Rig/RightHand/WeaponSocket`) to its relative hierarchy path. When found, the weapon clone is parented to this socket and uses `First Person Weapon Grip Local Position` and `First Person Weapon Grip Local Euler`; the arms animation therefore carries the weapon with the right hand. If the socket is absent, the camera-mounted hip/ADS offsets remain as a fallback. The arms Animator receives `Aiming` and `Reloading` bools plus `Fire`, `Recoil` and `WeaponSwitch` triggers (parameter names are configurable). Keep the arms rig presentation-only: no gameplay colliders, Ghost components, or gameplay scripts. Author the arm meshes, hand poses, weapon grips and animation clips in the prefab; this source provides runtime mounting and state synchronization, not the art assets.
 
+## Weapon-specific first-person profiles
+
+The `First Person Weapon Profiles` array on the registry supports category-specific presentation. The project weapon category IDs are **1 assault rifle, 2 SMG, 3 shotgun, 4 sniper rifle, 5 pistol**. Add one profile per category and assign optional `Weapon Animator Override` and `Arms Animator Override` assets. Each is an `AnimatorOverrideController` based on the relevant base controller, allowing category-specific fire, recoil, reload, ADS, equip and hand-motion clips while preserving the controller's parameter/state structure. Profiles can also override the weapon socket path, grip position/rotation and hip/ADS camera offsets. Missing profile entries or empty overrides fall back to the shared controller and existing generic offsets. Keep the same parameter names/states in each base controller; use the profile overrides to swap the animation clips rather than assuming unrelated controllers are interchangeable.
+
+Recommended handling distinctions: assault rifle = firm two-hand shoulder mount and moderate recoil; SMG = compact close-in grip and faster cycling; shotgun = heavier pump/bolt or shell reload; sniper = slower ADS/bolt-cycle and deliberate reload; pistol = one-hand dominant grip with optional support-hand brace. These are authoring targets for the clips, not generated animations.
+
 ## First-person weapon Animator setup
 
 If a weapon prefab contains an Animator, the registry automatically uses the Animator on the camera-mounted clone. Configure these parameters on that Animator Controller (parameter names are configurable on `RECONCosmeticGhostPresentationRegistry`):
@@ -17,7 +23,7 @@ If a weapon prefab contains an Animator, the registry automatically uses the Ani
 - `Fire` (trigger): confirmed replicated shot event.
 - `Recoil` (trigger): shot recoil presentation.
 - `WeaponSwitch` (trigger): selected weapon category changed.
-- `WeaponType` (int): current selected category.
+- `WeaponType` (int): current selected category (1 assault rifle, 2 SMG, 3 shotgun, 4 sniper rifle, 5 pistol).
 - `ShotWeaponType` (int): category that produced the latest replicated shot.
 
 Create transitions and clips in the weapon prefab's Animator Controller for raise/lower ADS, reload, firing/recoil and category-specific handling. The arms and weapon Animators both receive the replicated reload state. Author a coordinated reload clip in the arms Animator to move the support hand to the magazine, and a weapon reload clip to animate the magazine/bolt; use matching clip timing and a grip socket that stays aligned through the reload. The source only drives parameters; it does not create animation clips or controllers or physically detach a magazine. If no Animator is present, the weapon remains a static visual and no animation calls are made. Initial state is synchronized without firing false switch/shot triggers.
@@ -34,7 +40,7 @@ Weapon pivots should point down local +Z. Calibrate weapon pivot, sight line, op
 
 ## Boundaries and validation
 
-- A dedicated first-person arms rig is supported through an Inspector-assigned prefab, but no arms mesh, hand model, rigging or animation clips are bundled in source.
+- A dedicated first-person arms rig is supported through an Inspector-assigned prefab, but no arms mesh, hand model, rigging or animation clips are bundled in source. Category-specific `AnimatorOverrideController` assets and clips must be authored and assigned in the Inspector.
 - ADS FOV still uses the selected optic category. Exact optic-glass/reticle alignment requires per-weapon calibration.
 - The first-person clone is presentation-only. Server-authoritative firing, hit detection, muzzle origin, damage and recoil are unchanged.
 - Verify V and mobile UI toggle, renderer restoration, weapon swaps, attachment swaps, reload/fire animation, crouch and ADS with two clients. Add a mobile HUD button wired to `TogglePerspective()`; this source exposes the API but does not add a button automatically.

@@ -21,12 +21,24 @@ namespace RECON
             public int weaponType; // 0 = any weapon category
             public GameObject visualPrefab;
         }
+        [Serializable] public sealed class FirstPersonWeaponProfile
+        {
+            [Range(1,5)] public int weaponType=1;
+            public AnimatorOverrideController weaponAnimatorOverride;
+            public AnimatorOverrideController armsAnimatorOverride;
+            public string weaponSocketPath;
+            public Vector3 weaponGripLocalPosition;
+            public Vector3 weaponGripLocalEuler;
+            public Vector3 hipLocalPosition;
+            public Vector3 aimLocalPosition;
+        }
 
         private sealed class Instance
         {
             public GameObject root, model, weapon, parachute, firstPersonWeapon, firstPersonArms;
             public Transform firstPersonWeaponSocket;
             public Animator firstPersonArmsAnimator;
+            public int appliedFirstPersonProfileType=int.MinValue;
             public Animator firstPersonAnimator;
             public bool fpAiming, fpReloading;
             public int fpShotSequence, fpShotWeaponType, fpWeaponType;
@@ -104,6 +116,7 @@ namespace RECON
         [SerializeField] private string firstPersonArmsWeaponSocketPath="Rig/RightHand/WeaponSocket";
         [SerializeField] private Vector3 firstPersonWeaponGripLocalPosition=Vector3.zero;
         [SerializeField] private Vector3 firstPersonWeaponGripLocalEuler=Vector3.zero;
+        [SerializeField] private FirstPersonWeaponProfile[] firstPersonWeaponProfiles=Array.Empty<FirstPersonWeaponProfile>();
         [SerializeField] private string firstPersonArmsAimingParameter="Aiming";
         [SerializeField] private string firstPersonArmsReloadingParameter="Reloading";
         [SerializeField] private string firstPersonArmsFireTrigger="Fire";
@@ -121,7 +134,8 @@ namespace RECON
             weaponSwitchHash, shotWeaponTypeHash, weaponTypeHash, parachuteHash;
         private int firstPersonAimingHash, firstPersonReloadingHash, firstPersonFireHash,
             firstPersonRecoilHash, firstPersonWeaponSwitchHash, firstPersonWeaponTypeHash,
-            firstPersonShotWeaponTypeHash;
+            firstPersonShotWeaponTypeHash, firstPersonArmsAimingHash, firstPersonArmsReloadingHash,
+            firstPersonArmsFireHash, firstPersonArmsRecoilHash, firstPersonArmsWeaponSwitchHash;
 
         private void Awake()
         {
@@ -236,11 +250,14 @@ namespace RECON
                     instance.firstPersonArms=null;
                     instance.firstPersonArmsAnimator=null;
                     instance.firstPersonWeaponSocket=null;
+                    instance.appliedFirstPersonProfileType=int.MinValue;
                     instance.firstPersonWeaponSignature=string.Empty;
                 }
             }
             if(!enabled||cameraTransform==null)return;
             EnsureFirstPersonArms(instance,cameraTransform);
+            var weaponProfile=ResolveFirstPersonWeaponProfile(instance.weaponType);
+            ApplyFirstPersonWeaponProfile(instance,weaponProfile);
             if(instance.weapon==null)
             {
                 if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
@@ -268,14 +285,18 @@ namespace RECON
             {
                 if(instance.firstPersonWeapon.transform.parent!=instance.firstPersonWeaponSocket)
                     instance.firstPersonWeapon.transform.SetParent(instance.firstPersonWeaponSocket,false);
-                instance.firstPersonWeapon.transform.localPosition=firstPersonWeaponGripLocalPosition;
-                instance.firstPersonWeapon.transform.localRotation=Quaternion.Euler(firstPersonWeaponGripLocalEuler);
+                Vector3 gripPosition=weaponProfile!=null?weaponProfile.weaponGripLocalPosition:firstPersonWeaponGripLocalPosition;
+                Vector3 gripEuler=weaponProfile!=null?weaponProfile.weaponGripLocalEuler:firstPersonWeaponGripLocalEuler;
+                instance.firstPersonWeapon.transform.localPosition=gripPosition;
+                instance.firstPersonWeapon.transform.localRotation=Quaternion.Euler(gripEuler);
             }
             else
             {
                 if(instance.firstPersonWeapon.transform.parent!=cameraTransform)
                     instance.firstPersonWeapon.transform.SetParent(cameraTransform,false);
-                Vector3 desiredPosition=aiming?aimLocalPosition:hipLocalPosition;
+                Vector3 profileHip=weaponProfile!=null?weaponProfile.hipLocalPosition:hipLocalPosition;
+                Vector3 profileAim=weaponProfile!=null?weaponProfile.aimLocalPosition:aimLocalPosition;
+                Vector3 desiredPosition=aiming?profileAim:profileHip;
                 if(!instance.hasFirstPersonLocalPosition)
                 {
                     instance.firstPersonLocalPosition=desiredPosition;
@@ -370,6 +391,36 @@ namespace RECON
             }
             instance.firstPersonArms.transform.localPosition=firstPersonArmsLocalPosition;
             instance.firstPersonArms.transform.localRotation=Quaternion.Euler(firstPersonArmsLocalEuler);
+        }
+
+        private FirstPersonWeaponProfile ResolveFirstPersonWeaponProfile(int weaponType)
+        {
+            if(firstPersonWeaponProfiles==null)return null;
+            foreach(var profile in firstPersonWeaponProfiles)
+                if(profile!=null&&profile.weaponType==weaponType)return profile;
+            return null;
+        }
+
+        private void ApplyFirstPersonWeaponProfile(Instance instance,FirstPersonWeaponProfile profile)
+        {
+            int profileType=profile!=null?profile.weaponType:instance.weaponType;
+            if(instance.appliedFirstPersonProfileType==profileType)return;
+            instance.appliedFirstPersonProfileType=profileType;
+            if(instance.firstPersonArmsAnimator!=null&&profile!=null&&profile.armsAnimatorOverride!=null)
+                instance.firstPersonArmsAnimator.runtimeAnimatorController=profile.armsAnimatorOverride;
+            if(instance.firstPersonAnimator!=null&&profile!=null&&profile.weaponAnimatorOverride!=null)
+            {
+                instance.firstPersonAnimator.runtimeAnimatorController=profile.weaponAnimatorOverride;
+                instance.hasFirstPersonAnimationState=false;
+                ApplyFirstPersonWeaponAnimatorState(instance);
+                instance.hasFirstPersonAnimationState=true;
+            }
+            string socketPath=profile!=null&&!string.IsNullOrWhiteSpace(profile.weaponSocketPath)
+                ?profile.weaponSocketPath:firstPersonArmsWeaponSocketPath;
+            instance.firstPersonWeaponSocket=instance.firstPersonArms!=null
+                ?FindSocket(instance.firstPersonArms.transform,socketPath):null;
+            if(instance.firstPersonWeapon!=null&&instance.firstPersonWeaponSocket!=null)
+                instance.firstPersonWeapon.transform.SetParent(instance.firstPersonWeaponSocket,false);
         }
 
         private void SyncFirstPersonArmsAnimator(Instance instance,bool aiming,bool reloading,bool shotChanged,bool weaponChanged)
@@ -541,7 +592,8 @@ namespace RECON
             if(instance.magazineAttachment!=null)Destroy(instance.magazineAttachment);
             if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
             instance.weapon=null;instance.firstPersonWeapon=null;instance.firstPersonArms=null;
-            instance.firstPersonArmsAnimator=null;instance.firstPersonWeaponSocket=null;instance.parachute=null;
+            instance.firstPersonArmsAnimator=null;instance.firstPersonWeaponSocket=null;
+            instance.appliedFirstPersonProfileType=int.MinValue;instance.parachute=null;
             instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
             instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
             instance.hasFirstPersonLocalPosition=false;
