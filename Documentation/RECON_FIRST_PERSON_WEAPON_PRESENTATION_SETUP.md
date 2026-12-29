@@ -120,6 +120,14 @@ RECONWorldAudioEmitter supports optional indoor variants for firing and reload-s
 
 The pooled 3D sources use the configurable Distance Volume Curve and maximum distance to fade weapon sounds with range. Occlusion samples three lines from the sound origin toward the listener camera (center and small left/right offsets). One blocked path applies partial volume reduction and a higher low-pass cutoff; two or more blocked paths apply stronger attenuation and the configured Occluded Low Pass Cutoff. Tune Partially Occluded Volume, Heavily Occluded Volume, Partially Occluded Low Pass Cutoff and Listener Occlusion Sample Offset alongside Enable Audio Occlusion. This multi-sample approximation is not physical sound diffraction or full room acoustics. It is client-only audio presentation and does not affect combat, stealth detection, replication or server decisions.
 
+### Far-field weapon and explosion reports
+
+The emitter can use separate far-field report clips for each weapon category (array index 1–5) and an optional indoor far-field weapon array. When a replicated shooter is at or beyond Weapon Fire Far Field Start, the client selects the distant report and uses the separate far-field maximum range and volume scale. If a far-field weapon clip is missing, the normal/indoor weapon clip is used as a fallback; authoring a dedicated distant recording is recommended because simply extending a close microphone recording can sound unnatural.
+
+Grenade explosion presentation uses the same distance-tier approach. At or beyond Explosion Far Field Start, the optional Explosion Distant Clip is selected (or the normal explosion clip is used as fallback) with its own maximum range and volume scale. VFX still spawn at the replicated detonation position; no extra far-distance VFX are created. Far-field audio is only possible for shooter/grenade Ghost events that the client actually receives through Netcode relevancy, so this does not create a global event broadcast or guarantee hearing shots from entities outside replication scope. The tier selection and source playback are local presentation only.
+
+Tune the two start distances, maximum ranges and volume scales against authored clips. The source pool remains bounded and reuses voices; in heavy firefights some sounds may be replaced when all pooled sources are busy. Assign properly licensed near/far clips and validate event relevancy, distance falloff, voice contention and 100-player load in Unity. This source change has not been compiled or run in Unity.
+
 Assign real licensed audio clips in the Inspector. No commercial weapon recordings or sound assets are bundled by this source change. Test indoor/outdoor transitions, occlusion, overlapping gunfire and reload completion with multiple clients; the system has not yet been compiled or run in Unity.
 
 

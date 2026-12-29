@@ -11,6 +11,10 @@ namespace RECON
     {
         [Header("Weapon Audio (index by weapon ID: 1-5)")]
         [SerializeField] private AudioClip[] weaponFireClips = new AudioClip[6];
+        [Tooltip("Optional far-field report variants, indexed by weapon ID 1-5.")]
+        [SerializeField] private AudioClip[] weaponFireDistantClips = new AudioClip[6];
+        [Tooltip("Optional indoor far-field report variants, indexed by weapon ID 1-5.")]
+        [SerializeField] private AudioClip[] weaponFireDistantIndoorClips = new AudioClip[6];
         [SerializeField] private AudioClip[] weaponReloadClips = new AudioClip[6];
         [Tooltip("Optional indoor variants; leave an entry empty to use the normal clip.")]
         [SerializeField] private AudioClip[] weaponFireIndoorClips = new AudioClip[6];
@@ -37,6 +41,8 @@ namespace RECON
         [SerializeField] private AudioClip playerImpactClip;
         [SerializeField] private AudioClip worldImpactClip;
         [SerializeField] private AudioClip explosionClip;
+        [Tooltip("Optional far-field explosion report. Falls back to Explosion Clip when unassigned.")]
+        [SerializeField] private AudioClip explosionDistantClip;
         [SerializeField] private GameObject explosionVfxPrefab;
         [SerializeField, Min(0.1f)] private float explosionVfxLifetime = 4f;
         [SerializeField] private AudioClip smokeDeployClip;
@@ -86,6 +92,13 @@ namespace RECON
         [Header("3D Attenuation")]
         [SerializeField, Min(0f)] private float minimumDistance = 2f;
         [SerializeField, Min(1f)] private float maximumDistance = 55f;
+        [Header("Far-field combat audio")]
+        [SerializeField, Min(10f)] private float weaponFireFarFieldStart = 48f;
+        [SerializeField, Min(60f)] private float weaponFireFarFieldMaximumDistance = 450f;
+        [SerializeField, Range(0.05f, 1f)] private float weaponFireFarFieldVolume = 0.42f;
+        [SerializeField, Min(20f)] private float explosionFarFieldStart = 65f;
+        [SerializeField, Min(100f)] private float explosionFarFieldMaximumDistance = 650f;
+        [SerializeField, Range(0.05f, 1f)] private float explosionFarFieldVolume = 0.5f;
         [SerializeField, Range(0f, 1f)] private float volume = 0.85f;
         [SerializeField, Range(4, 64)] private int sourcePoolSize = 32;
         [Header("Indoor / occlusion presentation")]
@@ -149,8 +162,28 @@ namespace RECON
         {
             if (instance == null) return;
             bool indoors = instance.IsIndoors(worldPosition);
+            Transform listener = Camera.main != null ? Camera.main.transform : null;
+            float distance = listener != null ? Vector3.Distance(listener.position, worldPosition) : 0f;
+
+            if (distance >= instance.weaponFireFarFieldStart)
+            {
+                AudioClip farClip = indoors
+                    ? instance.GetWeaponClip(instance.weaponFireDistantIndoorClips, weaponType) ??
+                      instance.GetWeaponClip(instance.weaponFireDistantClips, weaponType)
+                    : instance.GetWeaponClip(instance.weaponFireDistantClips, weaponType);
+                AudioClip fallback = indoors
+                    ? instance.GetWeaponClip(instance.weaponFireIndoorClips, weaponType) ??
+                      instance.GetWeaponClip(instance.weaponFireClips, weaponType)
+                    : instance.GetWeaponClip(instance.weaponFireClips, weaponType);
+                instance.PlayAt(farClip != null ? farClip : fallback, worldPosition,
+                    instance.weaponFireFarFieldMaximumDistance, instance.weaponFireFarFieldStart,
+                    instance.weaponFireFarFieldVolume);
+                return;
+            }
+
             AudioClip clip = indoors
-                ? instance.GetWeaponClip(instance.weaponFireIndoorClips, weaponType) ?? instance.GetWeaponClip(instance.weaponFireClips, weaponType)
+                ? instance.GetWeaponClip(instance.weaponFireIndoorClips, weaponType) ??
+                  instance.GetWeaponClip(instance.weaponFireClips, weaponType)
                 : instance.GetWeaponClip(instance.weaponFireClips, weaponType);
             instance.PlayAt(clip, worldPosition);
         }
@@ -242,7 +275,19 @@ namespace RECON
         public static void PlayExplosionAt(Vector3 worldPosition)
         {
             if (instance == null) return;
-            instance.PlayAt(instance.explosionClip, worldPosition);
+            Transform listener = Camera.main != null ? Camera.main.transform : null;
+            float distance = listener != null ? Vector3.Distance(listener.position, worldPosition) : 0f;
+            if (distance >= instance.explosionFarFieldStart)
+            {
+                AudioClip farClip = instance.explosionDistantClip != null
+                    ? instance.explosionDistantClip : instance.explosionClip;
+                instance.PlayAt(farClip, worldPosition, instance.explosionFarFieldMaximumDistance,
+                    instance.explosionFarFieldStart, instance.explosionFarFieldVolume);
+            }
+            else
+            {
+                instance.PlayAt(instance.explosionClip, worldPosition);
+            }
             if (instance.explosionVfxPrefab != null)
             {
                 GameObject effect = Instantiate(instance.explosionVfxPrefab, worldPosition, Quaternion.identity);
@@ -448,7 +493,8 @@ namespace RECON
             return clips[weaponType];
         }
 
-        private void PlayAt(AudioClip clip, Vector3 worldPosition, float? maximumRange = null)
+        private void PlayAt(AudioClip clip, Vector3 worldPosition, float? maximumRange = null,
+            float? minimumRange = null, float volumeScale = 1f)
         {
             if (clip == null || sources == null || sources.Length == 0) return;
             AudioSource selected = null;
@@ -471,8 +517,9 @@ namespace RECON
             }
 
             selected.transform.position = worldPosition;
+            selected.minDistance = Mathf.Max(0f, minimumRange ?? minimumDistance);
             selected.maxDistance = Mathf.Max(selected.minDistance + 0.1f, maximumRange ?? maximumDistance);
-            selected.volume = volume;
+            selected.volume = volume * Mathf.Clamp01(volumeScale);
             selected.spatialBlend = 1f;
             selected.rolloffMode = AudioRolloffMode.Custom;
             selected.SetCustomCurve(AudioSourceCurveType.CustomRolloff, distanceVolumeCurve);
@@ -504,7 +551,7 @@ namespace RECON
 
             float obstructionGain = blockedSamples >= 2 ? heavilyOccludedVolume :
                 blockedSamples == 1 ? partiallyOccludedVolume : 1f;
-            selected.volume = volume * obstructionGain;
+            selected.volume *= obstructionGain;
             selected.PlayOneShot(clip);
         }
     }
