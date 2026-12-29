@@ -26,6 +26,7 @@ namespace RECON
         {
             public GameObject root, model, weapon, parachute, firstPersonWeapon;
             public Renderer[] bodyRenderers=Array.Empty<Renderer>();
+            public bool[] bodyRendererDefaults=Array.Empty<bool>();
             public bool firstPersonActive;
             public string firstPersonWeaponSignature=string.Empty;
             public GameObject opticAttachment, barrelAttachment, magazineAttachment, gripAttachment;
@@ -122,6 +123,9 @@ namespace RECON
                 instance.model.name=operatorPrefab.name;
                 instance.animator=instance.model.GetComponentInChildren<Animator>(true);
                 instance.bodyRenderers=instance.model.GetComponentsInChildren<Renderer>(true);
+                instance.bodyRendererDefaults=new bool[instance.bodyRenderers.Length];
+                for(int i=0;i<instance.bodyRenderers.Length;i++)
+                    instance.bodyRendererDefaults[i]=instance.bodyRenderers[i]!=null&&instance.bodyRenderers[i].enabled;
                 instance.firstPersonActive=false;
                 instance.operatorId=operatorSkinId;
                 ResetAttachments(instance);
@@ -173,8 +177,10 @@ namespace RECON
             if(instance.firstPersonActive!=enabled)
             {
                 instance.firstPersonActive=enabled;
-                foreach(var renderer in instance.bodyRenderers)
-                    if(renderer!=null)renderer.enabled=!enabled;
+                for(int i=0;i<instance.bodyRenderers.Length;i++)
+                    if(instance.bodyRenderers[i]!=null)
+                        instance.bodyRenderers[i].enabled=!enabled&&i<instance.bodyRendererDefaults.Length&&instance.bodyRendererDefaults[i];
+                if(!enabled&&instance.weapon!=null)instance.weapon.SetActive(true);
                 if(!enabled)
                 {
                     if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
