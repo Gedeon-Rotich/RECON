@@ -238,11 +238,19 @@ namespace RECON
         {
             if(instance.weaponSkinId==skinId&&instance.weaponType==weaponType&&instance.weapon!=null)return;
             if(instance.weapon!=null)Destroy(instance.weapon);
+            ClearWeaponAttachments(instance);
             instance.weapon=null;instance.weaponSkinId=skinId;instance.weaponType=weaponType;
             if(weaponType<=0||instance.model==null)return;
             var prefab=ResolveWeaponPrefab(skinId,weaponType);
             var socket=FindSocket(instance.model.transform,weaponSocketPath);
             if(prefab!=null&&socket!=null)instance.weapon=Instantiate(prefab,socket,false);
+        }
+        private static void ClearWeaponAttachments(Instance instance)
+        {
+            ClearAttachment(ref instance.opticAttachment,ref instance.opticId,int.MinValue);
+            ClearAttachment(ref instance.barrelAttachment,ref instance.barrelId,int.MinValue);
+            ClearAttachment(ref instance.magazineAttachment,ref instance.magazineAttachmentId,int.MinValue);
+            ClearAttachment(ref instance.gripAttachment,ref instance.gripId,int.MinValue);
         }
         private void SyncWeaponAttachments(Instance instance,int opticId,int barrelId,int magazineId,int gripId,int weaponType)
         {
