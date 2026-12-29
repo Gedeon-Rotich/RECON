@@ -47,7 +47,7 @@ namespace RECON.Entities
                 livePlayers.Add(entity);
                 registry.Synchronize(entity,cosmetics.OperatorSkinId,cosmetics.WeaponSkinId,weaponType,
                     cosmetics.ParachuteId,parachuteVisible,movement.IsCrouching,movement.IsGrounded,
-                    weapon.IsAiming,weapon.IsReloading,weapon.ShotSequence,
+                    weapon.IsAiming,weapon.IsReloading,weapon.ShotSequence,weapon.ShotWeaponType,
                     movement.VerticalVelocity,movement.IsInCover,movement.CoverTransitionSequence,
                     transform.Position,transform.Rotation,transform.Scale);
             }

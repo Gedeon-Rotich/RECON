@@ -40,3 +40,24 @@ Remote locomotion is estimated from successive interpolated Ghost positions, tra
 Imported operator prefabs need a valid Animator and a controller containing the configured parameters. Weapon prefabs still need valid hand sockets and suitable rigging. Configure and test the actual clips, transitions, Avatar Masks, and socket paths in Unity.
 
 This source change has not been compiled or run in Unity. Validate the Animator parameter names and transitions in the Editor, then test remote movement, aim, reload, weapon changes, and firing with at least two connected clients.
+
+
+## Weapon switching and shot-specific presentation
+
+Additional parameters added by the weapon-handling milestone:
+
+| Parameter | Type | Purpose |
+|---|---|---|
+| `WeaponSwitch` | Trigger | Selected weapon type changed after the avatar's initial presentation |
+| `ShotWeaponType` | Int | Weapon category that produced the latest confirmed shot |
+| `Recoil` | Trigger | Shot-confirmed recoil/upper-body kick cue |
+
+The registry initializes the selected weapon type without firing a switch trigger on first appearance. Later weapon-type changes fire `WeaponSwitch`. A changed server shot sequence fires both `Fire` and `Recoil`, and updates `ShotWeaponType` before triggering them. Use `ShotWeaponType` to select rifle, SMG, shotgun, sniper, or pistol recoil poses. `WeaponType` continues to describe the currently selected weapon.
+
+Suggested setup:
+- Use a short upper-body additive recoil state driven by `Recoil`, with weapon-category sub-states selected by `ShotWeaponType`.
+- Use `WeaponSwitch` to enter a brief lower/raise or holster/draw transition; avoid disabling locomotion while it plays.
+- Keep `Reloading` as the authoritative reload state. The model attachment swaps to the selected weapon visual; imported weapon prefabs must be correctly aligned to the configured hand socket.
+- Trigger names are configurable in the registry. If unused, leave their serialized parameter names blank.
+
+The shot cue represents a changed replicated shot sequence, not an impact confirmation. It can represent a shot even when that shot misses. The system does not yet provide per-weapon animation clip assets or a complete procedural hand IK rig.

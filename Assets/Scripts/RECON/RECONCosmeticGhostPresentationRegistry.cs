@@ -25,6 +25,8 @@ namespace RECON
             public int lastCoverTransitionSequence;
             public bool hasCoverTransitionSequence;
             public int lastShotSequence;
+            public int lastPresentedWeaponType;
+            public bool hasPresentedWeaponType;
             public bool hasShotSequence;
             public Vector3 lastPosition;
             public bool hasLastPosition;
@@ -55,12 +57,16 @@ namespace RECON
         [SerializeField] private string aimingParameter="Aiming";
         [SerializeField] private string reloadingParameter="Reloading";
         [SerializeField] private string fireParameter="Fire";
+        [SerializeField] private string recoilParameter="Recoil";
+        [SerializeField] private string weaponSwitchParameter="WeaponSwitch";
+        [SerializeField] private string shotWeaponTypeParameter="ShotWeaponType";
         [SerializeField] private string weaponTypeParameter="WeaponType";
         [SerializeField] private string parachuteParameter="Parachute";
 
         private readonly Dictionary<Entity,Instance> instances=new Dictionary<Entity,Instance>();
         private int speedHash, moveXHash, moveYHash, verticalSpeedHash, groundedHash, crouchedHash,
-            inCoverHash, coverTransitionHash, aimingHash, reloadingHash, fireHash, weaponTypeHash, parachuteHash;
+            inCoverHash, coverTransitionHash, aimingHash, reloadingHash, fireHash, recoilHash,
+            weaponSwitchHash, shotWeaponTypeHash, weaponTypeHash, parachuteHash;
 
         private void Awake()
         {
@@ -69,12 +75,14 @@ namespace RECON
             groundedHash=Hash(groundedParameter); crouchedHash=Hash(crouchedParameter);
             inCoverHash=Hash(inCoverParameter); coverTransitionHash=Hash(coverTransitionParameter);
             aimingHash=Hash(aimingParameter); reloadingHash=Hash(reloadingParameter);
-            fireHash=Hash(fireParameter); weaponTypeHash=Hash(weaponTypeParameter);
+            fireHash=Hash(fireParameter); recoilHash=Hash(recoilParameter);
+            weaponSwitchHash=Hash(weaponSwitchParameter); shotWeaponTypeHash=Hash(shotWeaponTypeParameter);
+            weaponTypeHash=Hash(weaponTypeParameter);
             parachuteHash=Hash(parachuteParameter);
         }
 
         public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,int parachuteId,
-            bool parachuteVisible,bool crouched,bool grounded,bool aiming,bool reloading,int shotSequence,
+            bool parachuteVisible,bool crouched,bool grounded,bool aiming,bool reloading,int shotSequence,int shotWeaponType,
             float verticalSpeed,bool inCover,int coverTransitionSequence,float3 position,quaternion rotation,float scale)
         {
             var operatorPrefab=Resolve(operatorSkins,operatorSkinId,0)??defaultOperatorPrefab;
@@ -120,7 +128,7 @@ namespace RECON
             instance.smoothedMoveY=Mathf.SmoothDamp(instance.smoothedMoveY,Mathf.Clamp(localVelocity.z/7f,-1f,1f),
                 ref instance.moveYDampVelocity,animationDampTime);
             SyncAnimator(instance,instance.smoothedSpeed,instance.smoothedMoveX,instance.smoothedMoveY,
-                verticalSpeed,grounded,crouched,aiming,reloading,shotSequence,weaponType,parachuteVisible,
+                verticalSpeed,grounded,crouched,aiming,reloading,shotSequence,shotWeaponType,weaponType,parachuteVisible,
                 inCover,coverTransitionSequence);
             SyncWeapon(instance,weaponSkinId,weaponType);
             SyncParachute(instance,parachuteId,parachuteVisible);
@@ -163,7 +171,7 @@ namespace RECON
             instances.Clear();
         }
         private void SyncAnimator(Instance instance,float speed,float moveX,float moveY,float verticalSpeed,
-            bool grounded,bool crouched,bool aiming,bool reloading,int shotSequence,int weaponType,
+            bool grounded,bool crouched,bool aiming,bool reloading,int shotSequence,int shotWeaponType,int weaponType,
             bool parachute,bool inCover,int coverTransitionSequence)
         {
             var animator=instance.animator;
@@ -188,10 +196,16 @@ namespace RECON
             }
             if(aimingHash!=0)animator.SetBool(aimingHash,aiming);
             if(reloadingHash!=0)animator.SetBool(reloadingHash,reloading);
+            if(instance.hasPresentedWeaponType && instance.lastPresentedWeaponType!=weaponType && weaponSwitchHash!=0)
+                animator.SetTrigger(weaponSwitchHash);
+            instance.lastPresentedWeaponType=weaponType;
+            instance.hasPresentedWeaponType=true;
             if(instance.hasShotSequence && instance.lastShotSequence!=shotSequence)
             {
                 instance.lastShotSequence=shotSequence;
+                if(shotWeaponTypeHash!=0)animator.SetInteger(shotWeaponTypeHash,Mathf.Clamp(shotWeaponType,0,5));
                 if(fireHash!=0)animator.SetTrigger(fireHash);
+                if(recoilHash!=0)animator.SetTrigger(recoilHash);
             }
             else if(!instance.hasShotSequence)
             {
