@@ -28,7 +28,7 @@ namespace RECON
         [SerializeField] private AudioClip[] footstepSurfaceOverrides = new AudioClip[32];
         [SerializeField, Min(0.1f)] private float movementAudioMaximumDistance = 32f;
 
-        [Header("Impact Audio")]
+        [Header("World Interaction Audio")]\n        [SerializeField] private AudioClip doorOpenClip;\n        [SerializeField] private AudioClip doorCloseClip;\n        [SerializeField] private AudioClip lootPickupClip;\n\n        [Header("Impact Audio")]
         [SerializeField] private AudioClip playerImpactClip;
         [SerializeField] private AudioClip worldImpactClip;
         [SerializeField] private AudioClip explosionClip;
@@ -201,7 +201,7 @@ namespace RECON
             if (instance != null) instance.PlayAt(instance.landingClip, worldPosition, instance.movementAudioMaximumDistance);
         }
 
-        public static void PlayImpactAt(int impactKind, Vector3 worldPosition)
+        public static void PlayDoorStateAt(bool opened, Vector3 worldPosition)\n        {\n            if (instance == null) return;\n            instance.PlayAt(opened ? instance.doorOpenClip : instance.doorCloseClip, worldPosition);\n        }\n\n        public static void PlayLootPickupAt(Vector3 worldPosition)\n        {\n            if (instance != null) instance.PlayAt(instance.lootPickupClip, worldPosition);\n        }\n\n        public static void PlayImpactAt(int impactKind, Vector3 worldPosition)
         {
             if (instance == null) return;
             AudioClip clip = impactKind == 1 ? instance.playerImpactClip :

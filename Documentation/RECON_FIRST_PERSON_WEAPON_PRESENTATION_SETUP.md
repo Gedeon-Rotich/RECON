@@ -130,3 +130,10 @@ Assign real licensed audio clips in the Inspector. No commercial weapon recordin
 `RECONWorldAudioEmitter` exposes walk, sprint, crouch, jump and landing clips. Optional surface overrides are selected by the Unity layer of the ground collider hit beneath the player; array index equals the layer number (0–31). Set the Environment Audio Mask to include walkable ground. Tune the movement audio maximum distance and the footstep distance thresholds in the client system to suit the map scale. Missing clips simply produce silence.
 
 The current movement state does not expose a reliable water/swimming mode or a replicated surface-material identifier, so swimming audio and physically authored material metadata are not claimed here. The layer-based surface override is a practical first pass. Assign properly licensed clips and validate cadence, layer masks, prediction/reconciliation, and 100-player audio load in Unity; this source milestone has not been compiled or runtime-tested.
+
+
+## World interaction audio
+
+Assign optional Door Open, Door Close and Loot Pickup clips on the scene's RECONWorldAudioEmitter. `RECONClientWorldInteractionAudioSystem` watches replicated destructible door state and plays one spatial open/close cue when the DoorOpen state changes. It also remembers the last observed position of each replicated loot Ghost and plays a pickup cue when that Ghost disappears; loot collection remains server-authoritative in RECONServerLootPickupSystem. Newly observed entities establish a baseline, so joining clients do not replay historical door or pickup sounds.
+
+Supply crate opening, contest and reveal sounds are already driven by replicated crate presentation state in RECONClientSupplyDropPresentationSystem; glass/window break audio is handled by the existing destructible presentation hooks. Stair footsteps use the same ground-layer surface overrides as other footsteps when stair colliders are assigned suitable layers. This milestone adds no extra interaction buttons and does not alter server interaction rules. Configure clips and test with multiple clients; Unity compile/runtime validation has not been performed.
