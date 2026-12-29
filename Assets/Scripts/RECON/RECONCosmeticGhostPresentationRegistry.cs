@@ -46,6 +46,7 @@ namespace RECON
             public int appliedFirstPersonProfileType=int.MinValue;
             public Animator firstPersonAnimator;
             public bool fpAiming, fpReloading, fpSprinting;
+            public float lastFirstPersonInspectionTime=-1000f;
             public int fpShotSequence, fpShotWeaponType, fpWeaponType;
             public bool hasFirstPersonAnimationState;
             public Vector3 firstPersonLocalPosition;
@@ -134,6 +135,9 @@ namespace RECON
         [SerializeField] private string firstPersonReloadEndTrigger="ReloadEnd";
         [SerializeField] private string firstPersonReloadInterruptedTrigger="ReloadInterrupted";
         [SerializeField] private string firstPersonSprintToFireTrigger="SprintToFire";
+        [SerializeField] private string firstPersonSprintEndTrigger="SprintEnd";
+        [SerializeField] private string firstPersonInspectTrigger="WeaponInspect";
+        [SerializeField,Min(0f)] private float firstPersonInspectionCooldown=4f;
         [SerializeField,Min(0f)] private float firstPersonAimBlendDampTime=0.12f;
         [SerializeField,Min(0f)] private float firstPersonSprintSpeedThreshold=5.5f;
         [Header("First-person presentation smoothing")]
@@ -159,7 +163,8 @@ namespace RECON
             firstPersonShotWeaponTypeHash, firstPersonArmsAimingHash, firstPersonArmsReloadingHash,
             firstPersonArmsFireHash, firstPersonArmsRecoilHash, firstPersonArmsWeaponSwitchHash,
             firstPersonAimBlendHash, firstPersonSprintHash, firstPersonReloadStartHash,
-            firstPersonReloadEndHash, firstPersonReloadInterruptedHash, firstPersonSprintToFireHash;
+            firstPersonReloadEndHash, firstPersonReloadInterruptedHash, firstPersonSprintToFireHash,
+            firstPersonSprintEndHash, firstPersonInspectHash;
 
         private void Awake()
         {
@@ -190,6 +195,8 @@ namespace RECON
             firstPersonReloadEndHash=Hash(firstPersonReloadEndTrigger);
             firstPersonReloadInterruptedHash=Hash(firstPersonReloadInterruptedTrigger);
             firstPersonSprintToFireHash=Hash(firstPersonSprintToFireTrigger);
+            firstPersonSprintEndHash=Hash(firstPersonSprintEndTrigger);
+            firstPersonInspectHash=Hash(firstPersonInspectTrigger);
         }
 
         public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,
@@ -357,6 +364,23 @@ namespace RECON
                 instance.firstPersonAnimator.SetTrigger(firstPersonWeaponSwitchHash);
         }
 
+        /// <summary>Requests a local first-person inspection animation without changing weapon or combat state.</summary>
+        public bool TriggerWeaponInspection(Entity player)
+        {
+            if(!instances.TryGetValue(player,out var instance)||!instance.firstPersonActive||
+                instance.firstPersonWeapon==null||!instance.hasFirstPersonAnimationState||
+                instance.fpAiming||instance.fpReloading||instance.fpSprinting||
+                Time.time-instance.lastFirstPersonInspectionTime<firstPersonInspectionCooldown||
+                firstPersonInspectHash==0)
+                return false;
+            if(instance.firstPersonAnimator!=null&&instance.firstPersonAnimator.isActiveAndEnabled)
+                instance.firstPersonAnimator.SetTrigger(firstPersonInspectHash);
+            if(instance.firstPersonArmsAnimator!=null&&instance.firstPersonArmsAnimator.isActiveAndEnabled)
+                instance.firstPersonArmsAnimator.SetTrigger(firstPersonInspectHash);
+            instance.lastFirstPersonInspectionTime=Time.time;
+            return true;
+        }
+
         public void SetPlayerVisualVisible(Entity player,bool visible)
         {
             if(instances.TryGetValue(player,out var instance)&&instance.root!=null&&instance.root.activeSelf!=visible)
@@ -394,6 +418,7 @@ namespace RECON
             bool reloadStarted=instance.hasFirstPersonAnimationState&&!instance.fpReloading&&reloading;
             bool reloadEnded=instance.hasFirstPersonAnimationState&&instance.fpReloading&&!reloading;
             bool sprinting=movementSpeed>=firstPersonSprintSpeedThreshold;
+            bool sprintEnded=instance.hasFirstPersonAnimationState&&instance.fpSprinting&&!sprinting;
             bool sprintToFire=shotChanged&&sprinting;
             bool reloadInterrupted=reloadEnded&&(shotChanged||weaponChanged);
             if(shotChanged)
@@ -433,10 +458,11 @@ namespace RECON
                         if(sprintToFire&&firstPersonSprintToFireHash!=0)animator.SetTrigger(firstPersonSprintToFireHash);
                     }
                     if(weaponChanged&&firstPersonWeaponSwitchHash!=0)animator.SetTrigger(firstPersonWeaponSwitchHash);
+                    if(sprintEnded&&firstPersonSprintEndHash!=0)animator.SetTrigger(firstPersonSprintEndHash);
                 }
             }
             SyncFirstPersonArmsAnimator(instance,aiming,reloading,shotChanged,weaponChanged,
-                sprinting,reloadStarted,reloadEnded,reloadInterrupted,sprintToFire);
+                sprinting,reloadStarted,reloadEnded,reloadInterrupted,sprintToFire,sprintEnded);
         }
 
         private void EnsureFirstPersonArms(Instance instance,Transform cameraTransform)
@@ -511,7 +537,7 @@ namespace RECON
         }
 
         private void SyncFirstPersonArmsAnimator(Instance instance,bool aiming,bool reloading,bool shotChanged,
-            bool weaponChanged,bool sprinting,bool reloadStarted,bool reloadEnded,bool reloadInterrupted,bool sprintToFire)
+            bool weaponChanged,bool sprinting,bool reloadStarted,bool reloadEnded,bool reloadInterrupted,bool sprintToFire,bool sprintEnded)
         {
             var animator=instance.firstPersonArmsAnimator;
             if(animator==null||!animator.isActiveAndEnabled)return;
@@ -533,6 +559,7 @@ namespace RECON
                 if(sprintToFire&&firstPersonSprintToFireHash!=0)animator.SetTrigger(firstPersonSprintToFireHash);
             }
             if(weaponChanged&&firstPersonArmsWeaponSwitchHash!=0)animator.SetTrigger(firstPersonArmsWeaponSwitchHash);
+            if(sprintEnded&&firstPersonSprintEndHash!=0)animator.SetTrigger(firstPersonSprintEndHash);
         }
 
         private void InitializeFirstPersonWeaponAnimator(Instance instance)

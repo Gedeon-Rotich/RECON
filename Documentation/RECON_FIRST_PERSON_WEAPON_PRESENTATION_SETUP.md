@@ -82,3 +82,17 @@ Weapon pivots should point down local +Z. Calibrate weapon pivot, sight line, op
 - The first-person clone is presentation-only. Server-authoritative firing, hit detection, muzzle origin, damage and recoil are unchanged.
 - Verify V and mobile UI toggle, renderer restoration, weapon swaps, attachment swaps, reload/fire animation, crouch and ADS with two clients. Add a mobile HUD button wired to `TogglePerspective()`; this source exposes the API but does not add a button automatically.
 - Source has not been compiled or run in Unity. Prefab alignment and runtime behavior remain to be validated in the Editor.
+
+
+## Tactical weapon handling and inspection
+
+The registry exposes `TriggerWeaponInspection(Entity player)`, and the local camera exposes `InspectWeapon()`. A mobile HUD action may call the camera method if an inspection control is desired; no extra HUD button is created automatically, so the default control layout stays uncluttered. The request is accepted only while the first-person weapon clone exists and the player is not aiming, reloading or sprinting. A configurable cooldown (default 4 seconds) prevents repeated inspection spam. Accepted requests send the configurable `WeaponInspect` trigger to both first-person weapon and arms Animators. Create a short inspection state/clip in the Animator Controllers; this source supplies the event, not the animation art. Inspection is cosmetic and never changes ammo, weapon ownership, firing, aim or server state.
+
+Sprint handling uses the existing `Sprinting` bool to blend into an authored lowered/carry pose. When the speed-derived sprint state ends, the optional `SprintEnd` trigger is sent to both first-person Animators so a controller can animate the weapon returning to its ready/raised pose. The existing `SprintToFire` trigger remains available when a replicated confirmed shot arrives during sprint. Weapon category changes continue to send `WeaponSwitch`; use a short equip/raise transition in each category's controller. The sprint state remains a presentation estimate from replicated movement speed, not a gameplay sprint flag.
+
+Add these optional Animator parameters to both the weapon and arms controllers (or blank the registry field to disable a parameter):
+
+- `WeaponInspect` (trigger): coordinated weapon-and-hands inspection.
+- `SprintEnd` (trigger): transition from sprint-lowered pose to ready/raised pose.
+
+Recommended Animator flow: locomotion/sprint state driven by `Sprinting`; sprint exit can use `SprintEnd`; inspection is an Any State transition guarded against ADS/reload/sprint and returns to the prior ready pose; weapon swaps use `WeaponSwitch` to enter the new weapon's equip/raise clip. Keep inspection clips short and avoid allowing them to override reload, ADS or confirmed-fire transitions. Since inspection is a local presentation request, connect it only to the locally owned camera/HUD.

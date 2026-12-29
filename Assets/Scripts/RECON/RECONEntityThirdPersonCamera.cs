@@ -250,6 +250,15 @@ namespace RECON
         }
         public bool IsFirstPerson=>firstPerson;
 
+        /// <summary>Triggers the local first-person weapon inspection animation; wire to an optional HUD action.</summary>
+        public bool InspectWeapon()
+        {
+            if(!firstPerson||localPlayerEntity==Entity.Null)return false;
+            if(presentationRegistry==null)
+                presentationRegistry=FindFirstObjectByType<RECONCosmeticGhostPresentationRegistry>();
+            return presentationRegistry!=null&&presentationRegistry.TriggerWeaponInspection(localPlayerEntity);
+        }
+
         private bool TryGetLocalPlayer(out LocalTransform playerTransform, out bool isCrouching,
             out sbyte validatedLean,out bool grounded,out float verticalVelocity,out Entity resolvedEntity)
         {
