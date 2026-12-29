@@ -181,7 +181,8 @@ namespace RECON
                 inCover,coverTransitionSequence);
             SyncWeapon(instance,weaponSkinId,weaponType);
             SyncWeaponAttachments(instance,opticId,barrelId,magazineAttachmentId,gripId,weaponType);
-            SyncParachute(instance,parachuteId,parachuteVisible);\n            SyncFirstPersonWeaponAnimation(instance,aiming,reloading,shotSequence,shotWeaponType,weaponType);
+            SyncParachute(instance,parachuteId,parachuteVisible);
+            SyncFirstPersonWeaponAnimation(instance,aiming,reloading,shotSequence,shotWeaponType,weaponType);
         }
 
         public GameObject ResolveWeaponPrefab(int skinId,int weaponType)
@@ -233,7 +234,8 @@ namespace RECON
             }
             instance.weapon.SetActive(false);
             instance.firstPersonWeapon.transform.localPosition=aiming?aimLocalPosition:hipLocalPosition;
-            instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;\n            InitializeFirstPersonWeaponAnimator(instance);
+            instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;
+            InitializeFirstPersonWeaponAnimator(instance);
         }
 
         public void SetPlayerVisualVisible(Entity player,bool visible)
@@ -448,7 +450,8 @@ namespace RECON
             if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
             instance.weapon=null;instance.firstPersonWeapon=null;instance.parachute=null;
             instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
-            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;\n            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
+            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
+            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
             instance.opticAttachment=null;instance.barrelAttachment=null;
             instance.magazineAttachment=null;instance.gripAttachment=null;
             instance.opticId=instance.barrelId=instance.magazineAttachmentId=instance.gripId=int.MinValue;
