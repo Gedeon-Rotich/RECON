@@ -14,6 +14,19 @@ The `First Person Weapon Profiles` array on the registry supports category-speci
 
 Recommended handling distinctions: assault rifle = firm two-hand shoulder mount and moderate recoil; SMG = compact close-in grip and faster cycling; shotgun = heavier pump/bolt or shell reload; sniper = slower ADS/bolt-cycle and deliberate reload; pistol = one-hand dominant grip with optional support-hand brace. These are authoring targets for the clips, not generated animations.
 
+## ADS, sprint and reload transition parameters
+
+The first-person weapon and arms Animators can additionally use these configurable parameters:
+
+- `AimBlend` (float, 0–1): smoothed ADS blend value. Use it in a Blend Tree or transition conditions to blend hip-fire and aimed poses. The code also maintains the `Aiming` bool for existing controllers.
+- `Sprinting` (bool): presentation sprint state inferred from the smoothed replicated movement speed and the configurable `First Person Sprint Speed Threshold` (default 5.5 m/s).
+- `ReloadStart` (trigger): reload begins.
+- `ReloadEnd` (trigger): reload ends normally.
+- `ReloadInterrupted` (trigger): reload ends on a frame that also contains a confirmed shot or weapon switch. The authoritative reload bool remains server-driven; the trigger only selects a visual transition.
+- `SprintToFire` (trigger): a confirmed shot arrives while the movement-speed threshold indicates sprinting.
+
+Use short, authored transitions for sprint-to-fire and weapon equip, and an `AimBlend`-driven blend tree for smooth ADS entry/exit. Configure interruption transitions from reload states to the appropriate fire/equip/idle states with `ReloadInterrupted` as a condition. If an Animator Controller does not define one of these parameters, set its corresponding registry parameter name to blank. Sprint classification is a visual estimate from replicated movement speed, not a gameplay sprint flag. A reload ending without a same-frame shot or weapon switch is treated as a normal completion; exact cancellation reasons would require an explicit replicated event.
+
 ## First-person weapon Animator setup
 
 If a weapon prefab contains an Animator, the registry automatically uses the Animator on the camera-mounted clone. Configure these parameters on that Animator Controller (parameter names are configurable on `RECONCosmeticGhostPresentationRegistry`):

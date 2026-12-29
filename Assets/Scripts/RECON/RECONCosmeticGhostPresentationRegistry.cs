@@ -43,7 +43,7 @@ namespace RECON
             public RuntimeAnimatorController firstPersonArmsBaseController, firstPersonWeaponBaseController;
             public int appliedFirstPersonProfileType=int.MinValue;
             public Animator firstPersonAnimator;
-            public bool fpAiming, fpReloading;
+            public bool fpAiming, fpReloading, fpSprinting;
             public int fpShotSequence, fpShotWeaponType, fpWeaponType;
             public bool hasFirstPersonAnimationState;
             public Vector3 firstPersonLocalPosition;
@@ -125,6 +125,14 @@ namespace RECON
         [SerializeField] private string firstPersonArmsFireTrigger="Fire";
         [SerializeField] private string firstPersonArmsRecoilTrigger="Recoil";
         [SerializeField] private string firstPersonArmsWeaponSwitchTrigger="WeaponSwitch";
+        [SerializeField] private string firstPersonAimBlendParameter="AimBlend";
+        [SerializeField] private string firstPersonSprintParameter="Sprinting";
+        [SerializeField] private string firstPersonReloadStartTrigger="ReloadStart";
+        [SerializeField] private string firstPersonReloadEndTrigger="ReloadEnd";
+        [SerializeField] private string firstPersonReloadInterruptedTrigger="ReloadInterrupted";
+        [SerializeField] private string firstPersonSprintToFireTrigger="SprintToFire";
+        [SerializeField,Min(0f)] private float firstPersonAimBlendDampTime=0.12f;
+        [SerializeField,Min(0f)] private float firstPersonSprintSpeedThreshold=5.5f;
         [Header("First-person presentation smoothing")]
         [SerializeField,Min(0f)] private float firstPersonPositionSharpness=20f;
         [SerializeField,Min(0f)] private float firstPersonRotationSharpness=20f;
@@ -138,7 +146,9 @@ namespace RECON
         private int firstPersonAimingHash, firstPersonReloadingHash, firstPersonFireHash,
             firstPersonRecoilHash, firstPersonWeaponSwitchHash, firstPersonWeaponTypeHash,
             firstPersonShotWeaponTypeHash, firstPersonArmsAimingHash, firstPersonArmsReloadingHash,
-            firstPersonArmsFireHash, firstPersonArmsRecoilHash, firstPersonArmsWeaponSwitchHash;
+            firstPersonArmsFireHash, firstPersonArmsRecoilHash, firstPersonArmsWeaponSwitchHash,
+            firstPersonAimBlendHash, firstPersonSprintHash, firstPersonReloadStartHash,
+            firstPersonReloadEndHash, firstPersonReloadInterruptedHash, firstPersonSprintToFireHash;
 
         private void Awake()
         {
@@ -163,6 +173,12 @@ namespace RECON
             firstPersonArmsFireHash=Hash(firstPersonArmsFireTrigger);
             firstPersonArmsRecoilHash=Hash(firstPersonArmsRecoilTrigger);
             firstPersonArmsWeaponSwitchHash=Hash(firstPersonArmsWeaponSwitchTrigger);
+            firstPersonAimBlendHash=Hash(firstPersonAimBlendParameter);
+            firstPersonSprintHash=Hash(firstPersonSprintParameter);
+            firstPersonReloadStartHash=Hash(firstPersonReloadStartTrigger);
+            firstPersonReloadEndHash=Hash(firstPersonReloadEndTrigger);
+            firstPersonReloadInterruptedHash=Hash(firstPersonReloadInterruptedTrigger);
+            firstPersonSprintToFireHash=Hash(firstPersonSprintToFireTrigger);
         }
 
         public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,
@@ -223,7 +239,7 @@ namespace RECON
             SyncWeapon(instance,weaponSkinId,weaponType);
             SyncWeaponAttachments(instance,opticId,barrelId,magazineAttachmentId,gripId,weaponType);
             SyncParachute(instance,parachuteId,parachuteVisible);
-            SyncFirstPersonWeaponAnimation(instance,aiming,reloading,shotSequence,shotWeaponType,weaponType);
+            SyncFirstPersonWeaponAnimation(instance,aiming,reloading,shotSequence,shotWeaponType,weaponType,instance.smoothedSpeed);
         }
 
         public GameObject ResolveWeaponPrefab(int skinId,int weaponType)
@@ -363,11 +379,17 @@ namespace RECON
             instances.Clear();
         }
         private void SyncFirstPersonWeaponAnimation(Instance instance,bool aiming,bool reloading,
-            int shotSequence,int shotWeaponType,int weaponType)
+            int shotSequence,int shotWeaponType,int weaponType,float movementSpeed)
         {
             bool weaponChanged=instance.hasFirstPersonAnimationState&&instance.fpWeaponType!=weaponType;
             bool shotChanged=instance.hasFirstPersonAnimationState&&instance.fpShotSequence!=shotSequence;
-            instance.fpAiming=aiming;instance.fpReloading=reloading;
+            bool reloadStarted=instance.hasFirstPersonAnimationState&&!instance.fpReloading&&reloading;
+            bool reloadEnded=instance.hasFirstPersonAnimationState&&instance.fpReloading&&!reloading;
+            bool wasReloading=instance.fpReloading;
+            bool sprinting=movementSpeed>=firstPersonSprintSpeedThreshold;
+            bool sprintToFire=shotChanged&&sprinting;
+            bool reloadInterrupted=reloadEnded&&(shotChanged||weaponChanged);
+            instance.fpAiming=aiming;instance.fpReloading=reloading;instance.fpSprinting=sprinting;
             instance.fpShotSequence=shotSequence;instance.fpShotWeaponType=shotWeaponType;
             instance.fpWeaponType=weaponType;
             var animator=instance.firstPersonAnimator;
@@ -377,18 +399,29 @@ namespace RECON
                 else
                 {
                     if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,aiming);
+                    if(firstPersonAimBlendHash!=0)animator.SetFloat(firstPersonAimBlendHash,aiming?1f:0f,
+                        firstPersonAimBlendDampTime,Time.deltaTime);
                     if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,reloading);
+                    if(firstPersonSprintHash!=0)animator.SetBool(firstPersonSprintHash,sprinting);
                     if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(weaponType,0,5));
+                    if(reloadStarted&&firstPersonReloadStartHash!=0)animator.SetTrigger(firstPersonReloadStartHash);
+                    if(reloadEnded)
+                    {
+                        int trigger=reloadInterrupted?firstPersonReloadInterruptedHash:firstPersonReloadEndHash;
+                        if(trigger!=0)animator.SetTrigger(trigger);
+                    }
                     if(shotChanged)
                     {
                         if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(shotWeaponType,0,5));
                         if(firstPersonFireHash!=0)animator.SetTrigger(firstPersonFireHash);
                         if(firstPersonRecoilHash!=0)animator.SetTrigger(firstPersonRecoilHash);
+                        if(sprintToFire&&firstPersonSprintToFireHash!=0)animator.SetTrigger(firstPersonSprintToFireHash);
                     }
                     if(weaponChanged&&firstPersonWeaponSwitchHash!=0)animator.SetTrigger(firstPersonWeaponSwitchHash);
                 }
             }
-            SyncFirstPersonArmsAnimator(instance,aiming,reloading,shotChanged,weaponChanged);
+            SyncFirstPersonArmsAnimator(instance,aiming,reloading,shotChanged,weaponChanged,
+                sprinting,reloadStarted,reloadEnded,reloadInterrupted,sprintToFire);
         }
 
         private void EnsureFirstPersonArms(Instance instance,Transform cameraTransform)
@@ -442,16 +475,27 @@ namespace RECON
                 instance.firstPersonWeapon.transform.SetParent(instance.firstPersonWeaponSocket,false);
         }
 
-        private void SyncFirstPersonArmsAnimator(Instance instance,bool aiming,bool reloading,bool shotChanged,bool weaponChanged)
+        private void SyncFirstPersonArmsAnimator(Instance instance,bool aiming,bool reloading,bool shotChanged,
+            bool weaponChanged,bool sprinting,bool reloadStarted,bool reloadEnded,bool reloadInterrupted,bool sprintToFire)
         {
             var animator=instance.firstPersonArmsAnimator;
             if(animator==null||!animator.isActiveAndEnabled)return;
             if(firstPersonArmsAimingHash!=0)animator.SetBool(firstPersonArmsAimingHash,aiming);
+            if(firstPersonAimBlendHash!=0)animator.SetFloat(firstPersonAimBlendHash,aiming?1f:0f,
+                firstPersonAimBlendDampTime,Time.deltaTime);
             if(firstPersonArmsReloadingHash!=0)animator.SetBool(firstPersonArmsReloadingHash,reloading);
+            if(firstPersonSprintHash!=0)animator.SetBool(firstPersonSprintHash,sprinting);
+            if(reloadStarted&&firstPersonReloadStartHash!=0)animator.SetTrigger(firstPersonReloadStartHash);
+            if(reloadEnded)
+            {
+                int trigger=reloadInterrupted?firstPersonReloadInterruptedHash:firstPersonReloadEndHash;
+                if(trigger!=0)animator.SetTrigger(trigger);
+            }
             if(shotChanged)
             {
                 if(firstPersonArmsFireHash!=0)animator.SetTrigger(firstPersonArmsFireHash);
                 if(firstPersonArmsRecoilHash!=0)animator.SetTrigger(firstPersonArmsRecoilHash);
+                if(sprintToFire&&firstPersonSprintToFireHash!=0)animator.SetTrigger(firstPersonSprintToFireHash);
             }
             if(weaponChanged&&firstPersonArmsWeaponSwitchHash!=0)animator.SetTrigger(firstPersonArmsWeaponSwitchHash);
         }
@@ -468,7 +512,9 @@ namespace RECON
             var animator=instance.firstPersonAnimator;
             if(animator==null)return;
             if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,instance.fpAiming);
+            if(firstPersonAimBlendHash!=0)animator.SetFloat(firstPersonAimBlendHash,instance.fpAiming?1f:0f);
             if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,instance.fpReloading);
+            if(firstPersonSprintHash!=0)animator.SetBool(firstPersonSprintHash,instance.fpSprinting);
             if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(instance.fpWeaponType,0,5));
             if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(instance.fpShotWeaponType,0,5));
         }
