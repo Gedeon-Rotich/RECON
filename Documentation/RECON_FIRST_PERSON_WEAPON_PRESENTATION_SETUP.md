@@ -137,3 +137,10 @@ The current movement state does not expose a reliable water/swimming mode or a r
 Assign optional Door Open, Door Close and Loot Pickup clips on the scene's RECONWorldAudioEmitter. `RECONClientWorldInteractionAudioSystem` watches replicated destructible door state and plays one spatial open/close cue when the DoorOpen state changes. It also remembers the last observed position of each replicated loot Ghost and plays a pickup cue when that Ghost disappears; loot collection remains server-authoritative in RECONServerLootPickupSystem. Newly observed entities establish a baseline, so joining clients do not replay historical door or pickup sounds.
 
 Supply crate opening, contest and reveal sounds are already driven by replicated crate presentation state in RECONClientSupplyDropPresentationSystem; glass/window break audio is handled by the existing destructible presentation hooks. Stair footsteps use the same ground-layer surface overrides as other footsteps when stair colliders are assigned suitable layers. This milestone adds no extra interaction buttons and does not alter server interaction rules. Configure clips and test with multiple clients; Unity compile/runtime validation has not been performed.
+
+
+## Environmental ambience and weather audio
+
+Add one RECONAmbientAudioController to the client scene. Assign looping wind, rain and birds clips plus a thunder one-shot, then choose Clear, Windy, Rain or Storm. The controller cross-fades loop volumes and schedules irregular thunder in Storm mode. Call SetWeather(...) from a client-side weather presentation system if weather changes during a match; do not let audio determine gameplay weather.
+
+For localized ambience, add RECONAmbientAudioZone and an AudioSource to a scene object, assign a looping clip, and tune Audible Radius and Zone Volume. Examples include forest birds, insects, industrial machinery, generators or distant wildlife. Zones use the main camera as listener and fade with distance. Assign authored audio assets; no clips are bundled. These components are presentation-only and do not change visibility, damage, weather simulation or server state.
