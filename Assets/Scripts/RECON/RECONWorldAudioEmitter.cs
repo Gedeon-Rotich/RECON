@@ -93,6 +93,10 @@ namespace RECON
         [SerializeField, Min(1f)] private float indoorRoofProbeDistance = 14f;
         [SerializeField, Min(0.1f)] private float indoorRoofProbeStartHeight = 1.4f;
         [SerializeField, Range(200f, 8000f)] private float occludedLowPassCutoff = 1250f;
+        [SerializeField, Range(0.1f, 1f)] private float partiallyOccludedVolume = 0.82f;
+        [SerializeField, Range(0.1f, 1f)] private float heavilyOccludedVolume = 0.58f;
+        [SerializeField, Range(1000f, 8000f)] private float partiallyOccludedLowPassCutoff = 3200f;
+        [SerializeField, Min(0.05f)] private float listenerOcclusionSampleOffset = 0.22f;
         [SerializeField] private bool enableAudioOcclusion = true;
         [SerializeField] private AnimationCurve distanceVolumeCurve = new AnimationCurve(
             new Keyframe(0f, 1f), new Keyframe(0.25f, 0.78f),
@@ -174,9 +178,18 @@ namespace RECON
 
         private bool IsIndoors(Vector3 worldPosition)
         {
-            Vector3 probe = worldPosition + Vector3.up * Mathf.Max(0.1f, indoorRoofProbeStartHeight);
-            return Physics.Raycast(probe, Vector3.up, indoorRoofProbeDistance,
-                environmentAudioMask, QueryTriggerInteraction.Ignore);
+            Vector3 start = worldPosition + Vector3.up * Mathf.Max(0.1f, indoorRoofProbeStartHeight);
+            Vector3 right = Vector3.right * 0.35f;
+            int roofHits = 0;
+            if (Physics.Raycast(start, Vector3.up, indoorRoofProbeDistance,
+                environmentAudioMask, QueryTriggerInteraction.Ignore)) roofHits++;
+            if (Physics.Raycast(start + right, Vector3.up, indoorRoofProbeDistance,
+                environmentAudioMask, QueryTriggerInteraction.Ignore)) roofHits++;
+            if (Physics.Raycast(start - right, Vector3.up, indoorRoofProbeDistance,
+                environmentAudioMask, QueryTriggerInteraction.Ignore)) roofHits++;
+            // Require two roof samples so a nearby wall edge or narrow overhang is less likely
+            // to classify an otherwise outdoor firing position as indoors.
+            return roofHits >= 2;
         }
 
         public static void PlayMovementStepAt(Vector3 worldPosition, bool sprinting, bool crouching)
@@ -464,18 +477,34 @@ namespace RECON
             selected.rolloffMode = AudioRolloffMode.Custom;
             selected.SetCustomCurve(AudioSourceCurveType.CustomRolloff, distanceVolumeCurve);
             var listener = Camera.main;
-            bool occluded = enableAudioOcclusion && listener != null &&
-                Physics.Linecast(worldPosition + Vector3.up * 0.5f, listener.transform.position,
-                    environmentAudioMask, QueryTriggerInteraction.Ignore);
-            if (lowPassFilters != null)
+            int blockedSamples = 0;
+            if (enableAudioOcclusion && listener != null)
             {
-                int selectedIndex = System.Array.IndexOf(sources, selected);
-                if (selectedIndex >= 0 && selectedIndex < lowPassFilters.Length && lowPassFilters[selectedIndex] != null)
-                {
-                    lowPassFilters[selectedIndex].enabled = occluded;
-                    lowPassFilters[selectedIndex].cutoffFrequency = Mathf.Clamp(occludedLowPassCutoff, 200f, 8000f);
-                }
+                Vector3 listenerPosition = listener.transform.position;
+                Vector3 right = listener.transform.right * Mathf.Max(0.05f, listenerOcclusionSampleOffset);
+                Vector3 soundPosition = worldPosition + Vector3.up * 0.5f;
+                if (Physics.Linecast(soundPosition, listenerPosition,
+                    environmentAudioMask, QueryTriggerInteraction.Ignore)) blockedSamples++;
+                if (Physics.Linecast(soundPosition, listenerPosition + right,
+                    environmentAudioMask, QueryTriggerInteraction.Ignore)) blockedSamples++;
+                if (Physics.Linecast(soundPosition, listenerPosition - right,
+                    environmentAudioMask, QueryTriggerInteraction.Ignore)) blockedSamples++;
             }
+
+            int selectedIndex = System.Array.IndexOf(sources, selected);
+            if (selectedIndex >= 0 && lowPassFilters != null &&
+                selectedIndex < lowPassFilters.Length && lowPassFilters[selectedIndex] != null)
+            {
+                AudioLowPassFilter filter = lowPassFilters[selectedIndex];
+                filter.enabled = blockedSamples > 0;
+                filter.cutoffFrequency = blockedSamples >= 2
+                    ? Mathf.Clamp(occludedLowPassCutoff, 200f, 8000f)
+                    : Mathf.Clamp(partiallyOccludedLowPassCutoff, 1000f, 8000f);
+            }
+
+            float obstructionGain = blockedSamples >= 2 ? heavilyOccludedVolume :
+                blockedSamples == 1 ? partiallyOccludedVolume : 1f;
+            selected.volume = volume * obstructionGain;
             selected.PlayOneShot(clip);
         }
     }
