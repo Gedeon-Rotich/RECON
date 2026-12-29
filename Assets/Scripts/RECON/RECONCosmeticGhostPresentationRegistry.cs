@@ -25,6 +25,10 @@ namespace RECON
         private sealed class Instance
         {
             public GameObject root, model, weapon, parachute, firstPersonWeapon;
+            public Animator firstPersonAnimator;
+            public bool fpAiming, fpReloading;
+            public int fpShotSequence, fpShotWeaponType, fpWeaponType;
+            public bool hasFirstPersonAnimationState;
             public Renderer[] bodyRenderers=Array.Empty<Renderer>();
             public bool[] bodyRendererDefaults=Array.Empty<bool>();
             public bool firstPersonActive;
@@ -81,6 +85,14 @@ namespace RECON
         [SerializeField] private string recoilParameter="Recoil";
         [SerializeField] private string weaponSwitchParameter="WeaponSwitch";
         [SerializeField] private string shotWeaponTypeParameter="ShotWeaponType";
+        [Header("First-person weapon Animator parameters (blank disables parameter)")]
+        [SerializeField] private string firstPersonAimingParameter="Aiming";
+        [SerializeField] private string firstPersonReloadingParameter="Reloading";
+        [SerializeField] private string firstPersonFireTrigger="Fire";
+        [SerializeField] private string firstPersonRecoilTrigger="Recoil";
+        [SerializeField] private string firstPersonWeaponSwitchTrigger="WeaponSwitch";
+        [SerializeField] private string firstPersonWeaponTypeParameter="WeaponType";
+        [SerializeField] private string firstPersonShotWeaponTypeParameter="ShotWeaponType";
         [SerializeField] private string weaponTypeParameter="WeaponType";
         [SerializeField] private string parachuteParameter="Parachute";
 
@@ -88,6 +100,9 @@ namespace RECON
         private int speedHash, moveXHash, moveYHash, verticalSpeedHash, groundedHash, crouchedHash,
             inCoverHash, coverTransitionHash, aimingHash, reloadingHash, fireHash, recoilHash,
             weaponSwitchHash, shotWeaponTypeHash, weaponTypeHash, parachuteHash;
+        private int firstPersonAimingHash, firstPersonReloadingHash, firstPersonFireHash,
+            firstPersonRecoilHash, firstPersonWeaponSwitchHash, firstPersonWeaponTypeHash,
+            firstPersonShotWeaponTypeHash;
 
         private void Awake()
         {
@@ -159,7 +174,7 @@ namespace RECON
                 inCover,coverTransitionSequence);
             SyncWeapon(instance,weaponSkinId,weaponType);
             SyncWeaponAttachments(instance,opticId,barrelId,magazineAttachmentId,gripId,weaponType);
-            SyncParachute(instance,parachuteId,parachuteVisible);
+            SyncParachute(instance,parachuteId,parachuteVisible);\n            SyncFirstPersonWeaponAnimation(instance,aiming,reloading,shotSequence,shotWeaponType,weaponType);
         }
 
         public GameObject ResolveWeaponPrefab(int skinId,int weaponType)
@@ -206,7 +221,7 @@ namespace RECON
                 instance.firstPersonWeaponSignature=signature;
             }
             instance.firstPersonWeapon.transform.localPosition=aiming?aimLocalPosition:hipLocalPosition;
-            instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;
+            instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;\n            InitializeFirstPersonWeaponAnimator(instance);
         }
 
         public void SetPlayerVisualVisible(Entity player,bool visible)
@@ -238,7 +253,7 @@ namespace RECON
             foreach(var pair in instances)if(pair.Value.root!=null)Destroy(pair.Value.root);
             instances.Clear();
         }
-        private void SyncAnimator(Instance instance,float speed,float moveX,float moveY,float verticalSpeed,
+        private void SyncFirstPersonWeaponAnimation(Instance instance,bool aiming,bool reloading,\n            int shotSequence,int shotWeaponType,int weaponType)\n        {\n            bool weaponChanged=instance.hasFirstPersonAnimationState&&instance.fpWeaponType!=weaponType;\n            bool shotChanged=instance.hasFirstPersonAnimationState&&instance.fpShotSequence!=shotSequence;\n            instance.fpAiming=aiming;instance.fpReloading=reloading;\n            instance.fpShotSequence=shotSequence;instance.fpShotWeaponType=shotWeaponType;\n            instance.fpWeaponType=weaponType;\n            var animator=instance.firstPersonAnimator;\n            if(animator==null||!animator.isActiveAndEnabled)return;\n            if(!instance.hasFirstPersonAnimationState)\n            {\n                ApplyFirstPersonWeaponAnimatorState(instance);\n                instance.hasFirstPersonAnimationState=true;\n                return;\n            }\n            if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,aiming);\n            if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,reloading);\n            if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(weaponType,0,5));\n            if(shotChanged)\n            {\n                if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(shotWeaponType,0,5));\n                if(firstPersonFireHash!=0)animator.SetTrigger(firstPersonFireHash);\n                if(firstPersonRecoilHash!=0)animator.SetTrigger(firstPersonRecoilHash);\n            }\n            if(weaponChanged&&firstPersonWeaponSwitchHash!=0)animator.SetTrigger(firstPersonWeaponSwitchHash);\n        }\n\n        private void InitializeFirstPersonWeaponAnimator(Instance instance)\n        {\n            if(instance.firstPersonAnimator==null||!instance.firstPersonAnimator.isActiveAndEnabled)return;\n            ApplyFirstPersonWeaponAnimatorState(instance);\n            instance.hasFirstPersonAnimationState=true;\n        }\n\n        private void ApplyFirstPersonWeaponAnimatorState(Instance instance)\n        {\n            var animator=instance.firstPersonAnimator;\n            if(animator==null)return;\n            if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,instance.fpAiming);\n            if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,instance.fpReloading);\n            if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(instance.fpWeaponType,0,5));\n            if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(instance.fpShotWeaponType,0,5));\n        }\n\n        private void SyncAnimator(Instance instance,float speed,float moveX,float moveY,float verticalSpeed,
             bool grounded,bool crouched,bool aiming,bool reloading,int shotSequence,int shotWeaponType,int weaponType,
             bool parachute,bool inCover,int coverTransitionSequence)
         {
@@ -375,7 +390,7 @@ namespace RECON
             if(instance.magazineAttachment!=null)Destroy(instance.magazineAttachment);
             if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
             instance.weapon=null;instance.firstPersonWeapon=null;instance.parachute=null;
-            instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
+            instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;\n            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
             instance.opticAttachment=null;instance.barrelAttachment=null;
             instance.magazineAttachment=null;instance.gripAttachment=null;
             instance.opticId=instance.barrelId=instance.magazineAttachmentId=instance.gripId=int.MinValue;
