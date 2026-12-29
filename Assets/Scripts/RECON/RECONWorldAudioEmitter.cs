@@ -18,6 +18,15 @@ namespace RECON
         [Tooltip("Optional completion cue played when the replicated reload state ends.")]
         [SerializeField] private AudioClip[] weaponReloadCompleteClips = new AudioClip[6];
         [SerializeField] private AudioClip[] weaponReloadCompleteIndoorClips = new AudioClip[6];
+        [Header("Movement Audio")]
+        [SerializeField] private AudioClip footstepWalkClip;
+        [SerializeField] private AudioClip footstepSprintClip;
+        [SerializeField] private AudioClip footstepCrouchClip;
+        [SerializeField] private AudioClip jumpClip;
+        [SerializeField] private AudioClip landingClip;
+        [Tooltip("Optional per-layer footstep overrides. Array index is Unity layer (0-31).")]
+        [SerializeField] private AudioClip[] footstepSurfaceOverrides = new AudioClip[32];
+        [SerializeField, Min(0.1f)] private float movementAudioMaximumDistance = 32f;
 
         [Header("Impact Audio")]
         [SerializeField] private AudioClip playerImpactClip;
@@ -163,6 +172,33 @@ namespace RECON
             Vector3 probe = worldPosition + Vector3.up * Mathf.Max(0.1f, indoorRoofProbeStartHeight);
             return Physics.Raycast(probe, Vector3.up, indoorRoofProbeDistance,
                 environmentAudioMask, QueryTriggerInteraction.Ignore);
+        }
+
+        public static void PlayMovementStepAt(Vector3 worldPosition, bool sprinting, bool crouching)
+        {
+            if (instance == null) return;
+            AudioClip clip = crouching ? instance.footstepCrouchClip :
+                sprinting ? instance.footstepSprintClip : instance.footstepWalkClip;
+            if (Physics.Raycast(worldPosition + Vector3.up * 0.35f, Vector3.down, out RaycastHit hit,
+                1.2f, instance.environmentAudioMask, QueryTriggerInteraction.Ignore))
+            {
+                int layer = hit.collider.gameObject.layer;
+                if (instance.footstepSurfaceOverrides != null &&
+                    layer >= 0 && layer < instance.footstepSurfaceOverrides.Length &&
+                    instance.footstepSurfaceOverrides[layer] != null)
+                    clip = instance.footstepSurfaceOverrides[layer];
+            }
+            instance.PlayAt(clip, worldPosition, instance.movementAudioMaximumDistance);
+        }
+
+        public static void PlayJumpAt(Vector3 worldPosition)
+        {
+            if (instance != null) instance.PlayAt(instance.jumpClip, worldPosition, instance.movementAudioMaximumDistance);
+        }
+
+        public static void PlayLandingAt(Vector3 worldPosition)
+        {
+            if (instance != null) instance.PlayAt(instance.landingClip, worldPosition, instance.movementAudioMaximumDistance);
         }
 
         public static void PlayImpactAt(int impactKind, Vector3 worldPosition)
@@ -383,7 +419,7 @@ namespace RECON
             return clips[weaponType];
         }
 
-        private void PlayAt(AudioClip clip, Vector3 worldPosition)
+        private void PlayAt(AudioClip clip, Vector3 worldPosition, float? maximumRange = null)
         {
             if (clip == null || sources == null || sources.Length == 0) return;
             AudioSource selected = null;
@@ -405,7 +441,7 @@ namespace RECON
                 selected.Stop();
             }
 
-            selected.transform.position = worldPosition;
+            selected.transform.position = worldPosition;\n            selected.maxDistance = Mathf.Max(selected.minDistance + 0.1f, maximumRange ?? maximumDistance);
             selected.volume = volume;
             selected.spatialBlend = 1f;
             selected.rolloffMode = AudioRolloffMode.Custom;

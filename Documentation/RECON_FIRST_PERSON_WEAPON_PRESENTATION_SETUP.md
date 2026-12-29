@@ -121,3 +121,12 @@ RECONWorldAudioEmitter supports optional indoor variants for firing and reload-s
 The pooled 3D sources use the configurable Distance Volume Curve and maximum distance to fade weapon sounds with range. A line-of-sight obstruction between the sound origin and Camera.main enables a low-pass filter to soften occluded sounds. Configure Occluded Low Pass Cutoff and Enable Audio Occlusion; exclude player layers from Environment Audio Mask to avoid treating character colliders as walls. This is client-only audio presentation and does not affect combat, stealth detection, replication or server decisions.
 
 Assign real licensed audio clips in the Inspector. No commercial weapon recordings or sound assets are bundled by this source change. Test indoor/outdoor transitions, occlusion, overlapping gunfire and reload completion with multiple clients; the system has not yet been compiled or run in Unity.
+
+
+## Movement and surface audio
+
+`RECONClientMovementAudioSystem` listens to replicated player transform and movement-state changes on each client. It generates spatial footstep cues from actual observed horizontal displacement, with separate walk, sprint and crouch cadence; jump and landing cues follow grounded-state transitions. This makes movement audible to nearby opponents as well as teammates, so footsteps can reveal player positions.
+
+`RECONWorldAudioEmitter` exposes walk, sprint, crouch, jump and landing clips. Optional surface overrides are selected by the Unity layer of the ground collider hit beneath the player; array index equals the layer number (0–31). Set the Environment Audio Mask to include walkable ground. Tune the movement audio maximum distance and the footstep distance thresholds in the client system to suit the map scale. Missing clips simply produce silence.
+
+The current movement state does not expose a reliable water/swimming mode or a replicated surface-material identifier, so swimming audio and physically authored material metadata are not claimed here. The layer-based surface override is a practical first pass. Assign properly licensed clips and validate cadence, layer masks, prediction/reconciliation, and 100-player audio load in Unity; this source milestone has not been compiled or runtime-tested.
