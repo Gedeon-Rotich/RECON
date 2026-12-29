@@ -385,7 +385,6 @@ namespace RECON
             bool shotChanged=instance.hasFirstPersonAnimationState&&instance.fpShotSequence!=shotSequence;
             bool reloadStarted=instance.hasFirstPersonAnimationState&&!instance.fpReloading&&reloading;
             bool reloadEnded=instance.hasFirstPersonAnimationState&&instance.fpReloading&&!reloading;
-            bool wasReloading=instance.fpReloading;
             bool sprinting=movementSpeed>=firstPersonSprintSpeedThreshold;
             bool sprintToFire=shotChanged&&sprinting;
             bool reloadInterrupted=reloadEnded&&(shotChanged||weaponChanged);
