@@ -25,6 +25,7 @@ namespace RECON
         private sealed class Instance
         {
             public GameObject root, model, weapon, parachute, firstPersonWeapon, firstPersonArms;
+            public Transform firstPersonWeaponSocket;
             public Animator firstPersonArmsAnimator;
             public Animator firstPersonAnimator;
             public bool fpAiming, fpReloading;
@@ -100,6 +101,9 @@ namespace RECON
         [SerializeField] private GameObject firstPersonArmsPrefab;
         [SerializeField] private Vector3 firstPersonArmsLocalPosition=Vector3.zero;
         [SerializeField] private Vector3 firstPersonArmsLocalEuler=Vector3.zero;
+        [SerializeField] private string firstPersonArmsWeaponSocketPath="Rig/RightHand/WeaponSocket";
+        [SerializeField] private Vector3 firstPersonWeaponGripLocalPosition=Vector3.zero;
+        [SerializeField] private Vector3 firstPersonWeaponGripLocalEuler=Vector3.zero;
         [SerializeField] private string firstPersonArmsAimingParameter="Aiming";
         [SerializeField] private string firstPersonArmsReloadingParameter="Reloading";
         [SerializeField] private string firstPersonArmsFireTrigger="Fire";
@@ -231,6 +235,7 @@ namespace RECON
                     instance.firstPersonWeapon=null;
                     instance.firstPersonArms=null;
                     instance.firstPersonArmsAnimator=null;
+                    instance.firstPersonWeaponSocket=null;
                     instance.firstPersonWeaponSignature=string.Empty;
                 }
             }
@@ -259,23 +264,35 @@ namespace RECON
                 createdWeaponClone=true;
             }
             instance.weapon.SetActive(false);
-            Vector3 desiredPosition=aiming?aimLocalPosition:hipLocalPosition;
-            if(!instance.hasFirstPersonLocalPosition)
+            if(instance.firstPersonWeaponSocket!=null)
             {
-                instance.firstPersonLocalPosition=desiredPosition;
-                instance.hasFirstPersonLocalPosition=true;
+                if(instance.firstPersonWeapon.transform.parent!=instance.firstPersonWeaponSocket)
+                    instance.firstPersonWeapon.transform.SetParent(instance.firstPersonWeaponSocket,false);
+                instance.firstPersonWeapon.transform.localPosition=firstPersonWeaponGripLocalPosition;
+                instance.firstPersonWeapon.transform.localRotation=Quaternion.Euler(firstPersonWeaponGripLocalEuler);
             }
             else
             {
-                float positionFactor=firstPersonPositionSharpness<=0f?1f:
-                    1f-Mathf.Exp(-firstPersonPositionSharpness*Time.deltaTime);
-                instance.firstPersonLocalPosition=Vector3.Lerp(instance.firstPersonLocalPosition,desiredPosition,positionFactor);
+                if(instance.firstPersonWeapon.transform.parent!=cameraTransform)
+                    instance.firstPersonWeapon.transform.SetParent(cameraTransform,false);
+                Vector3 desiredPosition=aiming?aimLocalPosition:hipLocalPosition;
+                if(!instance.hasFirstPersonLocalPosition)
+                {
+                    instance.firstPersonLocalPosition=desiredPosition;
+                    instance.hasFirstPersonLocalPosition=true;
+                }
+                else
+                {
+                    float positionFactor=firstPersonPositionSharpness<=0f?1f:
+                        1f-Mathf.Exp(-firstPersonPositionSharpness*Time.deltaTime);
+                    instance.firstPersonLocalPosition=Vector3.Lerp(instance.firstPersonLocalPosition,desiredPosition,positionFactor);
+                }
+                instance.firstPersonWeapon.transform.localPosition=instance.firstPersonLocalPosition;
+                float rotationFactor=firstPersonRotationSharpness<=0f?1f:
+                    1f-Mathf.Exp(-firstPersonRotationSharpness*Time.deltaTime);
+                instance.firstPersonWeapon.transform.localRotation=Quaternion.Slerp(
+                    instance.firstPersonWeapon.transform.localRotation,Quaternion.identity,rotationFactor);
             }
-            instance.firstPersonWeapon.transform.localPosition=instance.firstPersonLocalPosition;
-            float rotationFactor=firstPersonRotationSharpness<=0f?1f:
-                1f-Mathf.Exp(-firstPersonRotationSharpness*Time.deltaTime);
-            instance.firstPersonWeapon.transform.localRotation=Quaternion.Slerp(
-                instance.firstPersonWeapon.transform.localRotation,Quaternion.identity,rotationFactor);
             InitializeFirstPersonWeaponAnimator(instance);
             if(createdWeaponClone&&instance.firstPersonAnimator!=null&&
                 instance.firstPersonAnimator.isActiveAndEnabled&&firstPersonWeaponSwitchHash!=0)
@@ -349,6 +366,7 @@ namespace RECON
                 instance.firstPersonArms.name=firstPersonArmsPrefab.name+"_FirstPersonArms";
                 instance.firstPersonArmsAnimator=instance.firstPersonArms.GetComponentInChildren<Animator>(true);
                 if(instance.firstPersonArmsAnimator!=null)instance.firstPersonArmsAnimator.applyRootMotion=false;
+                instance.firstPersonWeaponSocket=FindSocket(instance.firstPersonArms.transform,firstPersonArmsWeaponSocketPath);
             }
             instance.firstPersonArms.transform.localPosition=firstPersonArmsLocalPosition;
             instance.firstPersonArms.transform.localRotation=Quaternion.Euler(firstPersonArmsLocalEuler);
@@ -523,7 +541,7 @@ namespace RECON
             if(instance.magazineAttachment!=null)Destroy(instance.magazineAttachment);
             if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
             instance.weapon=null;instance.firstPersonWeapon=null;instance.firstPersonArms=null;
-            instance.firstPersonArmsAnimator=null;instance.parachute=null;
+            instance.firstPersonArmsAnimator=null;instance.firstPersonWeaponSocket=null;instance.parachute=null;
             instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
             instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
             instance.hasFirstPersonLocalPosition=false;
