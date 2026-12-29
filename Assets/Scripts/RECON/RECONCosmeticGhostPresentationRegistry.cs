@@ -33,6 +33,8 @@ namespace RECON
             public Vector3 weaponGripLocalEuler;
             public Vector3 hipLocalPosition;
             public Vector3 aimLocalPosition;
+            [Min(0f)] public float recoilMultiplier=1f;
+            [Min(0f)] public float swayMultiplier=1f;
         }
 
         private sealed class Instance
@@ -48,6 +50,7 @@ namespace RECON
             public bool hasFirstPersonAnimationState;
             public Vector3 firstPersonLocalPosition;
             public bool hasFirstPersonLocalPosition;
+            public Vector3 firstPersonRecoilEuler;
             public Renderer[] bodyRenderers=Array.Empty<Renderer>();
             public bool[] bodyRendererDefaults=Array.Empty<bool>();
             public bool firstPersonActive;
@@ -136,6 +139,14 @@ namespace RECON
         [Header("First-person presentation smoothing")]
         [SerializeField,Min(0f)] private float firstPersonPositionSharpness=20f;
         [SerializeField,Min(0f)] private float firstPersonRotationSharpness=20f;
+        [Header("First-person weapon handling")]
+        [SerializeField,Min(0f)] private float firstPersonRecoilRecovery=18f;
+        [SerializeField,Min(0f)] private float firstPersonRecoilPitch=2.4f;
+        [SerializeField,Min(0f)] private float firstPersonRecoilYaw=0.65f;
+        [SerializeField,Min(0f)] private float firstPersonSwayPosition=0.018f;
+        [SerializeField,Min(0f)] private float firstPersonSwayRotation=1.6f;
+        [SerializeField,Min(0f)] private float firstPersonMovementBob=0.012f;
+        [SerializeField,Min(0f)] private float firstPersonBobFrequency=8f;
         [SerializeField] private string weaponTypeParameter="WeaponType";
         [SerializeField] private string parachuteParameter="Parachute";
 
@@ -309,8 +320,8 @@ namespace RECON
                 bool customGrip=weaponProfile!=null&&weaponProfile.overrideGripTransform;
                 Vector3 gripPosition=customGrip?weaponProfile.weaponGripLocalPosition:firstPersonWeaponGripLocalPosition;
                 Vector3 gripEuler=customGrip?weaponProfile.weaponGripLocalEuler:firstPersonWeaponGripLocalEuler;
-                instance.firstPersonWeapon.transform.localPosition=gripPosition;
-                instance.firstPersonWeapon.transform.localRotation=Quaternion.Euler(gripEuler);
+                ApplyFirstPersonWeaponHandling(instance,instance.firstPersonWeapon.transform,
+                    gripPosition,Quaternion.Euler(gripEuler),weaponProfile);
             }
             else
             {
@@ -331,11 +342,8 @@ namespace RECON
                         1f-Mathf.Exp(-firstPersonPositionSharpness*Time.deltaTime);
                     instance.firstPersonLocalPosition=Vector3.Lerp(instance.firstPersonLocalPosition,desiredPosition,positionFactor);
                 }
-                instance.firstPersonWeapon.transform.localPosition=instance.firstPersonLocalPosition;
-                float rotationFactor=firstPersonRotationSharpness<=0f?1f:
-                    1f-Mathf.Exp(-firstPersonRotationSharpness*Time.deltaTime);
-                instance.firstPersonWeapon.transform.localRotation=Quaternion.Slerp(
-                    instance.firstPersonWeapon.transform.localRotation,Quaternion.identity,rotationFactor);
+                ApplyFirstPersonWeaponHandling(instance,instance.firstPersonWeapon.transform,
+                    instance.firstPersonLocalPosition,Quaternion.identity,weaponProfile);
             }
             if(createdWeaponClone&&weaponProfile!=null&&weaponProfile.weaponAnimatorOverride!=null&&
                 instance.firstPersonAnimator!=null)
@@ -388,6 +396,14 @@ namespace RECON
             bool sprinting=movementSpeed>=firstPersonSprintSpeedThreshold;
             bool sprintToFire=shotChanged&&sprinting;
             bool reloadInterrupted=reloadEnded&&(shotChanged||weaponChanged);
+            if(shotChanged)
+            {
+                var profile=ResolveFirstPersonWeaponProfile(shotWeaponType);
+                float recoilScale=profile!=null?profile.recoilMultiplier:1f;
+                instance.firstPersonRecoilEuler+=new Vector3(
+                    -firstPersonRecoilPitch*recoilScale,
+                    UnityEngine.Random.Range(-firstPersonRecoilYaw,firstPersonRecoilYaw)*recoilScale,0f);
+            }
             instance.fpAiming=aiming;instance.fpReloading=reloading;instance.fpSprinting=sprinting;
             instance.fpShotSequence=shotSequence;instance.fpShotWeaponType=shotWeaponType;
             instance.fpWeaponType=weaponType;
@@ -440,6 +456,26 @@ namespace RECON
             }
             instance.firstPersonArms.transform.localPosition=firstPersonArmsLocalPosition;
             instance.firstPersonArms.transform.localRotation=Quaternion.Euler(firstPersonArmsLocalEuler);
+        }
+
+        private void ApplyFirstPersonWeaponHandling(Instance instance,Transform weaponTransform,
+            Vector3 basePosition,Quaternion baseRotation,FirstPersonWeaponProfile profile)
+        {
+            float profileSway=profile!=null?profile.swayMultiplier:1f;
+            float swayScale=profileSway*(instance.fpAiming?0.35f:1f);
+            float speed01=Mathf.Clamp01(instance.smoothedSpeed/7f);
+            float lateral=instance.smoothedMoveX;
+            float forward=instance.smoothedMoveY;
+            float bob=instance.fpSprinting?Mathf.Sin(Time.time*firstPersonBobFrequency)*firstPersonMovementBob*speed01:0f;
+            Vector3 swayPosition=new Vector3(-lateral*firstPersonSwayPosition,
+                bob-forward*firstPersonSwayPosition*0.35f,0f)*swayScale;
+            Vector3 swayEuler=new Vector3(-forward*firstPersonSwayRotation*0.35f,
+                -lateral*firstPersonSwayRotation,-lateral*firstPersonSwayRotation*0.55f)*swayScale;
+            float recoilFactor=firstPersonRecoilRecovery<=0f?1f:
+                1f-Mathf.Exp(-firstPersonRecoilRecovery*Time.deltaTime);
+            instance.firstPersonRecoilEuler=Vector3.Lerp(instance.firstPersonRecoilEuler,Vector3.zero,recoilFactor);
+            weaponTransform.localPosition=basePosition+swayPosition;
+            weaponTransform.localRotation=baseRotation*Quaternion.Euler(instance.firstPersonRecoilEuler+swayEuler);
         }
 
         private FirstPersonWeaponProfile ResolveFirstPersonWeaponProfile(int weaponType)

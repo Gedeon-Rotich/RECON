@@ -27,6 +27,18 @@ The first-person weapon and arms Animators can additionally use these configurab
 
 Use short, authored transitions for sprint-to-fire and weapon equip, and an `AimBlend`-driven blend tree for smooth ADS entry/exit. Configure interruption transitions from reload states to the appropriate fire/equip/idle states with `ReloadInterrupted` as a condition. If an Animator Controller does not define one of these parameters, set its corresponding registry parameter name to blank. Sprint classification is a visual estimate from replicated movement speed, not a gameplay sprint flag. A reload ending without a same-frame shot or weapon switch is treated as a normal completion; exact cancellation reasons would require an explicit replicated event.
 
+## First-person recoil, sway and movement handling
+
+The registry applies presentation-only weapon handling to the first-person weapon transform:
+
+- Each newly replicated shot adds a configurable pitch kick and randomized yaw impulse; the kick recovers smoothly.
+- Lateral and forward movement influence subtle weapon position and rotation sway.
+- Sprinting adds a small vertical movement bob.
+- ADS reduces sway automatically.
+- Each weapon profile can tune `Recoil Multiplier` and `Sway Multiplier` independently (set recoil multiplier to zero for a purely animation-driven recoil setup).
+
+Tune `First Person Recoil Pitch`, `First Person Recoil Yaw`, `First Person Recoil Recovery`, `First Person Sway Position`, `First Person Sway Rotation`, `First Person Movement Bob` and `First Person Bob Frequency` in the registry. These values affect only the local visual clone. The camera's existing replicated recoil presentation remains separate; neither transform offsets nor sway modify the authoritative aim ray, muzzle origin, hit detection or damage. Use restrained values for magnified optics and calibrate per weapon profile. The recoil impulse is driven by a replicated confirmed-shot sequence, not by client-side trigger presses.
+
 ## First-person weapon Animator setup
 
 If a weapon prefab contains an Animator, the registry automatically uses the Animator on the camera-mounted clone. Configure these parameters on that Animator Controller (parameter names are configurable on `RECONCosmeticGhostPresentationRegistry`):
