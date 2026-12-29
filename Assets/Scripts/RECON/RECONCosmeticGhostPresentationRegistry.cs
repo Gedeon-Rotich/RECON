@@ -27,6 +27,8 @@ namespace RECON
             public AnimatorOverrideController weaponAnimatorOverride;
             public AnimatorOverrideController armsAnimatorOverride;
             public string weaponSocketPath;
+            public bool overrideGripTransform;
+            public bool overrideCameraOffsets;
             public Vector3 weaponGripLocalPosition;
             public Vector3 weaponGripLocalEuler;
             public Vector3 hipLocalPosition;
@@ -38,6 +40,7 @@ namespace RECON
             public GameObject root, model, weapon, parachute, firstPersonWeapon, firstPersonArms;
             public Transform firstPersonWeaponSocket;
             public Animator firstPersonArmsAnimator;
+            public RuntimeAnimatorController firstPersonArmsBaseController, firstPersonWeaponBaseController;
             public int appliedFirstPersonProfileType=int.MinValue;
             public Animator firstPersonAnimator;
             public bool fpAiming, fpReloading;
@@ -275,6 +278,8 @@ namespace RECON
                 instance.firstPersonWeapon.SetActive(true);
                 instance.firstPersonWeapon.name=instance.weapon.name+"_FirstPerson";
                 instance.firstPersonAnimator=instance.firstPersonWeapon.GetComponentInChildren<Animator>(true);
+                instance.firstPersonWeaponBaseController=instance.firstPersonAnimator!=null
+                    ?instance.firstPersonAnimator.runtimeAnimatorController:null;
                 instance.hasFirstPersonAnimationState=false;
                 instance.hasFirstPersonLocalPosition=false;
                 instance.firstPersonWeaponSignature=signature;
@@ -285,8 +290,9 @@ namespace RECON
             {
                 if(instance.firstPersonWeapon.transform.parent!=instance.firstPersonWeaponSocket)
                     instance.firstPersonWeapon.transform.SetParent(instance.firstPersonWeaponSocket,false);
-                Vector3 gripPosition=weaponProfile!=null?weaponProfile.weaponGripLocalPosition:firstPersonWeaponGripLocalPosition;
-                Vector3 gripEuler=weaponProfile!=null?weaponProfile.weaponGripLocalEuler:firstPersonWeaponGripLocalEuler;
+                bool customGrip=weaponProfile!=null&&weaponProfile.overrideGripTransform;
+                Vector3 gripPosition=customGrip?weaponProfile.weaponGripLocalPosition:firstPersonWeaponGripLocalPosition;
+                Vector3 gripEuler=customGrip?weaponProfile.weaponGripLocalEuler:firstPersonWeaponGripLocalEuler;
                 instance.firstPersonWeapon.transform.localPosition=gripPosition;
                 instance.firstPersonWeapon.transform.localRotation=Quaternion.Euler(gripEuler);
             }
@@ -294,8 +300,9 @@ namespace RECON
             {
                 if(instance.firstPersonWeapon.transform.parent!=cameraTransform)
                     instance.firstPersonWeapon.transform.SetParent(cameraTransform,false);
-                Vector3 profileHip=weaponProfile!=null?weaponProfile.hipLocalPosition:hipLocalPosition;
-                Vector3 profileAim=weaponProfile!=null?weaponProfile.aimLocalPosition:aimLocalPosition;
+                bool customOffsets=weaponProfile!=null&&weaponProfile.overrideCameraOffsets;
+                Vector3 profileHip=customOffsets?weaponProfile.hipLocalPosition:hipLocalPosition;
+                Vector3 profileAim=customOffsets?weaponProfile.aimLocalPosition:aimLocalPosition;
                 Vector3 desiredPosition=aiming?profileAim:profileHip;
                 if(!instance.hasFirstPersonLocalPosition)
                 {
@@ -392,7 +399,11 @@ namespace RECON
                 instance.firstPersonArms=Instantiate(firstPersonArmsPrefab,cameraTransform,false);
                 instance.firstPersonArms.name=firstPersonArmsPrefab.name+"_FirstPersonArms";
                 instance.firstPersonArmsAnimator=instance.firstPersonArms.GetComponentInChildren<Animator>(true);
-                if(instance.firstPersonArmsAnimator!=null)instance.firstPersonArmsAnimator.applyRootMotion=false;
+                if(instance.firstPersonArmsAnimator!=null)
+                {
+                    instance.firstPersonArmsAnimator.applyRootMotion=false;
+                    instance.firstPersonArmsBaseController=instance.firstPersonArmsAnimator.runtimeAnimatorController;
+                }
                 instance.firstPersonWeaponSocket=FindSocket(instance.firstPersonArms.transform,firstPersonArmsWeaponSocketPath);
             }
             instance.firstPersonArms.transform.localPosition=firstPersonArmsLocalPosition;
@@ -412,11 +423,13 @@ namespace RECON
             int profileType=profile!=null?profile.weaponType:instance.weaponType;
             if(instance.appliedFirstPersonProfileType==profileType)return;
             instance.appliedFirstPersonProfileType=profileType;
-            if(instance.firstPersonArmsAnimator!=null&&profile!=null&&profile.armsAnimatorOverride!=null)
-                instance.firstPersonArmsAnimator.runtimeAnimatorController=profile.armsAnimatorOverride;
-            if(instance.firstPersonAnimator!=null&&profile!=null&&profile.weaponAnimatorOverride!=null)
+            if(instance.firstPersonArmsAnimator!=null)
+                instance.firstPersonArmsAnimator.runtimeAnimatorController=profile!=null&&profile.armsAnimatorOverride!=null
+                    ?profile.armsAnimatorOverride:instance.firstPersonArmsBaseController;
+            if(instance.firstPersonAnimator!=null)
             {
-                instance.firstPersonAnimator.runtimeAnimatorController=profile.weaponAnimatorOverride;
+                instance.firstPersonAnimator.runtimeAnimatorController=profile!=null&&profile.weaponAnimatorOverride!=null
+                    ?profile.weaponAnimatorOverride:instance.firstPersonWeaponBaseController;
                 instance.hasFirstPersonAnimationState=false;
                 ApplyFirstPersonWeaponAnimatorState(instance);
                 instance.hasFirstPersonAnimationState=true;
