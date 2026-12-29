@@ -27,6 +27,22 @@ namespace RECON.Entities
         public Entity VehicleEntity;
     }
 
+    /// <summary>One baked seat anchor and its server-owned occupant assignment.</summary>
+    [InternalBufferCapacity(4)]
+    public struct RECONVehicleSeatSlot : IBufferElementData
+    {
+        public Entity AnchorEntity;
+        public int OccupantNetworkId;
+        public byte SeatIndex;
+    }
+
+    /// <summary>Server-only player-to-vehicle seat assignment.</summary>
+    public struct RECONVehicleOccupantLink : IComponentData
+    {
+        public Entity VehicleEntity;
+        public byte SeatIndex;
+    }
+
     /// <summary>
     /// Server-authored vehicle state replicated to clients.
     /// Only server gameplay systems may write this component.

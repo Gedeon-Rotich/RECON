@@ -120,6 +120,7 @@ namespace RECON.Entities
         public int SponsorRedeployTargetNetworkId;
         public InputEvent StanceToggle;
         public InputEvent VehicleHorn;
+        public InputEvent VehicleInteract;
     }
 
     /// <summary>Replicated aircraft insertion state. 0 ground, 1 aboard, 2 freefall, 3 parachute, 4 landed.</summary>
