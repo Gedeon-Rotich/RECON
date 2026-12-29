@@ -115,6 +115,13 @@ namespace RECON
             weaponSwitchHash=Hash(weaponSwitchParameter); shotWeaponTypeHash=Hash(shotWeaponTypeParameter);
             weaponTypeHash=Hash(weaponTypeParameter);
             parachuteHash=Hash(parachuteParameter);
+            firstPersonAimingHash=Hash(firstPersonAimingParameter);
+            firstPersonReloadingHash=Hash(firstPersonReloadingParameter);
+            firstPersonFireHash=Hash(firstPersonFireTrigger);
+            firstPersonRecoilHash=Hash(firstPersonRecoilTrigger);
+            firstPersonWeaponSwitchHash=Hash(firstPersonWeaponSwitchTrigger);
+            firstPersonWeaponTypeHash=Hash(firstPersonWeaponTypeParameter);
+            firstPersonShotWeaponTypeHash=Hash(firstPersonShotWeaponTypeParameter);
         }
 
         public void Synchronize(Entity player,int operatorSkinId,int weaponSkinId,int weaponType,
@@ -210,16 +217,21 @@ namespace RECON
                 instance.firstPersonWeapon=null;
                 return;
             }
-            instance.weapon.SetActive(false);
             string signature=instance.weaponSkinId+":"+instance.weaponType+":"+
                 instance.opticId+":"+instance.barrelId+":"+instance.magazineAttachmentId+":"+instance.gripId;
             if(instance.firstPersonWeapon==null||instance.firstPersonWeaponSignature!=signature)
             {
                 if(instance.firstPersonWeapon!=null)Destroy(instance.firstPersonWeapon);
+                // Instantiate while the source is active so the camera-mounted clone is active too.
+                if(!instance.weapon.activeSelf)instance.weapon.SetActive(true);
                 instance.firstPersonWeapon=Instantiate(instance.weapon,cameraTransform,false);
+                instance.firstPersonWeapon.SetActive(true);
                 instance.firstPersonWeapon.name=instance.weapon.name+"_FirstPerson";
+                instance.firstPersonAnimator=instance.firstPersonWeapon.GetComponentInChildren<Animator>(true);
+                instance.hasFirstPersonAnimationState=false;
                 instance.firstPersonWeaponSignature=signature;
             }
+            instance.weapon.SetActive(false);
             instance.firstPersonWeapon.transform.localPosition=aiming?aimLocalPosition:hipLocalPosition;
             instance.firstPersonWeapon.transform.localRotation=Quaternion.identity;\n            InitializeFirstPersonWeaponAnimator(instance);
         }
@@ -253,7 +265,52 @@ namespace RECON
             foreach(var pair in instances)if(pair.Value.root!=null)Destroy(pair.Value.root);
             instances.Clear();
         }
-        private void SyncFirstPersonWeaponAnimation(Instance instance,bool aiming,bool reloading,\n            int shotSequence,int shotWeaponType,int weaponType)\n        {\n            bool weaponChanged=instance.hasFirstPersonAnimationState&&instance.fpWeaponType!=weaponType;\n            bool shotChanged=instance.hasFirstPersonAnimationState&&instance.fpShotSequence!=shotSequence;\n            instance.fpAiming=aiming;instance.fpReloading=reloading;\n            instance.fpShotSequence=shotSequence;instance.fpShotWeaponType=shotWeaponType;\n            instance.fpWeaponType=weaponType;\n            var animator=instance.firstPersonAnimator;\n            if(animator==null||!animator.isActiveAndEnabled)return;\n            if(!instance.hasFirstPersonAnimationState)\n            {\n                ApplyFirstPersonWeaponAnimatorState(instance);\n                instance.hasFirstPersonAnimationState=true;\n                return;\n            }\n            if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,aiming);\n            if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,reloading);\n            if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(weaponType,0,5));\n            if(shotChanged)\n            {\n                if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(shotWeaponType,0,5));\n                if(firstPersonFireHash!=0)animator.SetTrigger(firstPersonFireHash);\n                if(firstPersonRecoilHash!=0)animator.SetTrigger(firstPersonRecoilHash);\n            }\n            if(weaponChanged&&firstPersonWeaponSwitchHash!=0)animator.SetTrigger(firstPersonWeaponSwitchHash);\n        }\n\n        private void InitializeFirstPersonWeaponAnimator(Instance instance)\n        {\n            if(instance.firstPersonAnimator==null||!instance.firstPersonAnimator.isActiveAndEnabled)return;\n            ApplyFirstPersonWeaponAnimatorState(instance);\n            instance.hasFirstPersonAnimationState=true;\n        }\n\n        private void ApplyFirstPersonWeaponAnimatorState(Instance instance)\n        {\n            var animator=instance.firstPersonAnimator;\n            if(animator==null)return;\n            if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,instance.fpAiming);\n            if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,instance.fpReloading);\n            if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(instance.fpWeaponType,0,5));\n            if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(instance.fpShotWeaponType,0,5));\n        }\n\n        private void SyncAnimator(Instance instance,float speed,float moveX,float moveY,float verticalSpeed,
+        private void SyncFirstPersonWeaponAnimation(Instance instance,bool aiming,bool reloading,
+            int shotSequence,int shotWeaponType,int weaponType)
+        {
+            bool weaponChanged=instance.hasFirstPersonAnimationState&&instance.fpWeaponType!=weaponType;
+            bool shotChanged=instance.hasFirstPersonAnimationState&&instance.fpShotSequence!=shotSequence;
+            instance.fpAiming=aiming;instance.fpReloading=reloading;
+            instance.fpShotSequence=shotSequence;instance.fpShotWeaponType=shotWeaponType;
+            instance.fpWeaponType=weaponType;
+            var animator=instance.firstPersonAnimator;
+            if(animator==null||!animator.isActiveAndEnabled)return;
+            if(!instance.hasFirstPersonAnimationState)
+            {
+                ApplyFirstPersonWeaponAnimatorState(instance);
+                instance.hasFirstPersonAnimationState=true;
+                return;
+            }
+            if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,aiming);
+            if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,reloading);
+            if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(weaponType,0,5));
+            if(shotChanged)
+            {
+                if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(shotWeaponType,0,5));
+                if(firstPersonFireHash!=0)animator.SetTrigger(firstPersonFireHash);
+                if(firstPersonRecoilHash!=0)animator.SetTrigger(firstPersonRecoilHash);
+            }
+            if(weaponChanged&&firstPersonWeaponSwitchHash!=0)animator.SetTrigger(firstPersonWeaponSwitchHash);
+        }
+
+        private void InitializeFirstPersonWeaponAnimator(Instance instance)
+        {
+            if(instance.firstPersonAnimator==null||!instance.firstPersonAnimator.isActiveAndEnabled)return;
+            ApplyFirstPersonWeaponAnimatorState(instance);
+            instance.hasFirstPersonAnimationState=true;
+        }
+
+        private void ApplyFirstPersonWeaponAnimatorState(Instance instance)
+        {
+            var animator=instance.firstPersonAnimator;
+            if(animator==null)return;
+            if(firstPersonAimingHash!=0)animator.SetBool(firstPersonAimingHash,instance.fpAiming);
+            if(firstPersonReloadingHash!=0)animator.SetBool(firstPersonReloadingHash,instance.fpReloading);
+            if(firstPersonWeaponTypeHash!=0)animator.SetInteger(firstPersonWeaponTypeHash,Mathf.Clamp(instance.fpWeaponType,0,5));
+            if(firstPersonShotWeaponTypeHash!=0)animator.SetInteger(firstPersonShotWeaponTypeHash,Mathf.Clamp(instance.fpShotWeaponType,0,5));
+        }
+
+        private void SyncAnimator(Instance instance,float speed,float moveX,float moveY,float verticalSpeed,
             bool grounded,bool crouched,bool aiming,bool reloading,int shotSequence,int shotWeaponType,int weaponType,
             bool parachute,bool inCover,int coverTransitionSequence)
         {
@@ -390,7 +447,8 @@ namespace RECON
             if(instance.magazineAttachment!=null)Destroy(instance.magazineAttachment);
             if(instance.gripAttachment!=null)Destroy(instance.gripAttachment);
             instance.weapon=null;instance.firstPersonWeapon=null;instance.parachute=null;
-            instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;\n            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
+            instance.firstPersonWeaponSignature=string.Empty;instance.firstPersonActive=false;
+            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;\n            instance.firstPersonAnimator=null;instance.hasFirstPersonAnimationState=false;
             instance.opticAttachment=null;instance.barrelAttachment=null;
             instance.magazineAttachment=null;instance.gripAttachment=null;
             instance.opticId=instance.barrelId=instance.magazineAttachmentId=instance.gripId=int.MinValue;
