@@ -27,6 +27,18 @@ The first-person weapon and arms Animators can additionally use these configurab
 
 Use short, authored transitions for sprint-to-fire and weapon equip, and an `AimBlend`-driven blend tree for smooth ADS entry/exit. Configure interruption transitions from reload states to the appropriate fire/equip/idle states with `ReloadInterrupted` as a condition. If an Animator Controller does not define one of these parameters, set its corresponding registry parameter name to blank. Sprint classification is a visual estimate from replicated movement speed, not a gameplay sprint flag. A reload ending without a same-frame shot or weapon switch is treated as a normal completion; exact cancellation reasons would require an explicit replicated event.
 
+## Camera head bob, jump and landing response
+
+`RECONEntityThirdPersonCamera` adds restrained movement-linked camera motion using the locally owned player's predicted movement state:
+
+- First-person and third-person head-bob amplitudes are independently configurable; third-person motion is reduced.
+- Bob speed follows horizontal movement and pauses while aiming or airborne.
+- Jump vertical velocity contributes a small camera pitch response.
+- A grounded-state transition after falling creates a short landing dip that smoothly recovers.
+- A subtle movement-linked roll adds body motion without changing the center-screen aim ray.
+
+Tune `First Person Head Bob Amplitude`, `Third Person Head Bob Amplitude`, `Head Bob Frequency`, `Head Bob Sharpness`, `Jump Camera Influence`, `Landing Impact Scale`, `Landing Recovery` and `Camera Motion Roll`. Keep the first-person amplitude modest for comfort, and reduce it further for accessibility if players experience motion discomfort. These are client presentation offsets only; no movement, jump, fall damage, hit detection or server state is modified.
+
 ## First-person recoil, sway and movement handling
 
 The registry applies presentation-only weapon handling to the first-person weapon transform:
