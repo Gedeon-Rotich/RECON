@@ -36,6 +36,7 @@ namespace RECON.Entities
                 ComponentType.ReadWrite<RECONVehicleSeatSlot>(),
                 ComponentType.ReadOnly<LocalTransform>());
             using var vehicles = vehiclesQuery.ToEntityArray(Allocator.Temp);
+            var ecb = new EntityCommandBuffer(Allocator.Temp);
 
             foreach (var (input, vitals, match, owner, movement, playerTransform, entity)
                      in SystemAPI.Query<RefRO<RECONPlayerInput>, RefRO<RECONPlayerVitals>,
@@ -52,7 +53,7 @@ namespace RECON.Entities
                         if (TryFindSafeExit(manager, physicsWorld.CollisionWorld, entity,
                             seatedLink.VehicleEntity, playerTransform.ValueRO, out LocalTransform exitTransform))
                         {
-                            ReleaseSeat(manager, entity, seatedLink, owner.ValueRO.NetworkId);
+                            ReleaseSeat(manager, ecb, entity, seatedLink, owner.ValueRO.NetworkId);
                             playerTransform.ValueRW = exitTransform;
                             movement.ValueRW.IsInVehicle = false;
                             movement.ValueRW.VehicleSeatIndex = 0;
@@ -77,7 +78,7 @@ namespace RECON.Entities
                         !manager.HasComponent<RECONVehicleReplicatedState>(link.VehicleEntity) ||
                         manager.GetComponentData<RECONVehicleReplicatedState>(link.VehicleEntity).IsDestroyed)
                     {
-                        ReleaseSeat(manager, entity, link, owner.ValueRO.NetworkId);
+                        ReleaseSeat(manager, ecb, entity, link, owner.ValueRO.NetworkId);
                         movement.ValueRW.IsInVehicle = false;
                         movement.ValueRW.VehicleSeatIndex = 0;
                         continue;
@@ -104,7 +105,7 @@ namespace RECON.Entities
 
                     if (!anchorFound)
                     {
-                        ReleaseSeat(manager, entity, link, owner.ValueRO.NetworkId);
+                        ReleaseSeat(manager, ecb, entity, link, owner.ValueRO.NetworkId);
                         movement.ValueRW.IsInVehicle = false;
                         movement.ValueRW.VehicleSeatIndex = 0;
                     }
@@ -150,7 +151,7 @@ namespace RECON.Entities
 
                 selectedSlot.OccupantNetworkId = owner.ValueRO.NetworkId;
                 selectedSeats[selectedSeatIndex] = selectedSlot;
-                manager.AddComponentData(entity, new RECONVehicleOccupantLink
+                ecb.AddComponent(entity, new RECONVehicleOccupantLink
                 {
                     VehicleEntity = selectedVehicle,
                     SeatIndex = selectedSlot.SeatIndex
@@ -162,7 +163,7 @@ namespace RECON.Entities
                     driver.DriverNetworkId = owner.ValueRO.NetworkId;
                     manager.SetComponentData(selectedVehicle, driver);
                     if (!manager.HasComponent<RECONVehicleDriverLink>(entity))
-                        manager.AddComponentData(entity, new RECONVehicleDriverLink { VehicleEntity = selectedVehicle });
+                        ecb.AddComponent(entity, new RECONVehicleDriverLink { VehicleEntity = selectedVehicle });
                 }
 
                 var anchorTransform = manager.GetComponentData<LocalToWorld>(selectedSlot.AnchorEntity);
@@ -176,6 +177,8 @@ namespace RECON.Entities
                 movement.ValueRW.IsInCover = false;
             }
 
+            ecb.Playback(manager);
+            ecb.Dispose();
             vehiclesQuery.Dispose();
         }
 
@@ -207,11 +210,6 @@ namespace RECON.Entities
                 float3 candidate = vehicleTransform.Position + direction * ExitRadius;
                 candidate.y = playerTransform.Position.y;
 
-                var candidateTransform = new RigidTransform(playerTransform.Rotation, candidate);
-                var overlapInput = new ColliderDistanceInput(playerCollider.Value, ExitClearance, candidateTransform);
-                if (collisionWorld.CalculateDistance(overlapInput, out DistanceHit overlapHit))
-                    continue;
-
                 var groundRay = new RaycastInput
                 {
                     Start = candidate + new float3(0f, 0.35f, 0f),
@@ -223,7 +221,11 @@ namespace RECON.Entities
                     groundHit.SurfaceNormal.y < 0.65f)
                     continue;
 
-                candidate.y = groundHit.Position.y;
+                candidate.y = groundHit.Position.y + 0.04f;
+                var candidateTransform = new RigidTransform(playerTransform.Rotation, candidate);
+                var overlapInput = new ColliderDistanceInput(playerCollider.Value, ExitClearance, candidateTransform);
+                if (collisionWorld.CalculateDistance(overlapInput, out DistanceHit _))
+                    continue;
                 exitTransform = playerTransform;
                 exitTransform.Position = candidate;
                 return true;
@@ -244,7 +246,7 @@ namespace RECON.Entities
             return -1;
         }
 
-        private static void ReleaseSeat(EntityManager manager, Entity player, RECONVehicleOccupantLink link, int networkId)
+        private static void ReleaseSeat(EntityManager manager, EntityCommandBuffer ecb, Entity player, RECONVehicleOccupantLink link, int networkId)
         {
             if (link.VehicleEntity != Entity.Null && manager.Exists(link.VehicleEntity) &&
                 manager.HasBuffer<RECONVehicleSeatSlot>(link.VehicleEntity))
@@ -274,9 +276,9 @@ namespace RECON.Entities
             if (manager.Exists(player))
             {
                 if (manager.HasComponent<RECONVehicleDriverLink>(player))
-                    manager.RemoveComponent<RECONVehicleDriverLink>(player);
+                    ecb.RemoveComponent<RECONVehicleDriverLink>(player);
                 if (manager.HasComponent<RECONVehicleOccupantLink>(player))
-                    manager.RemoveComponent<RECONVehicleOccupantLink>(player);
+                    ecb.RemoveComponent<RECONVehicleOccupantLink>(player);
             }
         }
     }
