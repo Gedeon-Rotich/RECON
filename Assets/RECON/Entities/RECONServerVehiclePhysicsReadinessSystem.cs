@@ -1,0 +1,41 @@
+using Unity.Entities;
+using Unity.NetCode;
+using Unity.Physics;
+
+namespace RECON.Entities
+{
+    /// <summary>
+    /// Checks that a vehicle root has the minimum Unity Physics components
+    /// required before dynamic suspension integration can be enabled.
+    /// This system does not add components or apply forces.
+    /// </summary>
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    public partial struct RECONServerVehiclePhysicsReadinessSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<NetworkStreamInGame>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (readiness, entity) in
+                     SystemAPI.Query<RefRW<RECONVehiclePhysicsReadiness>>()
+                         .WithAll<RECONVehicleTag>()
+                         .WithEntityAccess())
+            {
+                byte missing = 0;
+                if (!state.EntityManager.HasComponent<PhysicsMass>(entity))
+                    missing |= 1;
+                if (!state.EntityManager.HasComponent<PhysicsVelocity>(entity))
+                    missing |= 2;
+                if (!state.EntityManager.HasComponent<PhysicsCollider>(entity))
+                    missing |= 4;
+
+                readiness.ValueRW.MissingRequirements = missing;
+                readiness.ValueRW.IsReady = missing == 0;
+            }
+        }
+    }
+}

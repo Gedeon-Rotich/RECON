@@ -18,6 +18,13 @@
 - Estimated support load is calculated as max(0, spring stiffness × compression + damper strength × compression velocity). Positive compression velocity means the suspension is compressing.
 - This is a diagnostic estimate only. It is not applied to a rigid body and does not represent a validated physical suspension force.
 
+## Dynamic-body readiness gate
+- Every baked vehicle root receives a server-maintained `RECONVehiclePhysicsReadiness` component.
+- The server checks for `PhysicsMass`, `PhysicsVelocity` and `PhysicsCollider` on that same root entity.
+- `MissingRequirements` uses bit 0 for missing mass, bit 1 for missing velocity and bit 2 for missing collider. `IsReady` becomes true only when all three are present.
+- This is a structural preflight only. It does not prove that the mass is dynamic, that the collider geometry is valid, that the entity participates in the intended physics world, or that the Ghost and physics systems are ordered correctly. Those require Unity prefab and runtime validation.
+- No components are added automatically by the checker. This prevents silently converting the current kinematic vehicle into a partially configured rigid body.
+
 ## Tuning
 Each vehicle root authoring component exposes forward/reverse speed, acceleration, braking/coasting, steering, obstacle-probe dimensions and ground-probe dimensions. Four downward probes (front-left, front-right, rear-left, rear-right) estimate ground contact and an averaged surface normal. Above the configured driveable-slope angle, the controller caps speed using the configured steep-slope multiplier.
 
@@ -25,9 +32,9 @@ Each vehicle root authoring component exposes forward/reverse speed, acceleratio
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
 - Four chassis ground probes provide coarse contact/slope telemetry and a conservative speed cap only.
 - The controller remains kinematic: per-wheel contact/compression and estimated support load are telemetry, not a physical suspension. There is still no dynamic rigid body, wheel collider, spring/damper force integration, tyre friction, rollover simulation or physically accurate slope traction.
-- The repository manifest does not explicitly declare `com.unity.physics`, no `Packages/packages-lock.json` is present, and no existing vehicle code uses `PhysicsMass`, `PhysicsVelocity` or `PhysicsCollider`. The current scripts reference Unity Physics APIs, but that alone does not establish the resolved package version or a working dynamic-body setup.
-- Before applying forces, explicitly pin/resolve a compatible Unity Physics package and verify the installed API, then add and validate a dynamic physics body (mass, inertia, collider and physics-world participation) on the vehicle Ghost root. Do not add guessed package versions or silently combine kinematic transform writes with dynamic physics.
-- Wheel anchors must be assigned in front-left, front-right, rear-left, rear-right order and positioned at nominal wheel-hub ride height. Probe placement must be tuned so the rays begin outside the vehicle's own collision geometry. Child collider filtering and compound-collider behaviour still require validation in Unity.
+- The repository manifest does not explicitly declare `com.unity.physics`, and no `Packages/packages-lock.json` is present. Existing Unity Physics references do not establish a resolved package version.
+- Before applying forces, explicitly pin/resolve a compatible Unity Physics package and validate its API, then add and validate a dynamic body (mass, inertia, collider and physics-world participation) on the vehicle Ghost root. Do not combine kinematic transform writes with dynamic physics.
+- Wheel anchors must be assigned in front-left, front-right, rear-left, rear-right order and positioned at nominal wheel-hub ride height. Probe placement must be tuned so rays begin outside the vehicle's own collision geometry. Child collider filtering and compound-collider behaviour still require validation in Unity.
 - Damage-driven performance, passenger camera transitions and client-side vehicle HUD remain outstanding.
 - The player seat-follow system and vehicle transform update order still need validation in Unity.
 - No Unity compile, prefab bake, runtime, Android or multiplayer test has been run.

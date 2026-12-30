@@ -64,6 +64,17 @@ namespace RECON.Entities
         public float SteepSlopeSpeedMultiplier;
     }
 
+    /// <summary>
+    /// Server-updated preflight flags for the vehicle root physics body.
+    /// Bit 0 = PhysicsMass missing, bit 1 = PhysicsVelocity missing,
+    /// bit 2 = PhysicsCollider missing.
+    /// </summary>
+    public struct RECONVehiclePhysicsReadiness : IComponentData
+    {
+        public byte MissingRequirements;
+        public bool IsReady;
+    }
+
     /// <summary>Per-wheel baked setup and server-sampled contact state.</summary>
     [InternalBufferCapacity(4)]
     public struct RECONVehicleWheelContact : IBufferElementData

@@ -34,7 +34,7 @@ namespace RECON.Entities
             {
                 Entity entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent<RECONVehicleTag>(entity);
-                AddComponent<RECONVehicleDriverSeat>(entity);
+                AddComponent<RECONVehicleDriverSeat>(entity);\n                AddComponent(entity, new RECONVehiclePhysicsReadiness\n                {\n                    MissingRequirements = 7,\n                    IsReady = false\n                });
                 AddComponent(entity, new RECONVehicleDriveConfig
                 {
                     ForwardSpeed = Mathf.Max(1f, authoring.forwardSpeed),
