@@ -145,6 +145,18 @@ namespace RECON.Entities
                 var deploymentState = deployment.ValueRW;
                 var localTransform = transform.ValueRW;
 
+                // The authoritative server drives seated transforms; this replicated flag
+                // prevents the owning client from applying normal locomotion while seated.
+                if (movementState.IsInVehicle)
+                {
+                    movementState.VerticalVelocity = 0f;
+                    movementState.IsGrounded = false;
+                    movementState.IsCrouching = false;
+                    movementState.IsInCover = false;
+                    movement.ValueRW = movementState;
+                    continue;
+                }
+
                 if (deploymentState.State == 1)
                 {
                     movementState.IsGrounded = false;

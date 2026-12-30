@@ -265,6 +265,8 @@ namespace RECON.Entities
         [GhostField] public bool IsInCover;
         [GhostField] public float3 CoverNormal;
         [GhostField] public int CoverTransitionSequence;
+        [GhostField] public bool IsInVehicle;
+        [GhostField] public byte VehicleSeatIndex;
     }
 
     /// <summary>
