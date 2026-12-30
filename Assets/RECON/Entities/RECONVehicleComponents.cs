@@ -56,6 +56,12 @@ namespace RECON.Entities
         public float CollisionProbeHalfWidth;
         public float CollisionProbeHeight;
         public float CollisionSafetyMargin;
+        public float GroundProbeHeight;
+        public float GroundProbeDistance;
+        public float GroundProbeHalfWidth;
+        public float GroundProbeHalfLength;
+        public float MaxDriveableSlopeDegrees;
+        public float SteepSlopeSpeedMultiplier;
     }
 
     /// <summary>
@@ -73,5 +79,8 @@ namespace RECON.Entities
         [GhostField] public float HornDurationSeconds;
         [GhostField] public float Speed;
         [GhostField] public float SteeringInput;
+        [GhostField] public bool IsGrounded;
+        [GhostField] public float GroundSlopeDegrees;
+        [GhostField] public float3 GroundNormal;
     }
 }

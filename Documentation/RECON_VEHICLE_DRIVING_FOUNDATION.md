@@ -10,15 +10,17 @@
 - Only a player with a server-assigned driver link can control a vehicle.
 - The driver network ID must match the vehicle's server-owned driver seat.
 - Destroyed vehicles ignore drive input.
-- Vehicle transform, speed and steering input are written by the server and the replicated state carries speed/steering telemetry.
+- Vehicle transform, speed and steering input are written by the server; replicated telemetry also reports ground contact, averaged ground normal and slope angle.
 
 ## Tuning
-Each vehicle root authoring component now exposes forward/reverse speed, acceleration, brake deceleration, coast deceleration and steering rate.
+Each vehicle root authoring component exposes forward/reverse speed, acceleration, braking/coasting, steering, obstacle-probe dimensions and ground-probe dimensions. Four downward probes (front-left, front-right, rear-left, rear-right) estimate ground contact and an averaged surface normal. Above the configured driveable-slope angle, the controller caps speed using the configured steep-slope multiplier.
 
 ## Limitations
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
-- The controller remains kinematic: it does not yet use a dynamic rigid body, wheel colliders, suspension forces, tyre friction, rollover simulation or slope-aware traction.
-- A usable Unity Physics collision world and colliders on environment geometry are required for obstacle probes; if the singleton is unavailable, the controller falls back to its previous unobstructed kinematic movement.
+- Four downward ground probes provide contact/slope telemetry and a conservative speed cap only. They do not move the chassis vertically, align its rotation to terrain, simulate suspension travel, or calculate wheel-by-wheel traction.
+- The controller remains kinematic: it does not yet use a dynamic rigid body, wheel colliders, suspension forces, tyre friction, rollover simulation or physically accurate slope traction.
+- A usable Unity Physics collision world and colliders on environment geometry are required for both probe sets; if the singleton is unavailable, the controller falls back to unobstructed kinematic movement and reports no ground contact.
+- Probe placement must be tuned so the rays begin outside the vehicle's own collision geometry. The current self-filter excludes the vehicle root entity; child collider filtering and compound-collider behaviour still require validation in Unity.
 - Damage-driven performance, passenger camera transitions and client-side vehicle HUD remain outstanding.
 - The player seat-follow system and vehicle transform update order still need validation in Unity.
 - No Unity compile, prefab bake, runtime, Android or multiplayer test has been run.

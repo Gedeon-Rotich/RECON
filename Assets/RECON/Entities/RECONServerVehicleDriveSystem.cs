@@ -65,6 +65,50 @@ namespace RECON.Entities
                 float rate = handbrake ? config.BrakeDeceleration :
                     math.abs(throttle) > 0.05f ? config.Acceleration : config.CoastDeceleration;
                 float speed = math.move_towards(snapshot.Speed, targetSpeed, rate * dt);
+                bool isGrounded = false;
+                float groundSlopeDegrees = 0f;
+                float3 groundNormal = new float3(0f, 1f, 0f);
+                if (hasCollisionWorld)
+                {
+                    float3 rightForGround = math.mul(transform.Rotation, new float3(1f, 0f, 0f));
+                    float3 forwardForGround = math.mul(transform.Rotation, new float3(0f, 0f, 1f));
+                    float3 groundProbeCenter = transform.Position + new float3(0f, config.GroundProbeHeight, 0f);
+                    float3 normalSum = float3.zero;
+                    int groundHits = 0;
+                    for (int longitudinal = -1; longitudinal <= 1; longitudinal += 2)
+                    {
+                        for (int lateral = -1; lateral <= 1; lateral += 2)
+                        {
+                            float3 start = groundProbeCenter +
+                                forwardForGround * (longitudinal * config.GroundProbeHalfLength) +
+                                rightForGround * (lateral * config.GroundProbeHalfWidth);
+                            var groundRay = new RaycastInput
+                            {
+                                Start = start,
+                                End = start + new float3(0f, -(config.GroundProbeHeight + config.GroundProbeDistance), 0f),
+                                Filter = CollisionFilter.Default
+                            };
+                            if (physicsWorld.CollisionWorld.CastRay(groundRay, out Unity.Physics.RaycastHit groundHit) &&
+                                groundHit.Entity != vehicle && groundHit.SurfaceNormal.y > 0.15f)
+                            {
+                                normalSum += math.normalizesafe(groundHit.SurfaceNormal, new float3(0f, 1f, 0f));
+                                groundHits++;
+                            }
+                        }
+                    }
+                    isGrounded = groundHits > 0;
+                    if (isGrounded)
+                    {
+                        groundNormal = math.normalizesafe(normalSum, new float3(0f, 1f, 0f));
+                        groundSlopeDegrees = math.degrees(math.acos(math.clamp(groundNormal.y, -1f, 1f)));
+                        if (groundSlopeDegrees > config.MaxDriveableSlopeDegrees)
+                        {
+                            float slopeSpeedLimit = math.max(config.ForwardSpeed, config.ReverseSpeed) *
+                                math.clamp(config.SteepSlopeSpeedMultiplier, 0.1f, 1f);
+                            speed = math.clamp(speed, -slopeSpeedLimit, slopeSpeedLimit);
+                        }
+                    }
+                }
                 float speedRatio = math.clamp(math.abs(speed) / math.max(1f, config.ForwardSpeed), 0f, 1f);
 
                 // Steering authority fades at very low speed and reverses naturally when backing up.
@@ -104,6 +148,9 @@ namespace RECON.Entities
 
                 snapshot.Speed = speed;
                 snapshot.SteeringInput = steering;
+                snapshot.IsGrounded = isGrounded;
+                snapshot.GroundSlopeDegrees = groundSlopeDegrees;
+                snapshot.GroundNormal = groundNormal;
                 state.EntityManager.SetComponentData(vehicle, transform);
                 state.EntityManager.SetComponentData(vehicle, snapshot);
             }
