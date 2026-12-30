@@ -121,9 +121,14 @@ namespace RECON.Entities
                 }
                 float speedRatio = math.clamp(math.abs(speed) / math.max(1f, config.ForwardSpeed), 0f, 1f);
 
-                // Steering authority fades at very low speed and reverses naturally when backing up.
-                float yaw = steering * config.SteeringDegreesPerSecond * speedRatio *
-                            math.sign(math.abs(speed) < 0.05f ? 0f : speed) * dt;
+                // Preserve useful low-speed manoeuvrability while reducing steering sensitivity
+                // as speed rises. Reverse steering naturally changes direction with travel.
+                float steeringMultiplier = math.lerp(
+                    config.LowSpeedSteeringMultiplier,
+                    config.HighSpeedSteeringMultiplier,
+                    speedRatio);
+                float yaw = steering * config.SteeringDegreesPerSecond *
+                            steeringMultiplier * math.sign(math.abs(speed) < 0.05f ? 0f : speed) * dt;
                 transform.Rotation = math.normalize(math.mul(transform.Rotation,
                     quaternion.RotateY(math.radians(yaw))));
                 float3 forward = math.mul(transform.Rotation, new float3(0f, 0f, 1f));

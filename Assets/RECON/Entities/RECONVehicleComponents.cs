@@ -52,6 +52,8 @@ namespace RECON.Entities
         public float BrakeDeceleration;
         public float CoastDeceleration;
         public float SteeringDegreesPerSecond;
+        public float LowSpeedSteeringMultiplier;
+        public float HighSpeedSteeringMultiplier;
         public float CollisionProbeDistance;
         public float CollisionProbeHalfWidth;
         public float CollisionProbeHeight;

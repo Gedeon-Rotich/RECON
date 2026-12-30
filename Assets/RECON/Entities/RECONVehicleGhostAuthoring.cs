@@ -17,6 +17,8 @@ namespace RECON.Entities
         [SerializeField, Min(0.1f)] private float brakeDeceleration = 24f;
         [SerializeField, Min(0.1f)] private float coastDeceleration = 5f;
         [SerializeField, Min(1f)] private float steeringDegreesPerSecond = 95f;
+        [SerializeField, Range(0.2f, 1f)] private float lowSpeedSteeringMultiplier = 0.85f;
+        [SerializeField, Range(0.1f, 1f)] private float highSpeedSteeringMultiplier = 0.45f;
         [SerializeField, Min(0.5f)] private float collisionProbeDistance = 3.5f;
         [SerializeField, Min(0.1f)] private float collisionProbeHalfWidth = 0.8f;
         [SerializeField, Min(0.1f)] private float collisionProbeHeight = 0.65f;
@@ -65,6 +67,14 @@ namespace RECON.Entities
                     authoring.steeringDegreesPerSecond < 1f ||
                     authoring.steeringDegreesPerSecond > 360f)
                     invalidGroups |= 4;
+                if (!IsFinite(authoring.lowSpeedSteeringMultiplier) ||
+                    authoring.lowSpeedSteeringMultiplier < 0.2f ||
+                    authoring.lowSpeedSteeringMultiplier > 1f ||
+                    !IsFinite(authoring.highSpeedSteeringMultiplier) ||
+                    authoring.highSpeedSteeringMultiplier < 0.1f ||
+                    authoring.highSpeedSteeringMultiplier > 1f ||
+                    authoring.highSpeedSteeringMultiplier > authoring.lowSpeedSteeringMultiplier)
+                    invalidGroups |= 64;
                 if (!IsFinite(authoring.collisionProbeDistance) || authoring.collisionProbeDistance < 0.5f ||
                     authoring.collisionProbeDistance > 20f ||
                     !IsFinite(authoring.collisionProbeHalfWidth) || authoring.collisionProbeHalfWidth < 0.1f ||
@@ -103,6 +113,8 @@ namespace RECON.Entities
                     BrakeDeceleration = SafeValue(authoring.brakeDeceleration, 0.1f, 120f, 24f),
                     CoastDeceleration = SafeValue(authoring.coastDeceleration, 0.1f, 60f, 5f),
                     SteeringDegreesPerSecond = SafeValue(authoring.steeringDegreesPerSecond, 1f, 360f, 95f),
+                    LowSpeedSteeringMultiplier = SafeValue(authoring.lowSpeedSteeringMultiplier, 0.2f, 1f, 0.85f),
+                    HighSpeedSteeringMultiplier = SafeValue(authoring.highSpeedSteeringMultiplier, 0.1f, 1f, 0.45f),
                     CollisionProbeDistance = SafeValue(authoring.collisionProbeDistance, 0.5f, 20f, 3.5f),
                     CollisionProbeHalfWidth = SafeValue(authoring.collisionProbeHalfWidth, 0.1f, 5f, 0.8f),
                     CollisionProbeHeight = SafeValue(authoring.collisionProbeHeight, 0.1f, 5f, 0.65f),
