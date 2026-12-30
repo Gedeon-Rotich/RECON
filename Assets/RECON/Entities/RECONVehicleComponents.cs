@@ -67,7 +67,8 @@ namespace RECON.Entities
     /// <summary>
     /// Server-updated preflight flags for the vehicle root physics body.
     /// Bit 0 = PhysicsMass missing, bit 1 = PhysicsVelocity missing,
-    /// bit 2 = PhysicsCollider missing.
+    /// bit 2 = PhysicsCollider missing, bit 3 = non-dynamic mass,
+    /// bit 4 = collider blob not created.
     /// </summary>
     public struct RECONVehiclePhysicsReadiness : IComponentData
     {

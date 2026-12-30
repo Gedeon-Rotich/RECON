@@ -31,7 +31,22 @@ namespace RECON.Entities
                 if (!state.EntityManager.HasComponent<PhysicsVelocity>(entity))
                     missing |= 2;
                 if (!state.EntityManager.HasComponent<PhysicsCollider>(entity))
+                {
                     missing |= 4;
+                }
+                else
+                {
+                    PhysicsCollider collider = state.EntityManager.GetComponentData<PhysicsCollider>(entity);
+                    if (!collider.Value.IsCreated)
+                        missing |= 16;
+                }
+
+                if (state.EntityManager.HasComponent<PhysicsMass>(entity))
+                {
+                    PhysicsMass mass = state.EntityManager.GetComponentData<PhysicsMass>(entity);
+                    if (mass.InverseMass <= 0f)
+                        missing |= 8;
+                }
 
                 readiness.ValueRW.MissingRequirements = missing;
                 readiness.ValueRW.IsReady = missing == 0;
