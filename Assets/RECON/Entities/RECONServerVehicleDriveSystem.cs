@@ -42,6 +42,12 @@ namespace RECON.Entities
                     !state.EntityManager.HasComponent<LocalTransform>(vehicle))
                     continue;
 
+                // Once a vehicle passes the dynamic-body preflight, stop writing its
+                // transform here. A future physics-driven controller must own motion instead.
+                if (state.EntityManager.HasComponent<RECONVehiclePhysicsReadiness>(vehicle) &&
+                    state.EntityManager.GetComponentData<RECONVehiclePhysicsReadiness>(vehicle).IsReady)
+                    continue;
+
                 var seat = state.EntityManager.GetComponentData<RECONVehicleDriverSeat>(vehicle);
                 if (seat.DriverNetworkId != owner.ValueRO.NetworkId)
                     continue;

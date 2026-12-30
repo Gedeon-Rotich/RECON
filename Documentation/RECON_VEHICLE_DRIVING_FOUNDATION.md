@@ -40,6 +40,7 @@ Each vehicle root authoring component exposes forward/reverse speed, acceleratio
 ## Limitations and next physics prerequisites
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
 - Four chassis ground probes provide coarse contact/slope telemetry and a conservative speed cap only.
+- The current kinematic drive system now skips any vehicle whose dynamic-body readiness gate is true. This prevents the transform-writing controller from fighting Unity Physics once a valid dynamic body is baked. Until a physics-driven drive system is added, a vehicle that passes the gate will not move; this is an intentional safe handoff, not completed dynamic driving.
 - The controller remains kinematic: per-wheel contact/compression and estimated support load are telemetry, not a physical suspension. There is still no dynamic rigid body, wheel collider, spring/damper force integration, tyre friction, rollover simulation or physically accurate slope traction.
 - The repository manifest does not explicitly declare `com.unity.physics`, and no `Packages/packages-lock.json` is present. Existing Unity Physics references do not establish a resolved package version.
 - Before applying forces, explicitly pin/resolve a compatible Unity Physics package and validate its API, then add and validate a dynamic body (mass, inertia, collider and physics-world participation) on the vehicle Ghost root. Do not combine kinematic transform writes with dynamic physics.
