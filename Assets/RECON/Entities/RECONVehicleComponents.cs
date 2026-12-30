@@ -43,6 +43,17 @@ namespace RECON.Entities
         public byte SeatIndex;
     }
 
+    /// <summary>Server-only tuning for the authoritative kinematic vehicle controller.</summary>
+    public struct RECONVehicleDriveConfig : IComponentData
+    {
+        public float ForwardSpeed;
+        public float ReverseSpeed;
+        public float Acceleration;
+        public float BrakeDeceleration;
+        public float CoastDeceleration;
+        public float SteeringDegreesPerSecond;
+    }
+
     /// <summary>
     /// Server-authored vehicle state replicated to clients.
     /// Only server gameplay systems may write this component.
@@ -56,5 +67,7 @@ namespace RECON.Entities
         [GhostField] public bool IsDestroyed;
         [GhostField] public uint HornSequence;
         [GhostField] public float HornDurationSeconds;
+        [GhostField] public float Speed;
+        [GhostField] public float SteeringInput;
     }
 }

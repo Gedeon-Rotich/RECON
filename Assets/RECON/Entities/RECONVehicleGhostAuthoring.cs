@@ -10,6 +10,13 @@ namespace RECON.Entities
     [DisallowMultipleComponent]
     public sealed class RECONVehicleGhostAuthoring : MonoBehaviour
     {
+        [Header("Server driving")]
+        [SerializeField, Min(1f)] private float forwardSpeed = 28f;
+        [SerializeField, Min(1f)] private float reverseSpeed = 8f;
+        [SerializeField, Min(0.1f)] private float acceleration = 12f;
+        [SerializeField, Min(0.1f)] private float brakeDeceleration = 24f;
+        [SerializeField, Min(0.1f)] private float coastDeceleration = 5f;
+        [SerializeField, Min(1f)] private float steeringDegreesPerSecond = 95f;
         private sealed class Baker : Baker<RECONVehicleGhostAuthoring>
         {
             public override void Bake(RECONVehicleGhostAuthoring authoring)
@@ -17,13 +24,24 @@ namespace RECON.Entities
                 Entity entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent<RECONVehicleTag>(entity);
                 AddComponent<RECONVehicleDriverSeat>(entity);
+                AddComponent(entity, new RECONVehicleDriveConfig
+                {
+                    ForwardSpeed = Mathf.Max(1f, authoring.forwardSpeed),
+                    ReverseSpeed = Mathf.Max(1f, authoring.reverseSpeed),
+                    Acceleration = Mathf.Max(0.1f, authoring.acceleration),
+                    BrakeDeceleration = Mathf.Max(0.1f, authoring.brakeDeceleration),
+                    CoastDeceleration = Mathf.Max(0.1f, authoring.coastDeceleration),
+                    SteeringDegreesPerSecond = Mathf.Max(1f, authoring.steeringDegreesPerSecond)
+                });
                 AddComponent(entity, new RECONVehicleReplicatedState
                 {
                     NormalizedDamage = 0f,
                     IsTyrePunctured = false,
                     IsDestroyed = false,
                     HornSequence = 0,
-                    HornDurationSeconds = 0f
+                    HornDurationSeconds = 0f,
+                    Speed = 0f,
+                    SteeringInput = 0f
                 });
             }
         }
