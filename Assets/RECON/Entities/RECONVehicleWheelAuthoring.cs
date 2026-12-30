@@ -19,6 +19,11 @@ namespace RECON.Entities
         [SerializeField, Min(0f)] private float springStiffness = 28000f;
         [SerializeField, Min(0f)] private float damperStrength = 3200f;
 
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
         private sealed class Baker : Baker<RECONVehicleWheelAuthoring>
         {
             public override void Bake(RECONVehicleWheelAuthoring authoring)
@@ -26,25 +31,63 @@ namespace RECON.Entities
                 Entity vehicle = GetEntity(TransformUsageFlags.Dynamic);
                 DynamicBuffer<RECONVehicleWheelContact> wheels =
                     AddBuffer<RECONVehicleWheelContact>(vehicle);
-                if (authoring.wheelAnchors == null)
+
+                byte missingMask = 0;
+                byte duplicateMask = 0;
+                bool invalidTuning =
+                    !IsFinite(authoring.wheelRadius) || authoring.wheelRadius < 0.1f ||
+                    !IsFinite(authoring.suspensionRestLength) || authoring.suspensionRestLength < 0.05f ||
+                    !IsFinite(authoring.suspensionTravel) || authoring.suspensionTravel < 0.01f ||
+                    !IsFinite(authoring.springStiffness) || authoring.springStiffness < 0f ||
+                    !IsFinite(authoring.damperStrength) || authoring.damperStrength < 0f;
+
+                if (authoring.wheelAnchors == null || authoring.wheelAnchors.Length != 4)
+                {
+                    missingMask = 15;
+                }
+                else
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (authoring.wheelAnchors[i] == null)
+                        {
+                            missingMask |= (byte)(1 << i);
+                            continue;
+                        }
+
+                        for (int j = i + 1; j < 4; j++)
+                        {
+                            if (authoring.wheelAnchors[j] == authoring.wheelAnchors[i])
+                            {
+                                duplicateMask |= (byte)((1 << i) | (1 << j));
+                            }
+                        }
+                    }
+                }
+
+                bool valid = missingMask == 0 && duplicateMask == 0 && !invalidTuning;
+                AddComponent(vehicle, new RECONVehicleWheelSetupStatus
+                {
+                    MissingAnchorMask = missingMask,
+                    DuplicateAnchorMask = duplicateMask,
+                    InvalidTuning = invalidTuning,
+                    IsValid = valid
+                });
+
+                if (!valid)
                     return;
 
-                int count = Mathf.Min(authoring.wheelAnchors.Length, 4);
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < 4; i++)
                 {
-                    Transform anchor = authoring.wheelAnchors[i];
-                    if (anchor == null)
-                        continue;
-
                     wheels.Add(new RECONVehicleWheelContact
                     {
-                        AnchorEntity = GetEntity(anchor, TransformUsageFlags.Dynamic),
+                        AnchorEntity = GetEntity(authoring.wheelAnchors[i], TransformUsageFlags.Dynamic),
                         WheelIndex = (byte)i,
-                        Radius = Mathf.Max(0.1f, authoring.wheelRadius),
-                        SuspensionRestLength = Mathf.Max(0.05f, authoring.suspensionRestLength),
-                        SuspensionTravel = Mathf.Max(0.01f, authoring.suspensionTravel),
-                        SpringStiffness = Mathf.Max(0f, authoring.springStiffness),
-                        DamperStrength = Mathf.Max(0f, authoring.damperStrength),
+                        Radius = authoring.wheelRadius,
+                        SuspensionRestLength = authoring.suspensionRestLength,
+                        SuspensionTravel = authoring.suspensionTravel,
+                        SpringStiffness = authoring.springStiffness,
+                        DamperStrength = authoring.damperStrength,
                         Compression = 0f,
                         IsGrounded = false,
                         GroundNormal = Vector3.up

@@ -76,6 +76,18 @@ namespace RECON.Entities
         public bool IsReady;
     }
 
+    /// <summary>
+    /// Bake-time validation result for the four-wheel suspension layout.
+    /// MissingAnchorMask and DuplicateAnchorMask use bits 0..3 for FL, FR, RL, RR.
+    /// </summary>
+    public struct RECONVehicleWheelSetupStatus : IComponentData
+    {
+        public byte MissingAnchorMask;
+        public byte DuplicateAnchorMask;
+        public bool InvalidTuning;
+        public bool IsValid;
+    }
+
     /// <summary>Per-wheel baked setup and server-sampled contact state.</summary>
     [InternalBufferCapacity(4)]
     public struct RECONVehicleWheelContact : IBufferElementData

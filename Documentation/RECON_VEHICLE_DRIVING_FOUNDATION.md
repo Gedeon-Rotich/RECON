@@ -26,8 +26,10 @@
 - The checker also rejects non-finite initial velocity and invalid mass/inertia values before the handoff. This is still a preflight, not proof that collider geometry is sensible, that the entity participates in the intended physics world, or that Ghost/physics system ordering is correct. Those require Unity prefab and runtime validation.
 - No components are added automatically by the checker. This prevents silently converting the current kinematic vehicle into a partially configured rigid body.
 
-## Tuning
+## Tuning and wheel-layout validation
 Each vehicle root authoring component exposes forward/reverse speed, acceleration, braking/coasting, steering, obstacle-probe dimensions and ground-probe dimensions. Four downward probes (front-left, front-right, rear-left, rear-right) estimate ground contact and an averaged surface normal. Above the configured driveable-slope angle, the controller caps speed using the configured steep-slope multiplier.
+
+The wheel authoring baker now validates the four wheel anchors as a complete set before adding wheel contact entries. It records missing-anchor and duplicate-anchor masks (bits 0..3 = front-left, front-right, rear-left, rear-right), and rejects non-finite or out-of-range radius, suspension rest length, suspension travel, spring stiffness or damper strength. If any check fails, the wheel buffer remains empty and the server contact sampler skips that vehicle rather than sampling a partial or duplicated suspension layout. This is bake-time source validation; the actual anchor positions, left/right orientation, scale and collider clearance still require inspection in Unity.
 
 ## Unity Physics package resolution
 - The project Editor version recorded in `ProjectSettings/ProjectVersion.txt` is Unity 6000.7.0f1.

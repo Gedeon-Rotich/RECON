@@ -29,9 +29,16 @@ namespace RECON.Entities
             if (dt <= 0f)
                 return;
 
-            foreach (var wheels in SystemAPI.Query<DynamicBuffer<RECONVehicleWheelContact>>()
-                         .WithAll<RECONVehicleTag>())
+            foreach (var (wheels, entity) in
+                     SystemAPI.Query<DynamicBuffer<RECONVehicleWheelContact>>()
+                         .WithAll<RECONVehicleTag>()
+                         .WithEntityAccess())
             {
+                if (!state.EntityManager.HasComponent<RECONVehicleWheelSetupStatus>(entity) ||
+                    !state.EntityManager.GetComponentData<RECONVehicleWheelSetupStatus>(entity).IsValid ||
+                    wheels.Length != 4)
+                    continue;
+
                 for (int i = 0; i < wheels.Length; i++)
                 {
                     var wheel = wheels[i];
