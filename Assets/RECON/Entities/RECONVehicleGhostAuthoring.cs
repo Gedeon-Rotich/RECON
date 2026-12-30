@@ -17,6 +17,10 @@ namespace RECON.Entities
         [SerializeField, Min(0.1f)] private float brakeDeceleration = 24f;
         [SerializeField, Min(0.1f)] private float coastDeceleration = 5f;
         [SerializeField, Min(1f)] private float steeringDegreesPerSecond = 95f;
+        [SerializeField, Min(0.5f)] private float collisionProbeDistance = 3.5f;
+        [SerializeField, Min(0.1f)] private float collisionProbeHalfWidth = 0.8f;
+        [SerializeField, Min(0.1f)] private float collisionProbeHeight = 0.65f;
+        [SerializeField, Min(0.05f)] private float collisionSafetyMargin = 0.45f;
         private sealed class Baker : Baker<RECONVehicleGhostAuthoring>
         {
             public override void Bake(RECONVehicleGhostAuthoring authoring)
@@ -31,7 +35,11 @@ namespace RECON.Entities
                     Acceleration = Mathf.Max(0.1f, authoring.acceleration),
                     BrakeDeceleration = Mathf.Max(0.1f, authoring.brakeDeceleration),
                     CoastDeceleration = Mathf.Max(0.1f, authoring.coastDeceleration),
-                    SteeringDegreesPerSecond = Mathf.Max(1f, authoring.steeringDegreesPerSecond)
+                    SteeringDegreesPerSecond = Mathf.Max(1f, authoring.steeringDegreesPerSecond),
+                    CollisionProbeDistance = Mathf.Max(0.5f, authoring.collisionProbeDistance),
+                    CollisionProbeHalfWidth = Mathf.Max(0.1f, authoring.collisionProbeHalfWidth),
+                    CollisionProbeHeight = Mathf.Max(0.1f, authoring.collisionProbeHeight),
+                    CollisionSafetyMargin = Mathf.Max(0.05f, authoring.collisionSafetyMargin)
                 });
                 AddComponent(entity, new RECONVehicleReplicatedState
                 {

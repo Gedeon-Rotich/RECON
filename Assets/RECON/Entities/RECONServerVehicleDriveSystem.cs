@@ -1,6 +1,7 @@
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace RECON.Entities
@@ -23,6 +24,7 @@ namespace RECON.Entities
         {
             float dt = SystemAPI.Time.DeltaTime;
             if (dt <= 0f) return;
+            bool hasCollisionWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
 
             foreach (var (input, owner, driverLink, playerMovement)
                      in SystemAPI.Query<RefRO<RECONPlayerInput>, RefRO<GhostOwner>,
@@ -71,7 +73,34 @@ namespace RECON.Entities
                 transform.Rotation = math.normalize(math.mul(transform.Rotation,
                     quaternion.RotateY(math.radians(yaw))));
                 float3 forward = math.mul(transform.Rotation, new float3(0f, 0f, 1f));
-                transform.Position += forward * speed * dt;
+                float3 travelDirection = forward * (speed < 0f ? -1f : 1f);
+                float requestedDistance = math.abs(speed) * dt;
+                float allowedDistance = requestedDistance;
+                if (hasCollisionWorld && requestedDistance > 0.001f)
+                {
+                    float3 right = math.mul(transform.Rotation, new float3(1f, 0f, 0f));
+                    float3 probeOrigin = transform.Position + new float3(0f, config.CollisionProbeHeight, 0f);
+                    for (int probe = -1; probe <= 1; probe++)
+                    {
+                        float3 start = probeOrigin + right * (probe * config.CollisionProbeHalfWidth);
+                        var ray = new RaycastInput
+                        {
+                            Start = start,
+                            End = start + travelDirection * math.min(config.CollisionProbeDistance, requestedDistance + config.CollisionSafetyMargin),
+                            Filter = CollisionFilter.Default
+                        };
+                        if (physicsWorld.CollisionWorld.CastRay(ray, out Unity.Physics.RaycastHit hit) &&
+                            hit.Entity != vehicle)
+                        {
+                            float hitDistance = math.distance(start, hit.Position);
+                            allowedDistance = math.min(allowedDistance,
+                                math.max(0f, hitDistance - config.CollisionSafetyMargin));
+                        }
+                    }
+                }
+                transform.Position += travelDirection * allowedDistance;
+                if (allowedDistance + 0.001f < requestedDistance)
+                    speed = 0f;
 
                 snapshot.Speed = speed;
                 snapshot.SteeringInput = steering;

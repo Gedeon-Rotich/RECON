@@ -16,7 +16,9 @@
 Each vehicle root authoring component now exposes forward/reverse speed, acceleration, brake deceleration, coast deceleration and steering rate.
 
 ## Limitations
-- This is a basic kinematic arcade controller, not a wheel/tyre simulation.
-- It does not yet implement physics collision response, suspension, traction, slope handling, damage-driven performance, passenger camera transitions or client-side vehicle HUD.
+- Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
+- The controller remains kinematic: it does not yet use a dynamic rigid body, wheel colliders, suspension forces, tyre friction, rollover simulation or slope-aware traction.
+- A usable Unity Physics collision world and colliders on environment geometry are required for obstacle probes; if the singleton is unavailable, the controller falls back to its previous unobstructed kinematic movement.
+- Damage-driven performance, passenger camera transitions and client-side vehicle HUD remain outstanding.
 - The player seat-follow system and vehicle transform update order still need validation in Unity.
 - No Unity compile, prefab bake, runtime, Android or multiplayer test has been run.
