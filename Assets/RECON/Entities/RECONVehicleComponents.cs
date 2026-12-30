@@ -76,6 +76,9 @@ namespace RECON.Entities
         public float SpringStiffness;
         public float DamperStrength;
         public float Compression;
+        public float PreviousCompression;
+        public float CompressionVelocity;
+        public float EstimatedSupportForce;
         public bool IsGrounded;
         public float3 GroundNormal;
     }
