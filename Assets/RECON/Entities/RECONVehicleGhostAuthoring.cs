@@ -15,6 +15,7 @@ namespace RECON.Entities
         [SerializeField, Min(1f)] private float reverseSpeed = 8f;
         [SerializeField, Min(0.1f)] private float acceleration = 12f;
         [SerializeField, Min(0.1f)] private float brakeDeceleration = 24f;
+        [SerializeField, Min(0.1f)] private float handbrakeDeceleration = 48f;
         [SerializeField, Min(0.1f)] private float coastDeceleration = 5f;
         [SerializeField, Min(1f)] private float steeringDegreesPerSecond = 95f;
         [SerializeField, Range(0.2f, 1f)] private float lowSpeedSteeringMultiplier = 0.85f;
@@ -111,6 +112,7 @@ namespace RECON.Entities
                     ReverseSpeed = SafeValue(authoring.reverseSpeed, 1f, 40f, 8f),
                     Acceleration = SafeValue(authoring.acceleration, 0.1f, 80f, 12f),
                     BrakeDeceleration = SafeValue(authoring.brakeDeceleration, 0.1f, 120f, 24f),
+                    HandbrakeDeceleration = SafeValue(authoring.handbrakeDeceleration, 0.1f, 180f, 48f),
                     CoastDeceleration = SafeValue(authoring.coastDeceleration, 0.1f, 60f, 5f),
                     SteeringDegreesPerSecond = SafeValue(authoring.steeringDegreesPerSecond, 1f, 360f, 95f),
                     LowSpeedSteeringMultiplier = SafeValue(authoring.lowSpeedSteeringMultiplier, 0.2f, 1f, 0.85f),

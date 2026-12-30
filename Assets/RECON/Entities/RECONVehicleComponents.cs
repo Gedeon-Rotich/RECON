@@ -50,6 +50,7 @@ namespace RECON.Entities
         public float ReverseSpeed;
         public float Acceleration;
         public float BrakeDeceleration;
+        public float HandbrakeDeceleration;
         public float CoastDeceleration;
         public float SteeringDegreesPerSecond;
         public float LowSpeedSteeringMultiplier;
@@ -69,7 +70,8 @@ namespace RECON.Entities
     /// <summary>
     /// Bake-time validation for server vehicle drive tuning.
     /// Bit 0 = speed limits, bit 1 = acceleration/braking, bit 2 = steering,
-    /// bit 3 = obstacle probes, bit 4 = ground probes, bit 5 = slope settings.
+    /// bit 3 = obstacle probes, bit 4 = ground probes, bit 5 = slope settings,
+    /// bit 6 = speed-sensitive steering, bit 7 = braking/coasting values.
     /// </summary>
     public struct RECONVehicleDriveConfigStatus : IComponentData
     {

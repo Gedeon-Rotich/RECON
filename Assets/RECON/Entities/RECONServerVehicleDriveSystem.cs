@@ -69,12 +69,31 @@ namespace RECON.Entities
                     ? throttle * config.ForwardSpeed
                     : throttle * config.ReverseSpeed;
 
+                float speed;
                 if (handbrake)
-                    targetSpeed = 0f;
-
-                float rate = handbrake ? config.BrakeDeceleration :
-                    math.abs(throttle) > 0.05f ? config.Acceleration : config.CoastDeceleration;
-                float speed = math.move_towards(snapshot.Speed, targetSpeed, rate * dt);
+                {
+                    // Handbrake is deliberately stronger than ordinary service braking.
+                    speed = math.move_towards(snapshot.Speed, 0f,
+                        config.HandbrakeDeceleration * dt);
+                }
+                else if (math.abs(throttle) <= 0.05f)
+                {
+                    // Releasing the control coasts toward a stop rather than snapping speed.
+                    speed = math.move_towards(snapshot.Speed, 0f,
+                        config.CoastDeceleration * dt);
+                }
+                else if (snapshot.Speed * throttle < -0.01f)
+                {
+                    // Opposite-direction input first brakes to zero. Reversing begins on a
+                    // later tick, preventing an abrupt forward-to-reverse speed transition.
+                    speed = math.move_towards(snapshot.Speed, 0f,
+                        config.BrakeDeceleration * dt);
+                }
+                else
+                {
+                    speed = math.move_towards(snapshot.Speed, targetSpeed,
+                        config.Acceleration * dt);
+                }
                 bool isGrounded = false;
                 float groundSlopeDegrees = 0f;
                 float3 groundNormal = new float3(0f, 1f, 0f);

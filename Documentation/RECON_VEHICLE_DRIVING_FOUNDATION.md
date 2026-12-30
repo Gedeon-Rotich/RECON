@@ -4,6 +4,7 @@
 - The existing movement stick/WASD vertical axis is throttle forward and reverse.
 - The existing horizontal axis steers.
 - The existing Sprint control acts as a handbrake while seated; it remains sprint outside vehicles.
+- Pressing the opposite movement direction applies service braking until speed reaches zero; reverse/forward acceleration begins on a subsequent simulation tick. Releasing the movement control applies coast deceleration.
 - Vehicle interaction remains the enter/exit request.
 
 ## Server authority
@@ -27,7 +28,13 @@
 - No components are added automatically by the checker. This prevents silently converting the current kinematic vehicle into a partially configured rigid body.
 
 ## Drive tuning validation
-The vehicle baker validates every serialized drive-tuning value before the server controller can use it. The status component groups invalid values into seven bit flags: bit 0 = forward/reverse speed; bit 1 = acceleration, braking and coasting; bit 2 = steering rate; bit 3 = obstacle probe settings; bit 4 = ground probe settings; bit 5 = slope threshold and speed multiplier; bit 6 = speed-sensitive steering multipliers. Non-finite and out-of-range values mark the configuration invalid. Safe fallback values are still baked to prevent NaN/Infinity from entering the component, but the server drive system refuses to move a vehicle whose validation status is false. Inspector attributes alone are not treated as runtime validation.
+The vehicle baker validates every serialized drive-tuning value before the server controller can use it. The status component groups invalid values into eight bit flags: bit 0 = forward/reverse speed; bit 1 = acceleration, service braking, handbrake braking and coasting; bit 2 = steering rate; bit 3 = obstacle probe settings; bit 4 = ground probe settings; bit 5 = slope threshold and speed multiplier; bit 6 = speed-sensitive steering multipliers; bit 7 = reserved for additional braking/coasting validation. Non-finite and out-of-range values mark the configuration invalid. Safe fallback values are still baked to prevent NaN/Infinity from entering the component, but the server drive system refuses to move a vehicle whose validation status is false. Inspector attributes alone are not treated as runtime validation.
+
+## Kinematic braking response
+- Opposite-direction throttle input does not immediately command reverse/forward speed. While the current speed and throttle have opposite signs, the server reduces speed toward zero using `BrakeDeceleration`; acceleration in the requested direction begins only after the vehicle reaches zero.
+- Releasing throttle uses `CoastDeceleration` to approach zero. The seated Sprint input uses the separately tuned, stronger `HandbrakeDeceleration`.
+- The handbrake value is validated as finite and within 0.1–180 m/s²; service brake and coast values retain their existing ranges. Invalid braking/coasting authoring invalidates the whole drive configuration, so the server refuses to move that vehicle.
+- This is a scalar arcade/kinematic speed model. It does not model front/rear brake bias, wheel lock, ABS, tyre friction, traction control or physical braking forces.
 
 ## Speed-sensitive steering response
 The kinematic controller now interpolates between configurable low-speed and high-speed steering multipliers. The low-speed value preserves manoeuvrability in tight spaces, while the high-speed value reduces yaw sensitivity as vehicle speed rises. Reverse movement reverses yaw direction. The high-speed multiplier must not exceed the low-speed multiplier. This remains an arcade/kinematic steering model; it is not front-axle wheel steering geometry and does not simulate tyre slip or lateral grip.
@@ -49,7 +56,7 @@ The wheel authoring baker now validates the four wheel anchors as a complete set
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
 - Four chassis ground probes provide coarse contact/slope telemetry and a conservative speed cap only.
 - The current kinematic drive system now skips any vehicle whose dynamic-body readiness gate is true. This prevents the transform-writing controller from fighting Unity Physics once a valid dynamic body is baked. Until a physics-driven drive system is added, a vehicle that passes the gate will not move; this is an intentional safe handoff, not completed dynamic driving.
-- The controller remains kinematic: per-wheel contact/compression and estimated support load are telemetry, not a physical suspension. Speed-sensitive yaw is an arcade handling aid, not front/rear axle steering or physical traction. There is still no dynamic rigid body, wheel collider, spring/damper force integration, tyre friction, rollover simulation or physically accurate slope traction.
+- The controller remains kinematic: per-wheel contact/compression and estimated support load are telemetry, not a physical suspension. Braking is scalar speed control; there is no physical brake torque, brake bias, ABS or traction-control model. Speed-sensitive yaw is an arcade handling aid, not front/rear axle steering or physical traction. There is still no dynamic rigid body, wheel collider, spring/damper force integration, tyre friction, rollover simulation or physically accurate slope traction.
 - The repository manifest does not explicitly declare `com.unity.physics`, and no `Packages/packages-lock.json` is present. Existing Unity Physics references do not establish a resolved package version.
 - Before applying forces, explicitly pin/resolve a compatible Unity Physics package and validate its API, then add and validate a dynamic body (mass, inertia, collider and physics-world participation) on the vehicle Ghost root. Do not combine kinematic transform writes with dynamic physics.
 - Wheel anchors must be assigned in front-left, front-right, rear-left, rear-right order and positioned at nominal wheel-hub ride height. Probe placement must be tuned so rays begin outside the vehicle's own collision geometry. Child collider filtering and compound-collider behaviour still require validation in Unity.
