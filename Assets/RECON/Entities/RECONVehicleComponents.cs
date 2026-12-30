@@ -64,6 +64,22 @@ namespace RECON.Entities
         public float SteepSlopeSpeedMultiplier;
     }
 
+    /// <summary>Per-wheel baked setup and server-sampled contact state.</summary>
+    [InternalBufferCapacity(4)]
+    public struct RECONVehicleWheelContact : IBufferElementData
+    {
+        public Entity AnchorEntity;
+        public byte WheelIndex;
+        public float Radius;
+        public float SuspensionRestLength;
+        public float SuspensionTravel;
+        public float SpringStiffness;
+        public float DamperStrength;
+        public float Compression;
+        public bool IsGrounded;
+        public float3 GroundNormal;
+    }
+
     /// <summary>
     /// Server-authored vehicle state replicated to clients.
     /// Only server gameplay systems may write this component.

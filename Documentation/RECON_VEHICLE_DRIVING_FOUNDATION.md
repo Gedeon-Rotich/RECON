@@ -17,10 +17,10 @@ Each vehicle root authoring component exposes forward/reverse speed, acceleratio
 
 ## Limitations
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
-- Four downward ground probes provide contact/slope telemetry and a conservative speed cap only. They do not move the chassis vertically, align its rotation to terrain, simulate suspension travel, or calculate wheel-by-wheel traction.
-- The controller remains kinematic: it does not yet use a dynamic rigid body, wheel colliders, suspension forces, tyre friction, rollover simulation or physically accurate slope traction.
+- Four chassis ground probes provide coarse contact/slope telemetry and a conservative speed cap only. A separate optional wheel-authoring component now bakes up to four wheel-hub anchors, and a server system samples each wheel independently to estimate contact, surface normal and suspension compression. Spring/damper values are stored as tuning references only; no suspension force is applied.
+- The controller remains kinematic: per-wheel contact/compression is telemetry, not a physical suspension. There is still no dynamic rigid body, wheel collider, spring/damper force integration, tyre friction, rollover simulation or physically accurate slope traction.
 - A usable Unity Physics collision world and colliders on environment geometry are required for both probe sets; if the singleton is unavailable, the controller falls back to unobstructed kinematic movement and reports no ground contact.
-- Probe placement must be tuned so the rays begin outside the vehicle's own collision geometry. The current self-filter excludes the vehicle root entity; child collider filtering and compound-collider behaviour still require validation in Unity.
+- Wheel anchors must be assigned in front-left, front-right, rear-left, rear-right order and positioned at nominal wheel-hub ride height. Probe placement must be tuned so the rays begin outside the vehicle's own collision geometry. The current self-filter excludes the vehicle root entity; child collider filtering and compound-collider behaviour still require validation in Unity.
 - Damage-driven performance, passenger camera transitions and client-side vehicle HUD remain outstanding.
 - The player seat-follow system and vehicle transform update order still need validation in Unity.
 - No Unity compile, prefab bake, runtime, Android or multiplayer test has been run.
