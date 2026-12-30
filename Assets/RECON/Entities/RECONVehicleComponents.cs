@@ -65,6 +65,17 @@ namespace RECON.Entities
     }
 
     /// <summary>
+    /// Bake-time validation for server vehicle drive tuning.
+    /// Bit 0 = speed limits, bit 1 = acceleration/braking, bit 2 = steering,
+    /// bit 3 = obstacle probes, bit 4 = ground probes, bit 5 = slope settings.
+    /// </summary>
+    public struct RECONVehicleDriveConfigStatus : IComponentData
+    {
+        public byte InvalidGroups;
+        public bool IsValid;
+    }
+
+    /// <summary>
     /// Server-updated preflight flags for the vehicle root physics body.
     /// Bit 0 = PhysicsMass missing, bit 1 = PhysicsVelocity missing,
     /// bit 2 = PhysicsCollider missing, bit 3 = non-dynamic or invalid mass/inertia,

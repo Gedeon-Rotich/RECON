@@ -26,6 +26,9 @@
 - The checker also rejects non-finite initial velocity and invalid mass/inertia values before the handoff. This is still a preflight, not proof that collider geometry is sensible, that the entity participates in the intended physics world, or that Ghost/physics system ordering is correct. Those require Unity prefab and runtime validation.
 - No components are added automatically by the checker. This prevents silently converting the current kinematic vehicle into a partially configured rigid body.
 
+## Drive tuning validation
+The vehicle baker validates every serialized drive-tuning value before the server controller can use it. The status component groups invalid values into six bit flags: bit 0 = forward/reverse speed; bit 1 = acceleration, braking and coasting; bit 2 = steering rate; bit 3 = obstacle probe settings; bit 4 = ground probe settings; bit 5 = slope threshold and speed multiplier. Non-finite and out-of-range values mark the configuration invalid. Safe fallback values are still baked to prevent NaN/Infinity from entering the component, but the server drive system refuses to move a vehicle whose validation status is false. Inspector attributes alone are not treated as runtime validation.
+
 ## Tuning and wheel-layout validation
 Each vehicle root authoring component exposes forward/reverse speed, acceleration, braking/coasting, steering, obstacle-probe dimensions and ground-probe dimensions. Four downward probes (front-left, front-right, rear-left, rear-right) estimate ground contact and an averaged surface normal. Above the configured driveable-slope angle, the controller caps speed using the configured steep-slope multiplier.
 

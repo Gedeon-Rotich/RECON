@@ -52,6 +52,10 @@ namespace RECON.Entities
                 if (seat.DriverNetworkId != owner.ValueRO.NetworkId)
                     continue;
 
+                if (!state.EntityManager.HasComponent<RECONVehicleDriveConfigStatus>(vehicle) ||
+                    !state.EntityManager.GetComponentData<RECONVehicleDriveConfigStatus>(vehicle).IsValid)
+                    continue;
+
                 var config = state.EntityManager.GetComponentData<RECONVehicleDriveConfig>(vehicle);
                 var snapshot = state.EntityManager.GetComponentData<RECONVehicleReplicatedState>(vehicle);
                 var transform = state.EntityManager.GetComponentData<LocalTransform>(vehicle);
