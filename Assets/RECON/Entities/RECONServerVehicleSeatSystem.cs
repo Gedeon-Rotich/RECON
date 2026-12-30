@@ -2,6 +2,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace RECON.Entities
@@ -16,6 +17,8 @@ namespace RECON.Entities
     public partial struct RECONServerVehicleSeatSystem : ISystem
     {
         private const float EntryRange = 3.25f;
+        private const float ExitRadius = 2.4f;
+        private const float ExitClearance = 0.03f;
 
         public void OnCreate(ref SystemState state)
         {
@@ -25,6 +28,7 @@ namespace RECON.Entities
         public void OnUpdate(ref SystemState state)
         {
             var manager = state.EntityManager;
+            bool hasPhysicsWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
             var vehiclesQuery = manager.CreateEntityQuery(
                 ComponentType.ReadOnly<RECONVehicleTag>(),
                 ComponentType.ReadOnly<RECONVehicleReplicatedState>(),
@@ -40,6 +44,26 @@ namespace RECON.Entities
             {
                 if (movement.ValueRO.IsInVehicle)
                 {
+                    if (input.ValueRO.VehicleInteract.IsSet && hasPhysicsWorld &&
+                        manager.HasComponent<PhysicsCollider>(entity) &&
+                        manager.HasComponent<RECONVehicleOccupantLink>(entity))
+                    {
+                        var seatedLink = manager.GetComponentData<RECONVehicleOccupantLink>(entity);
+                        if (TryFindSafeExit(manager, physicsWorld.CollisionWorld, entity,
+                            seatedLink.VehicleEntity, playerTransform.ValueRO, out LocalTransform exitTransform))
+                        {
+                            ReleaseSeat(manager, entity, seatedLink, owner.ValueRO.NetworkId);
+                            playerTransform.ValueRW = exitTransform;
+                            movement.ValueRW.IsInVehicle = false;
+                            movement.ValueRW.VehicleSeatIndex = 0;
+                            movement.ValueRW.VerticalVelocity = 0f;
+                            movement.ValueRW.IsGrounded = true;
+                            movement.ValueRW.IsInCover = false;
+                            movement.ValueRW.IsCrouching = false;
+                            continue;
+                        }
+                    }
+
                     if (!manager.HasComponent<RECONVehicleOccupantLink>(entity))
                     {
                         movement.ValueRW.IsInVehicle = false;
@@ -153,6 +177,59 @@ namespace RECON.Entities
             }
 
             vehiclesQuery.Dispose();
+        }
+
+        private static bool TryFindSafeExit(
+            EntityManager manager,
+            CollisionWorld collisionWorld,
+            Entity player,
+            Entity vehicle,
+            LocalTransform playerTransform,
+            out LocalTransform exitTransform)
+        {
+            exitTransform = playerTransform;
+            if (vehicle == Entity.Null || !manager.Exists(vehicle) ||
+                !manager.HasComponent<LocalTransform>(vehicle) ||
+                !manager.HasComponent<PhysicsCollider>(player))
+                return false;
+
+            var vehicleTransform = manager.GetComponentData<LocalTransform>(vehicle);
+            var playerCollider = manager.GetComponentData<PhysicsCollider>(player);
+            if (!playerCollider.Value.IsCreated)
+                return false;
+
+            float3 forward = math.normalizesafe(math.mul(vehicleTransform.Rotation, new float3(0f, 0f, 1f)));
+            float3 right = math.normalizesafe(math.mul(vehicleTransform.Rotation, new float3(1f, 0f, 0f)));
+
+            for (int i = 0; i < 4; i++)
+            {
+                float3 direction = i == 0 ? right : i == 1 ? -right : i == 2 ? forward : -forward;
+                float3 candidate = vehicleTransform.Position + direction * ExitRadius;
+                candidate.y = playerTransform.Position.y;
+
+                var candidateTransform = new RigidTransform(playerTransform.Rotation, candidate);
+                var overlapInput = new ColliderDistanceInput(playerCollider.Value, ExitClearance, candidateTransform);
+                if (collisionWorld.CalculateDistance(overlapInput, out DistanceHit overlapHit))
+                    continue;
+
+                var groundRay = new RaycastInput
+                {
+                    Start = candidate + new float3(0f, 0.35f, 0f),
+                    End = candidate - new float3(0f, 1.25f, 0f),
+                    Filter = CollisionFilter.Default
+                };
+
+                if (!collisionWorld.CastRay(groundRay, out Unity.Physics.RaycastHit groundHit) ||
+                    groundHit.SurfaceNormal.y < 0.65f)
+                    continue;
+
+                candidate.y = groundHit.Position.y;
+                exitTransform = playerTransform;
+                exitTransform.Position = candidate;
+                return true;
+            }
+
+            return false;
         }
 
         private static int FindFreeSeat(DynamicBuffer<RECONVehicleSeatSlot> seats)
