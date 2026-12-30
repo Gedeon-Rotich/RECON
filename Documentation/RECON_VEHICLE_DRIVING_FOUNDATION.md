@@ -29,6 +29,14 @@
 ## Tuning
 Each vehicle root authoring component exposes forward/reverse speed, acceleration, braking/coasting, steering, obstacle-probe dimensions and ground-probe dimensions. Four downward probes (front-left, front-right, rear-left, rear-right) estimate ground contact and an averaged surface normal. Above the configured driveable-slope angle, the controller caps speed using the configured steep-slope multiplier.
 
+## Unity Physics package resolution
+- The project Editor version recorded in `ProjectSettings/ProjectVersion.txt` is Unity 6000.7.0f1.
+- Unity's 6000.7 documentation lists Unity Physics as a Core package and states Core package versions are fixed to a single version matching the Editor version. Do not guess a package version or manually pin an older release in `Packages/manifest.json`.
+- In the matching Unity Editor, open Window > Package Management > Package Manager, select Unity Registry, locate Unity Physics (`com.unity.physics`), and install the Editor-provided version. Commit the resulting manifest and generated package lock file from that same Editor session.
+- If Unity Physics is already available through the Editor's core package set, verify the resolved version and lockfile instead of adding a duplicate dependency.
+- The repository currently has no `Packages/packages-lock.json` and its manifest does not list `com.unity.physics`. The GitHub snapshot alone cannot prove which packages are actually resolved on a developer machine.
+- After resolution, verify the Entities/Netcode dependency graph and compile before implementing dynamic body authoring. The package installation step has not been performed from this GitHub-only workflow.
+
 ## Limitations and next physics prerequisites
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
 - Four chassis ground probes provide coarse contact/slope telemetry and a conservative speed cap only.
