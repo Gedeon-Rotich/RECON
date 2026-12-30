@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Physics;
 
@@ -44,8 +45,18 @@ namespace RECON.Entities
                 if (state.EntityManager.HasComponent<PhysicsMass>(entity))
                 {
                     PhysicsMass mass = state.EntityManager.GetComponentData<PhysicsMass>(entity);
-                    if (mass.InverseMass <= 0f)
+                    if (!math.isfinite(mass.InverseMass) || mass.InverseMass <= 0f ||
+                        !math.all(math.isfinite(mass.InverseInertia)) ||
+                        math.any(mass.InverseInertia < 0f))
                         missing |= 8;
+                }
+
+                if (state.EntityManager.HasComponent<PhysicsVelocity>(entity))
+                {
+                    PhysicsVelocity velocity = state.EntityManager.GetComponentData<PhysicsVelocity>(entity);
+                    if (!math.all(math.isfinite(velocity.Linear)) ||
+                        !math.all(math.isfinite(velocity.Angular)))
+                        missing |= 32;
                 }
 
                 readiness.ValueRW.MissingRequirements = missing;

@@ -21,9 +21,9 @@
 ## Dynamic-body readiness gate
 - Every baked vehicle root receives a server-maintained `RECONVehiclePhysicsReadiness` component.
 - The server checks for `PhysicsMass`, `PhysicsVelocity` and `PhysicsCollider` on that same root entity.
-- `MissingRequirements` bit flags: bit 0 = missing mass; bit 1 = missing velocity; bit 2 = missing collider component; bit 3 = mass has non-positive inverse mass (not dynamic); bit 4 = collider blob is not created.
-- `IsReady` becomes true only when all five checks pass.
-- This is still a preflight, not proof that collider geometry is sensible, that the entity participates in the intended physics world, or that Ghost/physics system ordering is correct. Those require Unity prefab and runtime validation.
+- `MissingRequirements` bit flags: bit 0 = missing mass; bit 1 = missing velocity; bit 2 = missing collider component; bit 3 = non-dynamic or invalid mass/inertia (non-positive/non-finite inverse mass, or negative/non-finite inverse inertia); bit 4 = collider blob is not created; bit 5 = non-finite linear or angular velocity.
+- `IsReady` becomes true only when all six checks pass.
+- The checker also rejects non-finite initial velocity and invalid mass/inertia values before the handoff. This is still a preflight, not proof that collider geometry is sensible, that the entity participates in the intended physics world, or that Ghost/physics system ordering is correct. Those require Unity prefab and runtime validation.
 - No components are added automatically by the checker. This prevents silently converting the current kinematic vehicle into a partially configured rigid body.
 
 ## Tuning
