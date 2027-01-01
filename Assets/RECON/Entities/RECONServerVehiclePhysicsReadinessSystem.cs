@@ -61,6 +61,21 @@ namespace RECON.Entities
 
                 readiness.ValueRW.MissingRequirements = missing;
                 readiness.ValueRW.IsReady = missing == 0;
+
+                // A vehicle starts under the kinematic controller. Passing preflight
+                // transfers it to a safe inactive state, never directly into dynamic motion.
+                // If a previously accepted body becomes invalid, fail closed rather than
+                // silently re-enabling transform writes against a possibly active physics body.
+                if (state.EntityManager.HasComponent<RECONVehicleMotionAuthorityState>(entity))
+                {
+                    var authority = state.EntityManager.GetComponentData<RECONVehicleMotionAuthorityState>(entity);
+                    authority.LastMissingRequirements = missing;
+                    if (missing == 0 && authority.Mode == RECONVehicleMotionAuthority.Kinematic)
+                        authority.Mode = RECONVehicleMotionAuthority.ReadyInactive;
+                    else if (missing != 0 && authority.Mode != RECONVehicleMotionAuthority.Kinematic)
+                        authority.Mode = RECONVehicleMotionAuthority.Faulted;
+                    state.EntityManager.SetComponentData(entity, authority);
+                }
             }
         }
     }

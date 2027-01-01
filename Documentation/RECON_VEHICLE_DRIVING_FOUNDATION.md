@@ -20,10 +20,10 @@
 - This is a diagnostic estimate only. It is not applied to a rigid body and does not represent a validated physical suspension force.
 
 ## Dynamic-body readiness gate
-- Every baked vehicle root receives a server-maintained `RECONVehiclePhysicsReadiness` component.
+- Every baked vehicle root receives a server-maintained `RECONVehiclePhysicsReadiness` component and an explicit `RECONVehicleMotionAuthorityState`.
 - The server checks for `PhysicsMass`, `PhysicsVelocity` and `PhysicsCollider` on that same root entity.
 - `MissingRequirements` bit flags: bit 0 = missing mass; bit 1 = missing velocity; bit 2 = missing collider component; bit 3 = non-dynamic or invalid mass/inertia (non-positive/non-finite inverse mass, or negative/non-finite inverse inertia); bit 4 = collider blob is not created; bit 5 = non-finite linear or angular velocity.
-- `IsReady` becomes true only when all six checks pass.
+- `IsReady` becomes true only when all six checks pass. The handoff state then moves from `Kinematic` to `ReadyInactive`; it does not activate a dynamic controller.
 - The checker also rejects non-finite initial velocity and invalid mass/inertia values before the handoff. This is still a preflight, not proof that collider geometry is sensible, that the entity participates in the intended physics world, or that Ghost/physics system ordering is correct. Those require Unity prefab and runtime validation.
 - No components are added automatically by the checker. This prevents silently converting the current kinematic vehicle into a partially configured rigid body.
 
@@ -68,7 +68,7 @@ The wheel authoring baker now validates the four wheel anchors as a complete set
 ## Limitations and next physics prerequisites
 - Three forward/reverse physics-world ray probes (left, centre, right) cap movement before obstacles using a configurable safety margin.
 - Four chassis ground probes provide coarse contact/slope telemetry and a conservative speed cap only.
-- The current kinematic drive system now skips any vehicle whose dynamic-body readiness gate is true. This prevents the transform-writing controller from fighting Unity Physics once a valid dynamic body is baked. Until a physics-driven drive system is added, a vehicle that passes the gate will not move; this is an intentional safe handoff, not completed dynamic driving.
+- The current kinematic drive system now writes transforms only while the explicit authority state is `Kinematic`. Passing the dynamic-body readiness gate changes the state to `ReadyInactive`, so kinematic writes stop. If a previously accepted body becomes invalid, the state becomes `Faulted` and both movement paths remain disabled. This prevents the transform-writing controller from fighting Unity Physics once a valid dynamic body is baked. Until a physics-driven drive system is added, a vehicle that passes the gate will not move; this is an intentional safe handoff, not completed dynamic driving.
 - The controller remains kinematic: per-wheel contact/compression and estimated support load are telemetry, not a physical suspension. Contact-aware acceleration assistance is a grounded-wheel-count speed cap only, not physical traction control. Braking is scalar speed control; there is no physical brake torque, brake bias, ABS or traction-control model. Speed-sensitive yaw is an arcade handling aid, not front/rear axle steering or physical traction. There is still no dynamic rigid body, wheel collider, spring/damper force integration, tyre friction, physical anti-roll/rollover simulation or physically accurate slope traction. The new chassis-tilt speed cap is an arcade safety aid, not rollover physics.
 - The repository manifest does not explicitly declare `com.unity.physics`, and no `Packages/packages-lock.json` is present. Existing Unity Physics references do not establish a resolved package version.
 - Before applying forces, explicitly pin/resolve a compatible Unity Physics package and validate its API, then add and validate a dynamic body (mass, inertia, collider and physics-world participation) on the vehicle Ghost root. Do not combine kinematic transform writes with dynamic physics.

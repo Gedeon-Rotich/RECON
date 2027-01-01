@@ -42,10 +42,11 @@ namespace RECON.Entities
                     !state.EntityManager.HasComponent<LocalTransform>(vehicle))
                     continue;
 
-                // Once a vehicle passes the dynamic-body preflight, stop writing its
-                // transform here. A future physics-driven controller must own motion instead.
-                if (state.EntityManager.HasComponent<RECONVehiclePhysicsReadiness>(vehicle) &&
-                    state.EntityManager.GetComponentData<RECONVehiclePhysicsReadiness>(vehicle).IsReady)
+                // Exactly one movement authority is allowed. Only the explicit Kinematic
+                // state may write LocalTransform; ready, dynamic and faulted states fail closed.
+                if (!state.EntityManager.HasComponent<RECONVehicleMotionAuthorityState>(vehicle) ||
+                    state.EntityManager.GetComponentData<RECONVehicleMotionAuthorityState>(vehicle).Mode !=
+                        RECONVehicleMotionAuthority.Kinematic)
                     continue;
 
                 var seat = state.EntityManager.GetComponentData<RECONVehicleDriverSeat>(vehicle);

@@ -96,6 +96,26 @@ namespace RECON.Entities
     }
 
     /// <summary>
+    /// Server-owned vehicle movement authority. Kinematic uses the arcade controller;
+    /// ReadyInactive has passed preflight but deliberately has no active movement controller;
+    /// Dynamic is reserved for the future physics controller; Faulted disables both paths.
+    /// </summary>
+    public enum RECONVehicleMotionAuthority : byte
+    {
+        Kinematic = 0,
+        ReadyInactive = 1,
+        Dynamic = 2,
+        Faulted = 3
+    }
+
+    /// <summary>Explicit server-side handoff state; never client-authored.</summary>
+    public struct RECONVehicleMotionAuthorityState : IComponentData
+    {
+        public RECONVehicleMotionAuthority Mode;
+        public byte LastMissingRequirements;
+    }
+
+    /// <summary>
     /// Bake-time validation result for the four-wheel suspension layout.
     /// MissingAnchorMask and DuplicateAnchorMask use bits 0..3 for FL, FR, RL, RR.
     /// </summary>

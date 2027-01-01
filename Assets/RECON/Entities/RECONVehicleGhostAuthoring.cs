@@ -53,6 +53,11 @@ namespace RECON.Entities
                 Entity entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent<RECONVehicleTag>(entity);
                 AddComponent<RECONVehicleDriverSeat>(entity);
+                AddComponent(entity, new RECONVehicleMotionAuthorityState
+                {
+                    Mode = RECONVehicleMotionAuthority.Kinematic,
+                    LastMissingRequirements = 7
+                });
                 AddComponent(entity, new RECONVehiclePhysicsReadiness
                 {
                     MissingRequirements = 7,
