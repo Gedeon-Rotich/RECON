@@ -17,6 +17,7 @@ namespace RECON.Entities
         [SerializeField, Min(0.1f)] private float brakeDeceleration = 24f;
         [SerializeField, Min(0.1f)] private float handbrakeDeceleration = 48f;
         [SerializeField, Min(0.1f)] private float coastDeceleration = 5f;
+        [SerializeField, Range(0.1f, 1f)] private float minimumContactAccelerationMultiplier = 0.4f;
         [SerializeField, Min(1f)] private float steeringDegreesPerSecond = 95f;
         [SerializeField, Range(0.2f, 1f)] private float lowSpeedSteeringMultiplier = 0.85f;
         [SerializeField, Range(0.1f, 1f)] private float highSpeedSteeringMultiplier = 0.45f;
@@ -64,6 +65,10 @@ namespace RECON.Entities
                     !IsFinite(authoring.coastDeceleration) || authoring.coastDeceleration < 0.1f ||
                     authoring.coastDeceleration > 60f)
                     invalidGroups |= 2;
+                if (!IsFinite(authoring.minimumContactAccelerationMultiplier) ||
+                    authoring.minimumContactAccelerationMultiplier < 0.1f ||
+                    authoring.minimumContactAccelerationMultiplier > 1f)
+                    invalidGroups |= 128;
                 if (!IsFinite(authoring.steeringDegreesPerSecond) ||
                     authoring.steeringDegreesPerSecond < 1f ||
                     authoring.steeringDegreesPerSecond > 360f)
@@ -114,6 +119,8 @@ namespace RECON.Entities
                     BrakeDeceleration = SafeValue(authoring.brakeDeceleration, 0.1f, 120f, 24f),
                     HandbrakeDeceleration = SafeValue(authoring.handbrakeDeceleration, 0.1f, 180f, 48f),
                     CoastDeceleration = SafeValue(authoring.coastDeceleration, 0.1f, 60f, 5f),
+                    MinimumContactAccelerationMultiplier = SafeValue(
+                        authoring.minimumContactAccelerationMultiplier, 0.1f, 1f, 0.4f),
                     SteeringDegreesPerSecond = SafeValue(authoring.steeringDegreesPerSecond, 1f, 360f, 95f),
                     LowSpeedSteeringMultiplier = SafeValue(authoring.lowSpeedSteeringMultiplier, 0.2f, 1f, 0.85f),
                     HighSpeedSteeringMultiplier = SafeValue(authoring.highSpeedSteeringMultiplier, 0.1f, 1f, 0.45f),

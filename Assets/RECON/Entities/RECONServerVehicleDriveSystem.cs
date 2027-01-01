@@ -57,6 +57,24 @@ namespace RECON.Entities
                     continue;
 
                 var config = state.EntityManager.GetComponentData<RECONVehicleDriveConfig>(vehicle);
+                float contactAccelerationMultiplier = 1f;
+                if (state.EntityManager.HasComponent<RECONVehicleWheelSetupStatus>(vehicle) &&
+                    state.EntityManager.GetComponentData<RECONVehicleWheelSetupStatus>(vehicle).IsValid &&
+                    state.EntityManager.HasBuffer<RECONVehicleWheelContact>(vehicle))
+                {
+                    DynamicBuffer<RECONVehicleWheelContact> wheelContacts =
+                        state.EntityManager.GetBuffer<RECONVehicleWheelContact>(vehicle);
+                    if (wheelContacts.Length == 4)
+                    {
+                        int groundedWheels = 0;
+                        for (int wheelIndex = 0; wheelIndex < wheelContacts.Length; wheelIndex++)
+                            if (wheelContacts[wheelIndex].IsGrounded)
+                                groundedWheels++;
+                        float contactRatio = groundedWheels * 0.25f;
+                        contactAccelerationMultiplier = math.lerp(
+                            config.MinimumContactAccelerationMultiplier, 1f, contactRatio);
+                    }
+                }
                 var snapshot = state.EntityManager.GetComponentData<RECONVehicleReplicatedState>(vehicle);
                 var transform = state.EntityManager.GetComponentData<LocalTransform>(vehicle);
                 if (snapshot.IsDestroyed)
@@ -91,8 +109,11 @@ namespace RECON.Entities
                 }
                 else
                 {
+                    // This is a conservative contact-aware acceleration cap, not tyre
+                    // friction or wheel-torque traction control. Wheel samples are from the
+                    // latest completed contact-sampling tick.
                     speed = math.move_towards(snapshot.Speed, targetSpeed,
-                        config.Acceleration * dt);
+                        config.Acceleration * contactAccelerationMultiplier * dt);
                 }
                 bool isGrounded = false;
                 float groundSlopeDegrees = 0f;
