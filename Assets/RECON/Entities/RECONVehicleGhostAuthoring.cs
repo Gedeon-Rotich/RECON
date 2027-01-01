@@ -32,6 +32,10 @@ namespace RECON.Entities
         [SerializeField, Min(0.1f)] private float groundProbeHalfLength = 1.2f;
         [SerializeField, Range(5f, 60f)] private float maxDriveableSlopeDegrees = 32f;
         [SerializeField, Range(0.1f, 1f)] private float steepSlopeSpeedMultiplier = 0.45f;
+        [Header("Chassis stability assistance")]
+        [SerializeField, Range(5f, 60f)] private float stabilityTiltStartDegrees = 18f;
+        [SerializeField, Range(20f, 85f)] private float stabilityTiltFullDegrees = 55f;
+        [SerializeField, Range(0.1f, 1f)] private float stabilitySpeedMultiplier = 0.35f;
         private static bool IsFinite(float value)
         {
             return !float.IsNaN(value) && !float.IsInfinity(value);
@@ -106,6 +110,15 @@ namespace RECON.Entities
                     authoring.steepSlopeSpeedMultiplier > 1f)
                     invalidGroups |= 32;
 
+                if (!IsFinite(authoring.stabilityTiltStartDegrees) ||
+                    authoring.stabilityTiltStartDegrees < 5f || authoring.stabilityTiltStartDegrees > 60f ||
+                    !IsFinite(authoring.stabilityTiltFullDegrees) ||
+                    authoring.stabilityTiltFullDegrees < 20f || authoring.stabilityTiltFullDegrees > 85f ||
+                    authoring.stabilityTiltFullDegrees <= authoring.stabilityTiltStartDegrees ||
+                    !IsFinite(authoring.stabilitySpeedMultiplier) ||
+                    authoring.stabilitySpeedMultiplier < 0.1f || authoring.stabilitySpeedMultiplier > 1f)
+                    invalidGroups |= 128;
+
                 AddComponent(entity, new RECONVehicleDriveConfigStatus
                 {
                     InvalidGroups = invalidGroups,
@@ -133,7 +146,10 @@ namespace RECON.Entities
                     GroundProbeHalfWidth = SafeValue(authoring.groundProbeHalfWidth, 0.1f, 5f, 0.75f),
                     GroundProbeHalfLength = SafeValue(authoring.groundProbeHalfLength, 0.1f, 8f, 1.2f),
                     MaxDriveableSlopeDegrees = SafeValue(authoring.maxDriveableSlopeDegrees, 5f, 60f, 32f),
-                    SteepSlopeSpeedMultiplier = SafeValue(authoring.steepSlopeSpeedMultiplier, 0.1f, 1f, 0.45f)
+                    SteepSlopeSpeedMultiplier = SafeValue(authoring.steepSlopeSpeedMultiplier, 0.1f, 1f, 0.45f),
+                    StabilityTiltStartDegrees = SafeValue(authoring.stabilityTiltStartDegrees, 5f, 60f, 18f),
+                    StabilityTiltFullDegrees = SafeValue(authoring.stabilityTiltFullDegrees, 20f, 85f, 55f),
+                    StabilitySpeedMultiplier = SafeValue(authoring.stabilitySpeedMultiplier, 0.1f, 1f, 0.35f)
                 });
                 AddComponent(entity, new RECONVehicleReplicatedState
                 {

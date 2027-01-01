@@ -159,6 +159,27 @@ namespace RECON.Entities
                         }
                     }
                 }
+                // Compare chassis-up with the sampled ground normal. This is a coarse
+                // chassis-to-ground tilt magnitude (combined pitch/roll), not a pure roll angle.
+                // Above the warning threshold, progressively reduce the permitted speed.
+                if (isGrounded)
+                {
+                    float3 chassisUp = math.mul(transform.Rotation, new float3(0f, 1f, 0f));
+                    float tiltDot = math.clamp(math.dot(
+                        math.normalizesafe(chassisUp, new float3(0f, 1f, 0f)),
+                        math.normalizesafe(groundNormal, new float3(0f, 1f, 0f))), -1f, 1f);
+                    float chassisTiltDegrees = math.degrees(math.acos(tiltDot));
+                    float tiltRisk = math.saturate((chassisTiltDegrees - config.StabilityTiltStartDegrees) /
+                        math.max(1f, config.StabilityTiltFullDegrees - config.StabilityTiltStartDegrees));
+                    float stabilityMultiplier = math.lerp(1f,
+                        config.StabilitySpeedMultiplier, tiltRisk);
+                    float stabilitySpeedLimit = math.max(config.ForwardSpeed, config.ReverseSpeed) *
+                        stabilityMultiplier;
+                    float stabilityLimitedSpeed = math.clamp(speed,
+                        -stabilitySpeedLimit, stabilitySpeedLimit);
+                    speed = math.move_towards(speed, stabilityLimitedSpeed,
+                        config.BrakeDeceleration * dt);
+                }
                 float speedRatio = math.clamp(math.abs(speed) / math.max(1f, config.ForwardSpeed), 0f, 1f);
 
                 // Preserve useful low-speed manoeuvrability while reducing steering sensitivity
